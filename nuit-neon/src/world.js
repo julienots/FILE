@@ -1,6 +1,7 @@
 // Construction des circuits et des décors : ville néon de nuit, ou nature de jour (prairie, canyon, neige).
 import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
+import { SH, SH_GLSL } from './rendu.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 let seed = 1;
@@ -123,7 +124,7 @@ const flat = (T, o0, o1, y, uScale) => strip(T, (j, s) => [
 
 const ROAD_VERT = `uniform mat4 textureMatrix; varying vec4 vUv; varying vec3 vW; varying vec2 vT;
   void main(){ vUv = textureMatrix * vec4(position,1.); vec4 w = modelMatrix*vec4(position,1.); vW = w.xyz; vT = uv; gl_Position = projectionMatrix*viewMatrix*w; }`;
-const ROAD_FRAG = `uniform sampler2D tDiffuse; uniform vec3 fogColor; uniform float fogDensity; uniform float half_; uniform float laneW; uniform float curbOn;
+const ROAD_FRAG = SH_GLSL + `uniform sampler2D tDiffuse; uniform vec3 fogColor; uniform float fogDensity; uniform float half_; uniform float laneW; uniform float curbOn;
   uniform vec3 amb; uniform vec3 curbCol; uniform vec3 offCol; uniform vec3 sunDir; uniform vec3 sunCol; uniform float wet; uniform float day; uniform float time; uniform float rainK; uniform float dry;
   varying vec4 vUv; varying vec3 vW; varying vec2 vT;
   float hash(vec2 p){ p = fract(p*vec2(123.34,456.21)); p += dot(p,p+45.32); return fract(p.x*p.y); }
@@ -188,10 +189,11 @@ const ROAD_FRAG = `uniform sampler2D tDiffuse; uniform vec3 fogColor; uniform fl
     float fres = 0.05 + 0.95*pow(1.0 - clamp(V.y,0.,1.), 4.0);
     float strength = mix(0.55, 1.0, pud) * mix(1.0, 0.45, rough) * mix(0.25, 1.0, wet) * (1.0 - off*0.85) * (1.0 + 0.35*rainK) * mix(1.0, 0.4, dry);
     vec3 N = normalize(vec3(nrm.x*0.16, 1.0, nrm.y*0.16));
-    vec3 col = albedo * (amb + sunCol * max(dot(N, sunDir), 0.0) * 0.85) + refl * fres * strength;
+    float shd = ombreSoleil(vW, vec3(0.0, 1.0, 0.0));
+    vec3 col = albedo * (amb + sunCol * max(dot(N, sunDir), 0.0) * 0.85 * shd) + refl * fres * strength;
     // reflet du soleil sur la chaussée : traînée brillante vers le soleil, plus nette dans les flaques
     float sp = pow(max(dot(N, normalize(V + sunDir)), 0.0), mix(45.0, 900.0, 1.0 - rough));
-    col += sunCol * sp * (0.25 + 4.0*(1.0 - rough)) * (1.0 - off) * mix(1.0, 0.18, dry);
+    col += sunCol * sp * (0.25 + 4.0*(1.0 - rough)) * (1.0 - off) * mix(1.0, 0.18, dry) * shd;
     float f = 1.0 - exp(-fogDensity*fogDensity*dist*dist);
     col = mix(col, fogColor, f);
     gl_FragColor = vec4(col, 1.);
@@ -261,17 +263,23 @@ export function skyDome(th) {
       const vec3 HOR = ${v3(th.sky[2])}; const vec3 MID = ${v3(th.sky[1])};
       float h21(vec2 p){ p = fract(p*vec2(123.34,456.21)); p += dot(p,p+45.32); return fract(p.x*p.y); }
       float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h21(i),h21(i+vec2(1,0)),f.x), mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x), f.y); }
-      float fb(vec2 p){ float a=.5, s=0.; for(int i=0;i<4;i++){ s+=a*vn(p); p*=2.1; a*=.5; } return s; }
+      float fb(vec2 p){ float a=.5, s=0.; for(int i=0;i<5;i++){ s+=a*vn(p); p=p*2.07+vec2(1.7,9.2); a*=.5; } return s*1.03; }
       void main(){ vec3 d = normalize(vP); float h = d.y;
         vec3 c = mix(HOR, MID, smoothstep(0.0,0.16,h)); c = mix(c, ${v3(th.sky[0])}, smoothstep(0.1,0.6,h));
-        float cl = smoothstep(0.42, 0.78, fb(d.xz/(max(d.y,0.0)+0.28)*1.5)) * smoothstep(0.03, 0.3, h);
+        // nuages : champ de densité déformé (cumulus aux bords bourgeonnants), vu en perspective sur un plafond plat
+        vec2 cp = d.xz/(max(d.y,0.0)+0.22)*1.35; vec2 wq = vec2(fb(cp*0.6+3.1), fb(cp*0.6+8.4));
+        float den = fb(cp + wq*0.85);
+        float cl = smoothstep(0.44, 0.80, den) * smoothstep(0.02, 0.26, h);
         ${th.sun ? `float sdc = max(dot(d, ${v3(th.sun.dir)}), 0.0);
         c += ${v3(th.sun.col)} * pow(sdc, 3.0) * 0.10;                                           // halo diffus autour du soleil
         c += ${v3(th.sun.col)} * pow(sdc, 10.0) * 0.28 * exp(-max(h, 0.0)*5.0);                      // diffusion de Mie : l'horizon s'embrase du côté du soleil
         c = mix(c, HOR*1.08 + vec3(0.03), exp(-max(h, 0.0)*22.0) * 0.45);                           // voile clair juste au-dessus de l'horizon
-        float thick = fb((d.xz + ${v3(th.sun.dir)}.xz*0.10)/(max(d.y,0.0)+0.28)*1.5);            // épaisseur du nuage vers le soleil
-        vec3 cc = mix(vec3(1.0)*${(th.cloud ?? 0.9).toFixed(2)} + HOR*0.2, HOR*0.45 + MID*0.25, smoothstep(0.35, 0.85, thick)*0.75);
-        cc += ${v3(th.sun.col)} * pow(sdc, 6.0) * 0.55 * (1.0 - smoothstep(0.5, 0.9, cl));         // liseré lumineux côté soleil
+        // éclairage du nuage : on compare la densité ici et un peu plus loin vers le soleil (face éclairée claire, ventre gris bleuté)
+        float den2 = fb(cp + wq*0.85 + ${v3(th.sun.dir)}.xz*0.16);
+        float lit = clamp((den - den2)*5.0 + 0.55, 0.0, 1.0);
+        vec3 bright = vec3(1.0)*${(th.cloud ?? 0.9).toFixed(2)} + ${v3(th.sun.col)}*0.18 + HOR*0.12, belly = HOR*0.42 + MID*0.30;
+        vec3 cc = mix(belly, bright, lit) * (1.0 - 0.25*smoothstep(0.65, 0.95, den));
+        cc += ${v3(th.sun.col)} * pow(sdc, 5.0) * 0.9 * (1.0 - smoothstep(0.35, 0.8, cl));        // liseré argenté : le bord fin du nuage s'illumine devant le soleil
         float cl2 = smoothstep(0.50, 0.85, fb(d.xz/(max(d.y,0.0)+0.4)*3.7 + 9.0)) * smoothstep(0.05, 0.4, h) * 0.5;
         c = mix(c, cc, clamp(cl*0.85 + cl2, 0.0, 0.92));` : `vec2 sp = floor(d.xz/max(0.2,d.y+0.3)*90.); c += step(0.9965, h21(sp)) * smoothstep(0.25,0.6,h) * vec3(0.9,0.95,1.0)*0.8*(1.-cl); c = mix(c, HOR*0.5 + MID*0.35, cl*0.6);`}
         ${sun}
@@ -302,6 +310,7 @@ function distanceField(T, cx, cz, half, cell) {
 }
 
 export function buildWorld(def, renderer, q) {
+  let sunLight = null;   // soleil qui projette les ombres (jour seulement)
   let ground = null, lakeDepth = () => 0, lakeList = []; const solids = []; const setGround = (f) => { ground = f; };   // monde ouvert : hauteur du sol (x, z, distance à la route) et obstacles fixes [x, z, rayon]
   seed = 1337 + def.id.length * 7919 + def.pts.length * 104729;
   const th = def.theme, city = th.env !== 'nature';
@@ -550,7 +559,7 @@ export function buildWorld(def, renderer, q) {
     const ground = add(new THREE.PlaneGeometry(6000, 6000, 72, 72), new THREE.MeshStandardMaterial({ map: slabA, roughness: 1, roughnessMap: slabR, metalness: 0.0, envMapIntensity: 0.75, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 8 }));
     ground.rotation.x = -Math.PI / 2; ground.position.set(cx, -0.1, cz); ground.renderOrder = -1; // découpé en dalles : un rectangle géant fausse la profondeur et passe devant la route
     // ville de jour : la lumière vient du ciel et du soleil au lieu des néons
-    if (th.jourVille) { group.add(new THREE.HemisphereLight(new THREE.Color().fromArray(th.sky[1]), 0x3a3d46, 2.3)); const sl = new THREE.DirectionalLight(new THREE.Color().fromArray(th.sun.col), 3.0); sl.position.fromArray(th.sun.dir).multiplyScalar(100); group.add(sl); }
+    if (th.jourVille) { group.add(new THREE.HemisphereLight(new THREE.Color().fromArray(th.sky[1]), 0x3a3d46, 2.3)); const sl = new THREE.DirectionalLight(new THREE.Color().fromArray(th.sun.col), 3.0); sl.position.fromArray(th.sun.dir).multiplyScalar(100); group.add(sl); sunLight = sl; }
     else group.add(new THREE.HemisphereLight(new THREE.Color(th.c).lerp(new THREE.Color(0x8080ff), 0.5), 0x140820, 1.1));
     const key = new THREE.DirectionalLight(0xbfd0ff, th.jourVille ? 0.3 : 1.2); key.position.set(-6, 14, 8); group.add(key);
     const rim = new THREE.DirectionalLight(th.b, 1.4); rim.position.set(10, 6, -12); group.add(rim);
@@ -561,7 +570,7 @@ export function buildWorld(def, renderer, q) {
     const ambC = new THREE.Color().fromArray(th.sky[1]).lerp(new THREE.Color(0.75, 0.78, 0.8), sombre ? 0 : 0.35).multiplyScalar((th.ambI ?? 1.5) * (sombre ? 1 : 0.78));
     const sol = th.sol;
     const gUni = () => ({ gc0: { value: new THREE.Color(sol.c[0]) }, gc1: { value: new THREE.Color(sol.c[1]) }, gc2: { value: new THREE.Color(sol.c[2]) }, gc3: { value: new THREE.Color(sol.c[3]) },
-      sunDir: { value: sunV }, sunCol: { value: sunC }, amb: { value: ambC }, fogColor: { value: FOG }, fogDensity: { value: th.dens }, time: { value: 0 }, blanc: { value: th.blanc || 0 } });
+      sunDir: { value: sunV }, sunCol: { value: sunC }, amb: { value: ambC }, fogColor: { value: FOG }, fogDensity: { value: th.dens }, time: { value: 0 }, blanc: { value: th.blanc || 0 }, ...SH });
     const timed = [];
     updaters.push((cam, dt, time) => { for (const m of timed) m.uniforms.time.value = time; });
 
@@ -608,7 +617,7 @@ export function buildWorld(def, renderer, q) {
       const mat = new THREE.ShaderMaterial({
         uniforms: Object.assign(gUni(), { kind: { value: sol.kind }, eau: { value: th.mer ? th.mer.niveau + 0.12 : -1e4 } }), polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 8,
         vertexShader: `varying vec3 vW; varying vec3 vN; void main(){ vec4 w = modelMatrix*vec4(position,1.); vW = w.xyz; vN = normalize(mat3(modelMatrix)*normal); gl_Position = projectionMatrix*viewMatrix*w; }`,
-        fragmentShader: GROUND_GLSL + `uniform float kind; uniform float eau; varying vec3 vW; varying vec3 vN;
+        fragmentShader: GROUND_GLSL + SH_GLSL + `uniform float kind; uniform float eau; varying vec3 vW; varying vec3 vN;
           void main(){
             if (vW.y < eau) discard;                       // sous la mer : seule l'eau est dessinée (sinon les deux se disputent l'écran au loin)
             vec2 p = vW.xz; vec3 toCam = cameraPosition - vW; float dist = length(toCam); vec3 V = toCam/dist;
@@ -640,7 +649,8 @@ export function buildWorld(def, renderer, q) {
             alb = mix(alb, vec3(0.86, 0.9, 0.96) * (0.92 + 0.12*gn(p*3.0)), blanc * smoothstep(0.2, 0.6, N.y + gn(p*0.3)*0.4));   // neige fraîche du blizzard
             float cs = smoothstep(0.48, 0.72, gf(p*0.0045 + vec2(time*0.012, time*0.007)));   // ombres des nuages
             float diff = max(dot(N, sunDir), 0.0);
-            vec3 col = alb * (amb*0.55 + sunCol * diff * 1.3 * (1.0 - 0.45*cs));
+            float shd = ombreSoleil(vW, normalize(vN));
+            vec3 col = alb * (amb*0.55 + sunCol * diff * 1.3 * (1.0 - 0.45*cs) * shd);
             if (kind > 1.5) { col += sunCol * pow(gh(floor(p*38.0) + floor(V.xz*9.0)), 40.0) * 2.5 * near; col += sunCol * pow(max(dot(reflect(-sunDir, N), V), 0.0), 24.0) * 0.22; }
             col = mix(col, fogColor, 1.0 - exp(-fogDensity*fogDensity*dist*dist));
             gl_FragColor = vec4(col, 1.0);
@@ -775,7 +785,7 @@ export function buildWorld(def, renderer, q) {
             float sway = sin(time*1.3 + w.x*0.31 + w.y*0.7 + vK*6.0) + 0.5*sin(time*2.9 + w.z*0.5);
             w.xz += sway * 0.035 * position.y * (0.5 + aAO);
             vN = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * normal); vWp = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
-        fragmentShader: `uniform float blanc; uniform sampler2D map; uniform vec3 tint; uniform vec3 sunDir; uniform vec3 sunCol; uniform vec3 amb; uniform vec3 fogColor; uniform float fogDensity;
+        fragmentShader: SH_GLSL + `uniform float blanc; uniform sampler2D map; uniform vec3 tint; uniform vec3 sunDir; uniform vec3 sunCol; uniform vec3 amb; uniform vec3 fogColor; uniform float fogDensity;
           varying vec2 vU; varying vec3 vN; varying vec3 vWp; varying float vAO; varying float vK;
           void main(){ vec4 t = texture2D(map, vU); if (t.a < 0.5) discard;
             vec3 toCam = cameraPosition - vWp; float dist = length(toCam); vec3 V = toCam/dist;
@@ -784,7 +794,8 @@ export function buildWorld(def, renderer, q) {
             float l = dot(normalize(vN), sunDir)*0.5 + 0.5; l *= l;
             float back = pow(max(dot(-V, sunDir), 0.0), 3.0) * (1.0 - l);          // lumière qui traverse les feuilles à contre-jour
             float ao = mix(0.22, 1.0, smoothstep(0.15, 1.0, vAO));                    // l'intérieur de la couronne reste dans l'ombre
-            vec3 col = alb * (amb*0.45 + sunCol*l*1.6) * ao + alb * vec3(1.3,1.5,0.6) * sunCol * back * 0.6 * ao;
+            float shd = ombreSoleil(vWp, normalize(vN)*0.6);
+            vec3 col = alb * (amb*0.45 + sunCol*l*1.6*shd) * ao + alb * vec3(1.3,1.5,0.6) * sunCol * back * 0.6 * ao * (0.4 + 0.6*shd);
             col *= 0.92 + 0.16*fract(sin(dot(floor(vWp.xz*0.7 + vWp.y), vec2(12.9898, 78.233))) * 43758.5453);   // petites variations de teinte
             col = mix(col, fogColor, 1.0 - exp(-fogDensity*fogDensity*dist*dist));
             gl_FragColor = vec4(col, 1.0);
@@ -834,7 +845,7 @@ export function buildWorld(def, renderer, q) {
       rocher: () => { const g = new THREE.IcosahedronGeometry(2, 1); const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const k = 0.75 + 0.5 * Math.abs(Math.sin(p.getX(i) * 3.1 + p.getY(i) * 2.3 + p.getZ(i) * 4.7)); p.setXYZ(i, p.getX(i) * k * 1.4, p.getY(i) * k * 0.9, p.getZ(i) * k * 1.1); } return colored(g.translate(0, 0.8, 0), th.rock || 0x777a80); },
     };
     const shTex = canvasTex(64, 64, (g) => { const gr = g.createRadialGradient(32, 32, 2, 32, 32, 32); gr.addColorStop(0, 'rgba(0,0,0,0.75)'); gr.addColorStop(0.6, 'rgba(0,0,0,0.45)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); });
-    const shGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), shMat = new THREE.MeshBasicMaterial({ map: shTex, transparent: true, depthWrite: false, opacity: th.ombre ?? 0.6 });
+    const shGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), shMat = new THREE.MeshBasicMaterial({ map: shTex, transparent: true, depthWrite: false, opacity: (th.ombre ?? 0.6) * (q.shadow ? 0.4 : 1) });   // avec les vraies ombres, la tache ne sert plus que d'occlusion au pied
     disposables.push(shTex, shGeo, shMat);
     const d = new THREE.Object3D(), sunAng = Math.atan2(sunV.x, sunV.z), sunLen = Math.min(3.2, 1 / Math.max(0.2, sunV.y / Math.hypot(sunV.x, sunV.z)));
     const floreK = q.terrain >= 170 ? 1.6 : q.terrain >= 140 ? 1.2 : 0.7;     // plus d'arbres quand l'appareil le permet
@@ -855,7 +866,9 @@ export function buildWorld(def, renderer, q) {
         spots.forEach(([x, z, y, s, a], i) => { d.position.set(x, y - 0.15, z); d.rotation.set(0, a, 0); d.scale.set(s, s, s); d.updateMatrix(); im.setMatrixAt(i, d.matrix); });
         group.add(im); disposables.push(geo); return im; };
       place(solid[kind](), kind === 'feuillu' || kind === 'sapin' || kind === 'palmier' ? trunkMat : rockMat);
-      if (canopy[kind]) { const tex = leafTex(kind !== 'feuillu', kind === 'sapin' && th.snowTop); disposables.push(tex); place(canopy[kind](), foliageMat(tex, kind === 'sapin' ? (th.snowTop ? 0xdfe6e8 : 0xd0e0c8) : kind === 'palmier' ? 0xc8e8a0 : th.feuille ? new THREE.Color().fromArray(th.feuille) : 0xffffff)); }
+      if (canopy[kind]) { const tex = leafTex(kind !== 'feuillu', kind === 'sapin' && th.snowTop); disposables.push(tex); const leaves = place(canopy[kind](), foliageMat(tex, kind === 'sapin' ? (th.snowTop ? 0xdfe6e8 : 0xd0e0c8) : kind === 'palmier' ? 0xc8e8a0 : th.feuille ? new THREE.Color().fromArray(th.feuille) : 0xffffff));
+        // ombre des feuillages : découpée selon la texture des feuilles (et non des cartes carrées)
+        leaves.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: tex, alphaTest: 0.5, side: THREE.DoubleSide }); leaves.userData.caster = true; disposables.push(leaves.customDepthMaterial); }
       // ombres portées au sol, allongées à l'opposé du soleil
       const sh = new THREE.InstancedMesh(shGeo, shMat, spots.length); sh.layers.set(1); sh.renderOrder = 1;
       const w0 = kind === 'cactus' ? 2.2 : kind === 'rocher' ? 5.5 : kind === 'palmier' ? 6 : 7.5;
@@ -978,9 +991,9 @@ export function buildWorld(def, renderer, q) {
       { const gm = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2,
           uniforms: Object.assign(gUni(), { tone: { value: new THREE.Color(th.sol ? th.sol.c[3] : 0x6a5a48).lerp(new THREE.Color(0x8a8478), 0.5) } }),
           vertexShader: 'varying vec3 vW; varying vec2 vT; void main(){ vT = uv; vec4 w = modelMatrix*vec4(position,1.); vW = w.xyz; gl_Position = projectionMatrix*viewMatrix*w; }',
-          fragmentShader: GROUND_GLSL + `uniform vec3 tone; varying vec3 vW; varying vec2 vT;
+          fragmentShader: GROUND_GLSL + SH_GLSL + `uniform vec3 tone; varying vec3 vW; varying vec2 vT;
             void main(){ vec2 p = vW.xz; float g1 = gn(p*9.0), g2 = gh(floor(p*22.0)); vec3 alb = tone * (0.7 + 0.5*g1) * (0.85 + 0.3*step(0.7, g2));
-              float dist = length(cameraPosition - vW); vec3 col = alb * (amb*0.55 + sunCol*max(sunDir.y, 0.0)*1.3);
+              float dist = length(cameraPosition - vW); vec3 col = alb * (amb*0.55 + sunCol*max(sunDir.y, 0.0)*1.3*ombreSoleil(vW, vec3(0.0, 1.0, 0.0)));
               col = mix(col, fogColor, 1.0 - exp(-fogDensity*fogDensity*dist*dist));
               float a = (1.0 - smoothstep(0.55, 1.0, vT.y + (gn(p*1.3)-0.5)*0.5)) * 0.95;
               gl_FragColor = vec4(col, a);
@@ -1038,7 +1051,7 @@ export function buildWorld(def, renderer, q) {
               w.y -= vField * tall * pow(uv.y, 5.0) * h * 0.10; w.x += vField * tall * pow(uv.y, 5.0) * h * 0.08 * (vK - 0.5) * 2.0;   // l'épi, lourd, fait pencher le haut de la tige
               w.xz += lay * uv.y * h0 * 0.85;                                                                                          // la tige se couche
               vWp = w; vec4 mv = viewMatrix * vec4(w, 1.0); vD = -mv.z; gl_Position = projectionMatrix * mv; }`,
-          fragmentShader: `uniform vec3 sunDir; uniform vec3 sunCol; uniform vec3 amb; uniform vec3 fogColor; uniform float fogDensity;
+          fragmentShader: SH_GLSL + `uniform vec3 sunDir; uniform vec3 sunCol; uniform vec3 amb; uniform vec3 fogColor; uniform float fogDensity;
             varying vec2 vU; varying float vD; varying float vK; varying float vField; varying vec3 vBase; varying vec3 vWp; varying float vCs; varying float vFlat;
             float gh(vec2 p){ p = fract(p*vec2(123.34,456.21)); p += dot(p,p+45.32); return fract(p.x*p.y); }
             void main(){
@@ -1066,7 +1079,8 @@ export function buildWorld(def, renderer, q) {
               vec3 V = normalize(cameraPosition - vWp);
               float back = pow(max(dot(-V, sunDir), 0.0), 3.0);                                    // contre-jour : la lumière traverse les brins
               float sheen = pow(max(dot(reflect(-sunDir, vec3(0.0,1.0,0.0)), V), 0.0), 9.0);       // reflet du soleil sur les brins
-              vec3 col = alb * (amb*0.55 + sunCol*(0.5 + 0.6*t)*(1.0 - 0.45*vCs)) + tip*sunCol*(back*0.6 + sheen*0.25)*t;
+              float shd = ombreSoleil(vWp, vec3(0.0, 1.0, 0.0));
+              vec3 col = alb * (amb*0.55 + sunCol*(0.5 + 0.6*t)*(1.0 - 0.45*vCs)*shd) + tip*sunCol*(back*0.6 + sheen*0.25)*t*shd;
               col *= 1.0 - 0.28*vFlat;                                                             // herbe écrasée : plus sombre, montre son envers
               col = mix(col, fogColor, 1.0 - exp(-fogDensity*fogDensity*vD*vD));
               gl_FragColor = vec4(col, 1.0);
@@ -1096,7 +1110,7 @@ export function buildWorld(def, renderer, q) {
       layer(Math.floor(q.grass * dens * ow), def.ouvert ? 80 : 72, th.grass.h || 1.3, 1.9, 1);                 // herbes hautes
     }
     group.add(new THREE.HemisphereLight(new THREE.Color().fromArray(th.sky[1]), gcol, (th.ambI ?? 1.5) * (sombre ? 1 : 0.8)));
-    const sunL = new THREE.DirectionalLight(new THREE.Color().fromArray(th.sun.col), (th.sunI ?? 2.6) * (sombre ? 1 : 1.2)); sunL.position.copy(sunV).multiplyScalar(100); group.add(sunL);
+    const sunL = new THREE.DirectionalLight(new THREE.Color().fromArray(th.sun.col), (th.sunI ?? 2.6) * (sombre ? 1 : 1.2)); sunL.position.copy(sunV).multiplyScalar(100); group.add(sunL); sunLight = sunL;
   }
 
   // --- route réfléchissante ---
@@ -1119,6 +1133,7 @@ export function buildWorld(def, renderer, q) {
       vertexShader: ROAD_VERT, fragmentShader: `#define TAPS ${q.taps}\n` + ROAD_FRAG,
     },
   });
+  Object.assign(road.material.uniforms, SH);   // le Reflector clone ses uniformes : on remet les objets partagés de l'ombre
   road.rotation.x = -Math.PI / 2; road.frustumCulled = false; road.renderOrder = 5;
   group.add(road); disposables.push(roadGeo, road.material);
 
@@ -1191,6 +1206,6 @@ export function buildWorld(def, renderer, q) {
   };
   const update = (cam, dt, time, hint) => { sky.position.set(cam.position.x, 0, cam.position.z); for (const u of updaters) u(cam, dt, time, hint); };   // le ciel suit la caméra (sinon il disparaît loin du centre)
   const dispose = () => { for (const d of disposables) d.dispose && d.dispose(); road.dispose && road.dispose(); if (env) env.dispose(); };
-  return { ground, solids, lakeDepth: (x, z) => lakeDepth(x, z), lakes: lakeList, T, group, fog, road, rain, updateRain, update, captureEnv: capture, dispose, theme: th, bend, fieldAt, day: (!city && !th.nuit) || !!th.jourVille, lights: th.phares ?? city, sun: th.sun ? [th.sun.dir[0], th.sun.dir[2]] : null,
+  return { sunLight, ground, solids, lakeDepth: (x, z) => lakeDepth(x, z), lakes: lakeList, T, group, fog, road, rain, updateRain, update, captureEnv: capture, dispose, theme: th, bend, fieldAt, day: (!city && !th.nuit) || !!th.jourVille, lights: th.phares ?? city, sun: th.sun ? [th.sun.dir[0], th.sun.dir[2]] : null,
     sunDir: th.sun ? new THREE.Vector3().fromArray(th.sun.dir).normalize() : null, sunCol: th.sun ? new THREE.Color().fromArray(th.sun.col) : null };
 }

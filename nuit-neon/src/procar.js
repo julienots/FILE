@@ -140,8 +140,8 @@ export function buildDesign(def, paint) {
   }
   const paintMat = flakes(d.ultra
     // nacre : la teinte glisse légèrement selon l'angle (irisation), paillettes fines sous un vernis épais
-    ? new THREE.MeshPhysicalMaterial({ color: paint, vertexColors: true, metalness: 0.4, roughness: 0.26, clearcoat: 1, clearcoatRoughness: 0.07, iridescence: 0.3, iridescenceIOR: 1.5, iridescenceThicknessRange: [250, 520], envMapIntensity: 1.8 })
-    : new THREE.MeshPhysicalMaterial({ color: paint, vertexColors: true, metalness: 0.82, roughness: 0.28, clearcoat: 1, clearcoatRoughness: 0.07, envMapIntensity: 1.6 }), d.ultra ? 0.035 : 0.025);
+    ? new THREE.MeshPhysicalMaterial({ color: paint, vertexColors: true, metalness: 0.4, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.035, iridescence: 0.3, iridescenceIOR: 1.5, iridescenceThicknessRange: [250, 520], envMapIntensity: 1.8 })
+    : new THREE.MeshPhysicalMaterial({ color: paint, vertexColors: true, metalness: 0.52, roughness: 0.34, clearcoat: 1, clearcoatRoughness: 0.035, envMapIntensity: 1.6 }), d.ultra ? 0.035 : 0.025);
   chassis.add(new THREE.Mesh(mergeGeometries([bodyGeo, ...caps].map(g => g.toNonIndexed())), paintMat));
 
   // pièce rapportée qui épouse la carrosserie (feux, bandes, ouïes) : t le long de la voiture, f le long du profil

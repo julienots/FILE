@@ -5,6 +5,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 import { TRACKS, ROUTE_LIBRE, ROUTE_LIGNE, ROUTE_MONDE, ambiance, COUPES, GP_POINTS } from './tracks.js';
 import { buildLine } from './ligne.js';
 import { buildWorld, makeTrack, canvasTex } from './world.js';
@@ -16,6 +17,7 @@ import { FX, Skids } from './fx.js';
 import * as music from './music.js';
 import { CHAMPS, REGLES_BASE, defautCustom, borner, circuitDe } from './custom.js';
 import * as audio from './audio.js';
+import { attachSun, updateSun, shadowize, SH } from './rendu.js';
 
 const $ = (id) => document.getElementById(id);
 const clamp = THREE.MathUtils.clamp;
@@ -70,6 +72,7 @@ const app = $('app'), canvas = $('view');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: params.has('shot') });
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 0.95;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false;   // une seule mise à jour de l'ombre par image (pas une de plus pour le reflet de la route)
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 2500);
 camera.layers.enable(1);
@@ -77,16 +80,20 @@ const fx = new FX(scene), skids = new Skids(scene), scratches = new Skids(scene,
 scratches.mesh.material.opacity = 0.6; scratches.mesh.material.polygonOffset = true; scratches.mesh.material.polygonOffsetFactor = -2;
 
 const QUALITY = {
-  haute: { pr: 2, refl: 0.55, bloom: true, msaa: 4, taps: 9, env: 256, rain: true, rainK: 1, grass: 6000, terrain: 170 },
-  moyenne: { pr: 1.5, refl: 0.45, bloom: true, msaa: 0, taps: 7, env: 128, rain: true, rainK: 0.6, grass: 3800, terrain: 140 },
+  // shadow : carte d'ombre du soleil (res : définition, size : demi-côté couvert en m, all : arbres et décor projettent aussi)
+  ultra: { pr: 2, refl: 0.75, bloom: true, msaa: 4, taps: 11, env: 512, rain: true, rainK: 1.2, grass: 8000, terrain: 170, shadow: { res: 4096, size: 150, all: true }, sharp: 0.4 },
+  haute: { pr: 2, refl: 0.55, bloom: true, msaa: 4, taps: 9, env: 256, rain: true, rainK: 1, grass: 6000, terrain: 170, shadow: { res: 2048, size: 105, all: true }, sharp: 0.35 },
+  moyenne: { pr: 1.5, refl: 0.45, bloom: true, msaa: 0, taps: 7, env: 128, rain: true, rainK: 0.6, grass: 3800, terrain: 140, shadow: { res: 1024, size: 55, all: false }, sharp: 0.25, fxaa: true },
   basse: { pr: 1, refl: 0.33, bloom: false, msaa: 0, taps: 5, env: 64, rain: true, rainK: 0.3, grass: 1100, terrain: 90 },
 };
 const isTouch = matchMedia('(pointer: coarse)').matches;
+// au clavier, les boutons tactiles disparaissent (et le compte-tours passe dans le coin) ; un toucher de l'écran les fait revenir
+addEventListener('keydown', () => app.classList.add('kb')); addEventListener('touchstart', () => app.classList.remove('kb'), { passive: true });
 let qName = 'moyenne', Q = QUALITY.moyenne, dyn = 1;
 function pickQuality() { qName = opts.qual === 'auto' ? (isTouch ? 'moyenne' : 'haute') : (QUALITY[opts.qual] ? opts.qual : 'moyenne'); Q = QUALITY[qName]; dyn = 1; }
 pickQuality();
 
-let composer = null, finalPass = null, bloomPass = null;
+let composer = null, finalPass = null, bloomPass = null, fxaaPass = null;
 function setupPost() {
   if (composer) { composer.dispose(); composer.renderTarget1.dispose(); composer.renderTarget2.dispose(); composer = null; }
   if (!Q.bloom) return;
@@ -95,9 +102,9 @@ function setupPost() {
   composer.addPass(new RenderPass(scene, camera));
   bloomPass = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.42, 0.6, 1.0); composer.addPass(bloomPass);
   finalPass = new ShaderPass({
-    uniforms: { tDiffuse: { value: null }, amt: { value: 0 }, time: { value: 0 }, pluie: { value: 0 }, brume: { value: 0 }, jour: { value: 0 }, rayons: { value: 0.6 }, vit: { value: 0 }, pousse: { value: 0 }, sunPos: { value: new THREE.Vector2() }, sunVis: { value: 0 }, sunCol: { value: new THREE.Color() }, aspect: { value: 1 } },
+    uniforms: { tDiffuse: { value: null }, amt: { value: 0 }, time: { value: 0 }, pluie: { value: 0 }, brume: { value: 0 }, jour: { value: 0 }, rayons: { value: 0.6 }, vit: { value: 0 }, pousse: { value: 0 }, sunPos: { value: new THREE.Vector2() }, sunVis: { value: 0 }, sunCol: { value: new THREE.Color() }, aspect: { value: 1 }, px: { value: new THREE.Vector2(1 / 1280, 1 / 720) }, sharp: { value: Q.sharp ?? 0.3 } },
     vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-    fragmentShader: `uniform sampler2D tDiffuse; uniform float amt; uniform float time; uniform float pluie; uniform float brume; uniform float jour; uniform float rayons; uniform float vit; uniform float pousse; uniform vec2 sunPos; uniform float sunVis; uniform vec3 sunCol; uniform float aspect; varying vec2 vUv;
+    fragmentShader: `uniform sampler2D tDiffuse; uniform float amt; uniform float time; uniform float pluie; uniform float brume; uniform float jour; uniform float rayons; uniform float vit; uniform float pousse; uniform vec2 sunPos; uniform float sunVis; uniform vec3 sunCol; uniform float aspect; uniform vec2 px; uniform float sharp; varying vec2 vUv;
       float hsh(vec2 p){ p = fract(p*vec2(123.34,456.21)); p += dot(p,p+45.32); return fract(p.x*p.y); }
       // gouttes de pluie sur l'objectif : chaque case de la grille porte une goutte qui glisse et dévie l'image comme une lentille
       vec3 gouttes(vec2 uv, float sc, float sp){ vec2 g = uv*vec2(sc*aspect, sc); float col = floor(g.x); g.y += time*sp*(0.5 + hsh(vec2(col, 3.0))) ; vec2 id = floor(g); vec2 f = fract(g) - 0.5;
@@ -112,6 +119,9 @@ function setupPost() {
         k += smoothstep(0.2, 0.9, r) * 0.05 * pousse;
         vec3 col = vec3(0.); for(int i=0;i<8;i++){ float t = float(i)/7.; col += texture2D(tDiffuse, uvp - d*k*t).rgb; } col /= 8.;
         float ca = 0.006 + 0.012*pousse; col.r = mix(col.r, texture2D(tDiffuse, uvp - d*ca*r).r, 0.7); col.b = mix(col.b, texture2D(tDiffuse, uvp + d*ca*r).b, 0.7);
+        // netteté : on renforce le micro-contraste (gravillons, joints, détails des carrosseries) sans halo autour des contours forts
+        { vec3 c0 = texture2D(tDiffuse, uvp).rgb, nb = (texture2D(tDiffuse, uvp + vec2(px.x, 0.0)).rgb + texture2D(tDiffuse, uvp - vec2(px.x, 0.0)).rgb + texture2D(tDiffuse, uvp + vec2(0.0, px.y)).rgb + texture2D(tDiffuse, uvp - vec2(0.0, px.y)).rgb) * 0.25;
+          vec3 dl = (c0 - nb) / (1.0 + dot(c0, vec3(0.3, 0.59, 0.11))); col += clamp(dl, -0.12, 0.12) * (1.0 + dot(c0, vec3(0.3, 0.59, 0.11))) * sharp * (1.0 - 0.7*clamp(amt + pousse, 0.0, 1.0)); }
         col += goutte * 0.05;                                                                     // reflet clair dans chaque goutte
         if (vit > 0.0) { float a = atan(d.y, d.x); float ln = hsh(vec2(floor(a*46.0), floor(time*24.0))); col += vec3(0.9, 0.95, 1.0) * step(0.94, ln) * smoothstep(0.3, 0.75, r) * vit * 0.16; }   // traits de vitesse
         if (sunVis > 0.0) {
@@ -135,18 +145,24 @@ function setupPost() {
           col = mix(col, halo, 0.2*brume); col += halo * 0.025 * brume; float l2 = dot(col, vec3(0.3,0.59,0.11)); col = mix(col, vec3(l2), 0.08*brume); }
         col *= 1.0 - 0.45*smoothstep(0.4, 1.0, r);
         col *= 1.0 + (hsh(vUv*731.0 + fract(time)*17.0) - 0.5) * 0.07;
-        float lum = dot(col, vec3(0.3,0.59,0.11)); col = mix(vec3(lum), col, mix(1.14, 1.03, jour)); col *= 0.94 + 0.12*smoothstep(0.0, 1.2, lum);   // étalonnage : un peu plus de couleur et de contraste
+        // étalonnage « cinéma » : vibrance (les couleurs ternes gagnent plus que les vives), ombres légèrement froides et hautes lumières chaudes,
+        // courbe en S douce (noirs profonds, hautes lumières qui respirent)
+        float lum = dot(col, vec3(0.2126,0.7152,0.0722)); float mx = max(col.r, max(col.g, col.b)), mn = min(col.r, min(col.g, col.b)), st = (mx - mn) / (mx + 1e-4);
+        col = mix(vec3(lum), col, mix(1.12, 1.04, jour) + 0.22*(1.0 - st));
+        col *= mix(vec3(0.95, 0.99, 1.06), vec3(1.05, 1.0, 0.93), smoothstep(0.03, 1.4, lum));
+        col *= 0.90 + 0.16*smoothstep(0.0, 1.1, lum);
         gl_FragColor = vec4(col,1.); }`,
   });
   composer.addPass(finalPass);
   composer.addPass(new OutputPass());
+  fxaaPass = null; if (Q.fxaa) { fxaaPass = new ShaderPass(FXAAShader); composer.addPass(fxaaPass); }   // anticrénelage quand il n'y a pas de MSAA
 }
 let W = 1, H = 1;
 function applySize() {
   W = Math.max(1, app.clientWidth); H = Math.max(1, app.clientHeight);
   const pr = Math.max(0.5, Math.min(window.devicePixelRatio || 1, Q.pr) * dyn);
   renderer.setPixelRatio(pr); renderer.setSize(W, H, false);
-  if (composer) { composer.setPixelRatio(pr); composer.setSize(W, H); }
+  if (composer) { composer.setPixelRatio(pr); composer.setSize(W, H); finalPass.uniforms.px.value.set(1 / (W * pr), 1 / (H * pr)); if (fxaaPass) fxaaPass.material.uniforms.resolution.value.set(1 / (W * pr), 1 / (H * pr)); }
   if (world && world.road) world.road.getRenderTarget().setSize(Math.max(64, Math.floor(W * pr * Q.refl)), Math.max(64, Math.floor(H * pr * Q.refl)));
   fx.setScale(H * pr);
   camera.aspect = W / H; camera.updateProjectionMatrix();
@@ -170,6 +186,9 @@ function ensureWorld(key) {
   renderer.setClearColor(world.fog ? world.fog.color : 0x000000);   // si un bout de ciel manque, on voit la brume et jamais du noir
   scene.environment = null;
   scene.environment = world.captureEnv(scene);
+  // ombres du soleil : de jour, quand la lumière est franche (pas dans le brouillard, la tempête ou la nuit)
+  { const th = world.theme || {}, ok = Q.shadow && world.day && world.sunLight && (th.ombre ?? 0.6) >= 0.35 && th.rain !== true;
+    attachSun(ok ? world.sunLight : null, Q.shadow); if (ok) shadowize(world.group, Q.shadow.all); }
   if (world.rain) world.rain.visible = Q.rain;
   if (world.day) fx.setTint(0.82, 0.82, 0.84); else fx.setTint(0.42, 0.42, 0.5);
   // couleur de ce que les roues soulèvent au bord de la piste : terre, sable ou neige selon le décor
@@ -207,6 +226,7 @@ function makeCarEntity(def, paint, isPlayer, name, skill) {
     boost: 100, boosting: false, turboT: 0, spinT: 0, spinA: 0, shieldT: 0, item: null, team: 0, goals: 0, jumps: 0, prevJump: false, prevUse: false, gear: 0,
     ai: { off: 0, base: 0, t: 1, skill, itemT: 0, role: 'att', jumpT: 0 } };
   addFlames(vis);
+  if (Q.shadow) { shadowize(vis.root, true); if (vis.shadow) vis.shadow.material.opacity = Math.min(vis.shadow.material.opacity, 0.55); }   // la tache sous la voiture ne garde que le contact au sol
   scene.add(vis.root); cars.push(c);
   return c;
 }
@@ -1235,7 +1255,7 @@ function buildSetup(type) {
   chips($('durs'), [[120, '2 min'], [180, '3 min'], [300, '5 min']], () => setup.dur, (v) => { setup.dur = v; });
 }
 function buildOptions() {
-  chips($('o-qual'), [['auto', 'Auto'], ['haute', 'Élevés'], ['moyenne', 'Moyens'], ['basse', 'Bas']], () => opts.qual, (v) => { opts.qual = v; store.set('opts', opts); changeQuality(); });
+  chips($('o-qual'), [['auto', 'Auto'], ['ultra', 'Ultra'], ['haute', 'Élevés'], ['moyenne', 'Moyens'], ['basse', 'Bas']], () => opts.qual, (v) => { opts.qual = v; store.set('opts', opts); changeQuality(); });
   chips($('o-ligne'), [[false, 'Masquée'], [true, 'Affichée']], () => opts.ligne, (v) => { opts.ligne = v; store.set('opts', opts); });
   chips($('o-gas'), [[false, 'Manuel'], [true, 'Automatique']], () => opts.autoGas, (v) => { opts.autoGas = v; store.set('opts', opts); });
   chips($('o-snd'), [[true, 'Activé'], [false, 'Coupé']], () => opts.son, (v) => { opts.son = v; store.set('opts', opts); audio.setSound(v); });
@@ -1956,7 +1976,7 @@ function frame(now) {
     audio.scrape(mode === 'race' ? Math.max(player.onWall && Math.abs(player.v) > 4 ? 0.25 + Math.abs(player.v) / 60 : 0, player.rubT > 0 ? 0.55 : 0) : 0);
     audio.skid(mode === 'race' && player.y < 0.05 && Math.abs(player.v) > 6 ? (player.drifting ? 0.5 + Math.abs(player.driftA) : clamp((player.slip - 1.5) / 8, 0, 0.7)) : 0);
     hudT -= dt;
-    $('h-kmh').textContent = Math.round(Math.abs(player.v) * 3.6);
+    $('h-kmh').textContent = Math.round(Math.abs(player.v) * 3.6); tachoUpdate(player, dt);
     $('h-boost').style.transform = 'scaleX(' + (player.turboT > 0 ? 1 : player.boost / 100).toFixed(3) + ')';
     if (hudT <= 0) {
       hudT = 0.15;
@@ -1989,6 +2009,7 @@ function frame(now) {
   { const wd = world.theme && world.theme.vent ? 24 + Math.sin(time * 0.6) * 9 + Math.sin(time * 2.3) * 4 : world.theme && world.theme.orage ? 16 + Math.sin(time * 0.7) * 8 : world.theme && world.theme.rain === true ? 3 + Math.sin(time * 0.4) * 2 : 0;
     world.updateRain(camera, mode === 'pause' ? 0 : dt, focus ? -Math.sin(focus.h) * focus.v : 0, focus ? -Math.cos(focus.h) * focus.v : 0, wd, wd * 0.4);
     if (world.rain) world.rain.material.uniforms.flash.value = Math.max(0, storm.flash); }
+  if (focus && focus.vis) { const cd = camera.getWorldDirection(sunW); updateSun(scene, renderer, focus.x, (focus.y || 0) + (focus.gY || 0), focus.z, cd.x, cd.z); }
   if (composer) {
     finalPass.uniforms.amt.value = blur; finalPass.uniforms.time.value = time;
     { const th = world.theme || {}, wetAir = th.rain === true ? (th.orage ? 1 : 0.6) : 0; bloomPass.strength += ((world.day && !th.rain ? 0.28 : 0.42) + 0.22 * wetAir - bloomPass.strength) * Math.min(1, dt * 2); bloomPass.radius = 0.6 + 0.25 * wetAir; bloomPass.threshold = world.day && !th.rain ? 1.7 : 1.0; finalPass.uniforms.brume.value = wetAir; finalPass.uniforms.jour.value = world.day && !th.rain ? 1 : 0; finalPass.uniforms.rayons.value = th.rayons ?? 0.6; }
@@ -2019,9 +2040,36 @@ function frame(now) {
   if (window.__shot) { window.__shot = false; window.__ready = true; }
 }
 
+// ---------- compte-tours ----------
+// arc de 240° (de 7 h à 5 h) ; régime simulé d'après le rapport : il grimpe dans chaque rapport et retombe au passage du suivant
+const TACHO = { A0: 150, SWEEP: 240, R: 82, L: 0, rpm: 0.1, gearTxt: '', red: false };
+function tachoArc(a0, a1, r) { const p = (a) => [100 + r * Math.cos(a * Math.PI / 180), 100 + r * Math.sin(a * Math.PI / 180)], [x0, y0] = p(a0), [x1, y1] = p(a1);
+  return `M${x0.toFixed(2)} ${y0.toFixed(2)} A${r} ${r} 0 ${a1 - a0 > 180 ? 1 : 0} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`; }
+function tachoInit() {
+  const { A0, SWEEP, R } = TACHO; TACHO.L = R * SWEEP * Math.PI / 180;
+  $('t-bg').setAttribute('d', tachoArc(A0, A0 + SWEEP, R)); $('t-rpm').setAttribute('d', tachoArc(A0, A0 + SWEEP, R)); $('t-red').setAttribute('d', tachoArc(A0 + SWEEP * 0.85, A0 + SWEEP, R));
+  let h = '';
+  for (let i = 0; i <= 45; i++) { const a = (A0 + SWEEP * i / 45) * Math.PI / 180, big = i % 5 === 0, r0 = big ? 66 : 70, r1 = 75, c = Math.cos(a), s = Math.sin(a);
+    h += `<line x1="${(100 + c * r0).toFixed(1)}" y1="${(100 + s * r0).toFixed(1)}" x2="${(100 + c * r1).toFixed(1)}" y2="${(100 + s * r1).toFixed(1)}" stroke="${i >= 39 ? '#ff4a55' : 'rgba(243,241,255,' + (big ? 0.85 : 0.35) + ')'}" stroke-width="${big ? 2.2 : 1}"/>`;
+    if (big) h += `<text x="${(100 + c * 56).toFixed(1)}" y="${(100 + s * 56).toFixed(1)}">${i / 5}</text>`; }
+  $('t-ticks').innerHTML = h;
+}
+function tachoUpdate(c, dt) {
+  const sp = Math.abs(c.v), g = clamp(sp / Math.max(1, c.phys.vmax), 0, 1) * 6, gi = Math.min(5, Math.floor(g)), gas = c.boosting ? 1 : c.inp ? (c.inp.gas || 0) : 0;
+  let target = sp < 0.6 ? 0.1 + 0.05 * gas : 0.24 + 0.72 * (gi < 5 ? g - gi : Math.min(1, (g - 5) * 0.9 + 0.1));
+  if (c.drifting || (c.slip || 0) > 4) target = Math.min(0.97, target + 0.12);           // en glisse, les roues patinent : le moteur s'emballe
+  target = Math.min(0.99, target * (0.9 + 0.1 * gas) + Math.sin(time * 40) * 0.004 * gas);
+  TACHO.rpm += (target - TACHO.rpm) * (1 - Math.exp(-(target < TACHO.rpm ? 16 : 9) * dt));
+  const r = TACHO.rpm, el = $('t-rpm');
+  el.setAttribute('stroke-dasharray', (TACHO.L * r).toFixed(1) + ' 999');
+  const col = r > 0.85 ? '#ff2a3a' : r > 0.7 ? '#ffb020' : '#19e6ff'; if (el.getAttribute('stroke') !== col) { el.setAttribute('stroke', col); el.style.color = col; }
+  const txt = c.v < -0.5 ? 'R' : sp < 0.6 ? 'N' : String(gi + 1); if (txt !== TACHO.gearTxt) { TACHO.gearTxt = txt; $('h-gear').textContent = txt; }
+  const red = r > 0.9 && gas > 0.5; if (red !== TACHO.red) { TACHO.red = red; $('tacho').classList.toggle('redline', red); }
+}
+
 // ---------- démarrage ----------
 window.__nn = {
-  get mode() { return mode; }, get cars() { return cars; }, get T() { return T; }, get world() { return world; }, setup, opts, G, ball, scene, camera, renderer,
+  SH, get mode() { return mode; }, get cars() { return cars; }, get T() { return T; }, get world() { return world; }, setup, opts, G, ball, scene, camera, renderer,
   // avance la simulation sans rendu (tests)
   run(seconds, step = 1 / 60) {
     for (let t = 0; t < seconds; t += step) simSteps(step, G.type === 'foot' ? stepFoot : simulate);
@@ -2037,7 +2085,7 @@ window.__nn = {
     await resolveModels();
     await new Promise(r => setTimeout(r, 30));
     await music.loadPerso(); music.setVolume(opts.volMus);
-    buildOptions(); audio.setSound(opts.son); radioText();
+    buildOptions(); audio.setSound(opts.son); radioText(); tachoInit();
     toMenu();
     requestAnimationFrame(frame);
     window.__booted = true;

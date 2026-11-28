@@ -119,7 +119,7 @@ function buildProcedural(def, paint) {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(cp, 3)); g.setIndex(ci); g.computeVertexNormals(); caps.push(g);
   }
   const strip = (g) => { const n = g.toNonIndexed(); n.deleteAttribute('uv'); return n; };
-  const paintMat = new THREE.MeshPhysicalMaterial({ color: paint, metalness: 0.85, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.04, envMapIntensity: 1.5 });
+  const paintMat = new THREE.MeshPhysicalMaterial({ color: paint, metalness: 0.5, roughness: 0.34, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.5 });
   chassis.add(new THREE.Mesh(mergeGeometries([bodyGeo, ...caps].map(strip)), paintMat));
 
   // habitacle vitré
@@ -218,10 +218,12 @@ function rigImported(src, def, paint, loin) {
     const wh = inWheel(o);
     const conv = (mat) => { const key = mat.uuid + (wh ? 'w' : ''); if (!seen.has(key)) {
       let cl = mat.clone();
+      // carrosserie texturée : moins de métal (de la vraie peinture, plus du chrome liquide) ; le vernis apporte les reflets nets
+      if (!wh && /carross|paint|peint|body/i.test(mat.name || '') && cl.isMeshStandardMaterial && cl.metalness > 0.6) cl.metalness = 0.5;
       // la carrosserie reçoit un vernis qui reflète le soleil et le ciel ; les roues gardent un aspect mat
       if (!wh && !loin && def.vernis !== false && cl.isMeshStandardMaterial && !cl.isMeshPhysicalMaterial) {
         const ph = new THREE.MeshPhysicalMaterial(); THREE.MeshStandardMaterial.prototype.copy.call(ph, cl); ph.defines = { STANDARD: '', PHYSICAL: '' };
-        ph.clearcoat = def.moto ? 0.55 : 0.9; ph.clearcoatRoughness = 0.05; ph.envMapIntensity = 1.3; cl = ph;
+        ph.clearcoat = def.moto ? 0.6 : 1; ph.clearcoatRoughness = 0.03; ph.envMapIntensity = 1.35; cl = ph;
       }
       seen.set(key, cl); if (PAINT_RE.test(mat.name || '') || PAINT_RE.test(o.name || '')) paintMats.push(cl); } return seen.get(key); };
     o.material = Array.isArray(o.material) ? o.material.map(conv) : conv(o.material);
@@ -356,7 +358,7 @@ function lampSpots(holder, half, len, top, def) {
 // ---------- moto avec son pilote ----------
 function buildMoto(def, paint) {
   const root = new THREE.Group(), chassis = new THREE.Group(); root.add(chassis);
-  const paintMat = new THREE.MeshPhysicalMaterial({ color: paint, metalness: 0.8, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 1.5 });
+  const paintMat = new THREE.MeshPhysicalMaterial({ color: paint, metalness: 0.5, roughness: 0.34, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.5 });
   const darkMat = new THREE.MeshStandardMaterial({ color: 0x0b0b0e, metalness: 0.7, roughness: 0.35, envMapIntensity: 1.2 });
   const suitMat = new THREE.MeshStandardMaterial({ color: 0x17191f, metalness: 0.1, roughness: 0.75 });
   const rot = (g, rx, x, y, z) => { g.rotateX(rx); g.translate(x, y, z); return g; };
