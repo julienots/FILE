@@ -29,11 +29,16 @@ export function mapImage(world) {
     const dep = lake(x, z);
     if (dep > 0.05) { const t = Math.min(1, dep / 3); r = 52 - 22 * t; g = 128 - 40 * t; bl = 168 - 20 * t; }
     else {
-      const f = field(x, z), n = hash(Math.floor(x / 23), Math.floor(z / 23));
+      const f = field(x, z), n = hash(Math.floor(x / 23), Math.floor(z / 23)), rg = world.regionAt ? world.regionAt(x, z) : null;
       // prés : vert tendre en bas, plus sec et clair sur les hauteurs ; champs : parcelles dorées ou vert pâle
       const up = Math.max(0, Math.min(1, (hh - 4) / 40));
       r = 92 + 26 * up + 10 * n; g = 132 + 14 * up + 8 * n; bl = 64 + 16 * up;
       if (f > 0.5) { const pal = n < 0.55 ? [204, 176, 96] : n < 0.8 ? [178, 168, 92] : [150, 160, 84]; r = pal[0]; g = pal[1]; bl = pal[2]; }
+      if (rg) {   // couleurs des régions : sous-bois sombre, sable rouge, neige et roche, plage, béton
+        const mixc = (c, k) => { r += (c[0] - r) * k; g += (c[1] - g) * k; bl += (c[2] - bl) * k; };
+        mixc([46, 78, 40], rg.foret * 0.8); mixc([214, 140, 86], rg.desert); mixc([150, 158, 166], rg.ville * 0.9);
+        mixc([200, 190, 140], rg.cote * 0.45); mixc(hh > 8 ? [236, 240, 246] : [120, 140, 100], rg.montagne * Math.min(1, 0.4 + hh / 30));
+      }
       r *= shade; g *= shade; bl *= shade;
       // courbes de niveau tous les 8 m (plus marquées tous les 40 m)
       const c0 = Math.floor(hh / 12), c1 = Math.floor((hh + Math.abs(dx) + Math.abs(dz)) / 12);
@@ -72,6 +77,7 @@ export function mapImage(world) {
     const [sx, sz] = P(p.x + p.ux * 72, p.z + p.uz * 72); g.save(); g.translate(sx, sz); g.rotate(Math.atan2(p.uz, p.ux)); g.fillStyle = '#ff2bd0'; g.fillRect(-9 * s, -20 * s, 18 * s, 40 * s); g.restore(); }
   // maisons des villages, églises
   for (const p of world.pois || []) if (p.t === 'maison') { const [px, pz] = P(p.x, p.z); g.save(); g.translate(px, pz); g.rotate(-p.a); g.fillStyle = 'rgba(0,0,0,0.35)'; g.fillRect(-p.w * s / 2 + 1, -p.d * s / 2 + 1, p.w * s, p.d * s); g.fillStyle = '#c4664a'; g.fillRect(-p.w * s / 2, -p.d * s / 2, p.w * s, p.d * s); g.restore(); }
+  for (const p of world.pois || []) if (p.t === 'immeuble') { const [px, pz] = P(p.x, p.z); g.save(); g.translate(px, pz); g.rotate(-p.a); g.fillStyle = 'rgba(0,0,0,0.4)'; g.fillRect(-p.w * s / 2 + 1.5, -p.d * s / 2 + 1.5, p.w * s, p.d * s); g.fillStyle = '#6a7080'; g.fillRect(-p.w * s / 2, -p.d * s / 2, p.w * s, p.d * s); g.restore(); }
   for (const p of world.pois || []) if (p.t === 'eglise') { const [px, pz] = P(p.x, p.z); g.fillStyle = '#5a6068'; g.fillRect(px - 3 * s, pz - 3 * s, 6 * s, 6 * s); }
   // bâtiments des fermes
   for (const p of world.pois || []) if (p.t === 'ferme') {
@@ -186,7 +192,7 @@ export class WorldMap {
     const r = this.cv.getBoundingClientRect(), sx = cx - r.left, sy = cy - r.top, st = this.h.state();
     let best = null, bd = 30;
     for (const a of st.acts) { const [x, y] = this.toScreen(a.x, a.z), d = Math.hypot(x - sx, y - sy); if (d < bd) { bd = d; best = { kind: a.type, x: a.x, z: a.z, act: a }; } }
-    for (const p of st.world.pois) { if (p.t === 'maison') continue; const [x, y] = this.toScreen(p.x, p.z), d = Math.hypot(x - sx, y - sy) * (p.t === 'festival' ? 0.6 : 1); if (d < bd) { bd = d; best = { kind: p.t, x: p.x, z: p.z, nom: p.nom }; } }
+    for (const p of st.world.pois) { if (p.t === 'maison' || p.t === 'immeuble') continue; const [x, y] = this.toScreen(p.x, p.z), d = Math.hypot(x - sx, y - sy) * (p.t === 'festival' ? 0.6 : 1); if (d < bd) { bd = d; best = { kind: p.t, x: p.x, z: p.z, nom: p.nom }; } }
     if (st.wp) { const [x, y] = this.toScreen(st.wp[0], st.wp[1]); if (Math.hypot(x - sx, y - sy) < bd) best = { kind: 'balise', x: st.wp[0], z: st.wp[1] }; }
     if (!best) { const [x, z] = this.toWorld(sx, sy); this.h.waypoint(x, z); best = { kind: 'balise', x, z }; }
     this.select(best); this.draw();
@@ -221,9 +227,11 @@ export class WorldMap {
     const zoomed = this.zoom > 2;
     // noms des villages et du festival
     g.textAlign = 'center'; g.textBaseline = 'middle';
+    if (st.world.regions && this.zoom < 3.5) for (const r of st.world.regions) { const [x, y] = this.toScreen(r.x, r.z);
+      g.font = 'italic 700 26px "Chakra Petch", sans-serif'; g.lineWidth = 6; g.strokeStyle = 'rgba(0,0,0,0.55)'; g.strokeText(r.nom.toUpperCase(), x, y); g.fillStyle = 'rgba(255,255,255,0.88)'; g.fillText(r.nom.toUpperCase(), x, y); }
     for (const p of st.world.pois) if (p.t === 'village' || p.t === 'festival') { const [x, y] = this.toScreen(p.x, p.z), fest = p.t === 'festival', ty = fest ? y - 38 : y - (zoomed ? 40 : 14);
       g.font = `italic 700 ${fest ? 18 : zoomed ? 17 : 13}px "Chakra Petch", sans-serif`; g.lineWidth = 4; g.strokeStyle = 'rgba(0,0,0,0.75)'; g.strokeText(p.nom.toUpperCase(), x, ty); g.fillStyle = fest ? '#ff7ae4' : '#fff'; g.fillText(p.nom.toUpperCase(), x, ty); }
-    for (const p of st.world.pois) { if (p.t === 'maison' || p.t === 'village' || p.t === 'festival') continue; if (!zoomed && (p.t === 'eolienne' || p.t === 'eglise' || p.t === 'roue')) continue; const [x, y] = this.toScreen(p.x, p.z); badge(g, x, y, zoomed ? 10 : 7, p.t, undefined, this.sel && this.sel.x === p.x && this.sel.z === p.z); }
+    for (const p of st.world.pois) { if (p.t === 'maison' || p.t === 'immeuble' || p.t === 'ville' || p.t === 'village' || p.t === 'festival') continue; if (!zoomed && (p.t === 'eolienne' || p.t === 'eglise' || p.t === 'roue')) continue; const [x, y] = this.toScreen(p.x, p.z); badge(g, x, y, zoomed ? 10 : 7, p.t, undefined, this.sel && this.sel.x === p.x && this.sel.z === p.z); }
     for (const t of st.traffic) { const [x, y] = this.toScreen(t.x, t.z); g.beginPath(); g.arc(x, y, 3.5, 0, TAU); g.fillStyle = '#ffd23f'; g.fill(); }
     for (const a of st.acts) { const [x, y] = this.toScreen(a.x, a.z); badge(g, x, y, 15, a.type, a.stars(), this.sel && this.sel.act === a); }
     for (const p of st.world.pois) if (p.t === 'festival') { const [x, y] = this.toScreen(p.x, p.z); badge(g, x, y, 19, 'festival', undefined, this.sel && this.sel.x === p.x && this.sel.z === p.z); }

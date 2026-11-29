@@ -155,10 +155,27 @@ export const ROUTE_LIGNE = { id: 'ligne', nom: 'Ligne Droite', desc: 'Balade san
 
 // Monde ouvert : une grande vallée de 11 km sur 8 traversée par 21 km de route de campagne. On peut quitter la route
 // et rouler partout (prés, collines, forêts) jusqu'à 820 m de part et d'autre ; arbres et rochers sont des obstacles.
-export const ROUTE_MONDE = { id: 'monde', nom: 'Vallée Ouverte', desc: 'Monde ouvert', echelle: 1.5, half: 5.5, limit: 820, libre: true, ouvert: true,
-  pts: [[0,0],[0,-700],[250,-1500],[900,-2100],[1800,-2300],[2700,-2000],[3300,-1300],[3500,-400],[3200,500],[3600,1300],[3300,2200],[2400,2600],[1400,2400],[700,1800],[300,1100]],
-  theme: Object.assign({}, NATURE.prairie, { relief: 30, dens: 0.0011,
-    flore: [['feuillu', 1150, 14, 800, 0.8, 2.0], ['sapin', 520, 30, 800, 0.8, 1.7], ['rocher', 170, 20, 800, 0.5, 1.6]] }) };
+// Monde ouvert : un grand tour d'environ 60 km qui traverse six régions (fractions du tour, dans le sens de la route)
+export const REGIONS = [
+  { id: 'prairie', nom: 'Prairies du Festival', f0: 0.94, f1: 0.17 },
+  { id: 'foret', nom: 'Forêt des Ombres', f0: 0.17, f1: 0.33 },
+  { id: 'montagne', nom: 'Pic Blanc', f0: 0.33, f1: 0.49 },
+  { id: 'desert', nom: 'Désert Rouge', f0: 0.49, f1: 0.63 },
+  { id: 'cote', nom: 'Côte d\'Azurine', f0: 0.63, f1: 0.79 },
+  { id: 'ville', nom: 'Néon City', f0: 0.79, f1: 0.94 },
+];
+// tracé : une grande boucle déformée (lobes, puis lacets plus serrés) d'environ 8,5 km de rayon moyen
+const bigLoop = () => { const pts = [], n = 320;
+  for (let k = 0; k < n; k++) { const a = k / n * Math.PI * 2;
+    const r = 8300 * (1 + 0.20 * Math.sin(3 * a + 1.1) + 0.09 * Math.sin(5 * a + 0.4) + 0.025 * Math.sin(17 * a) + 0.012 * Math.sin(31 * a + 2));
+    pts.push([Math.round(Math.cos(a) * r), Math.round(-Math.sin(a) * r)]); }
+  return pts; };
+export const ROUTE_MONDE = { id: 'monde', nom: 'Terres de Néon', desc: 'Monde ouvert', echelle: 1, half: 5.5, limit: 1500, libre: true, ouvert: true, regions: REGIONS,
+  pts: bigLoop(),
+  theme: Object.assign({}, NATURE.prairie, { relief: 36, dens: 0.0008,
+    flore: [['feuillu', 2600, 14, 1300, 0.8, 2.0], ['sapin', 1600, 18, 1300, 0.8, 1.8], ['rocher', 700, 14, 1300, 0.5, 1.8], ['cactus', 700, 10, 900, 0.7, 1.4],
+      // forêts denses et décors propres à chaque région, au plus près de la route (7e valeur : région)
+      ['sapin', 5200, 11, 230, 0.9, 2.0, 'foret'], ['feuillu', 1800, 11, 230, 0.9, 2.1, 'foret'], ['sapin', 2000, 14, 520, 0.8, 1.8, 'montagne'], ['rocher', 500, 10, 700, 1.0, 3.2, 'desert'], ['palmier', 1100, 7, 160, 0.9, 1.4, 'cote'], ['palmier', 250, 8, 40, 0.9, 1.3, 'ville']] }) };
 
 // Ambiance choisie au départ : chaque circuit peut se courir de jour, de nuit ou sous un orage violent.
 // On part du décor d'origine et on change le ciel, la lumière, le brouillard et la météo.

@@ -35,6 +35,7 @@ function colored(g, col) {
   return n;
 }
 
+const NOREG = new THREE.DataTexture(new Uint8Array(4), 1, 1); NOREG.needsUpdate = true;   // pas de régions : texture noire
 // bruit et couleur du sol à grande échelle, partagés entre le terrain et les brins d'herbe pour qu'ils se fondent
 const GROUND_GLSL = `uniform float blanc; uniform vec3 gc0; uniform vec3 gc1; uniform vec3 gc2; uniform vec3 gc3; uniform vec3 sunDir; uniform vec3 sunCol; uniform vec3 amb; uniform vec3 fogColor; uniform float fogDensity; uniform float time;
   float gh(vec2 p){ p = fract(p*vec2(123.34,456.21)); p += dot(p,p+45.32); return fract(p.x*p.y); }
@@ -133,7 +134,7 @@ const flat = (T, o0, o1, y, uScale) => strip(T, (j, s) => [
 const ROAD_VERT = `uniform mat4 textureMatrix; varying vec4 vUv; varying vec3 vW; varying vec2 vT;
   void main(){ vUv = textureMatrix * vec4(position,1.); vec4 w = modelMatrix*vec4(position,1.); vW = w.xyz; vT = uv; gl_Position = projectionMatrix*viewMatrix*w; }`;
 const ROAD_FRAG = SH_GLSL + `uniform sampler2D tDiffuse; uniform vec3 fogColor; uniform float fogDensity; uniform float half_; uniform float laneW; uniform float curbOn;
-  uniform vec3 amb; uniform vec3 curbCol; uniform vec3 offCol; uniform vec3 sunDir; uniform vec3 sunCol; uniform float wet; uniform float day; uniform float time; uniform float rainK; uniform float dry;
+  uniform vec3 amb; uniform vec3 curbCol; uniform vec3 offCol; uniform sampler2D regA; uniform sampler2D regB; uniform vec3 regO; uniform vec3 sunDir; uniform vec3 sunCol; uniform float wet; uniform float day; uniform float time; uniform float rainK; uniform float dry;
   varying vec4 vUv; varying vec3 vW; varying vec2 vT;
   float hash(vec2 p){ p = fract(p*vec2(123.34,456.21)); p += dot(p,p+45.32); return fract(p.x*p.y); }
   float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
@@ -174,7 +175,10 @@ const ROAD_FRAG = SH_GLSL + `uniform sampler2D tDiffuse; uniform vec3 fogColor; 
     float rubber = exp(-pow((lw2 - 0.85)/0.4, 2.0)) * step(ax, half_ - 2.0) * (0.6 + 0.4*noise(vec2(vT.x*3.0, s*0.15)));
     float bare = (1.0 - paint) * (1.0 - curb) * (1.0 - startBand);
     albedo *= 1.0 - bare * (0.55*crack + 0.30*patchK + 0.32*rubber);
-    albedo = mix(albedo, mix(offCol*(0.8+0.4*grain), vec3(0.16,0.15,0.14)*(0.7+0.6*agg), (1.0 - curbOn)*0.55*(1.0 - smoothstep(half_ + 0.6, half_ + 2.2, ax))), off);   // gravier puis terre
+    vec3 offc = offCol;
+    { vec2 ru = (p - regO.xy) / regO.z; vec4 rA = texture2D(regA, ru); float rC = texture2D(regB, ru).r;   // bas-côtés selon la région
+      offc = mix(offc, vec3(0.50, 0.31, 0.19), rA.r); offc = mix(offc, vec3(0.62, 0.64, 0.68), rA.g*0.7); offc = mix(offc, vec3(0.30, 0.30, 0.32), rA.b); offc = mix(offc, vec3(0.58, 0.52, 0.40), rC*0.8); offc = mix(offc, offCol*0.7, rA.a*0.5); }
+    albedo = mix(albedo, mix(offc*(0.8+0.4*grain), vec3(0.16,0.15,0.14)*(0.7+0.6*agg), (1.0 - curbOn)*0.55*(1.0 - smoothstep(half_ + 0.6, half_ + 2.2, ax))), off);   // gravier puis terre
     float rough = mix(0.55, 0.06, pud); rough = mix(rough, rough*0.55, patchK*bare); rough = mix(rough, 0.7, crack*bare*0.6); rough = mix(rough, 0.5, max(max(paint, startBand)*0.6, curb*0.7)); rough = mix(rough, 0.9, off); rough = mix(rough, max(rough, 0.78 - 0.25*rubber), dry*(1.0 - paint));
     vec2 uv = vUv.xy / vUv.w;
     vec2 nrm = vec2(noise(p*9.0+1.7)-.5, noise(p*9.0+8.1)-.5) + 0.6*vec2(noise(p*31.)-.5, noise(p*31.+4.)-.5);
@@ -313,14 +317,17 @@ function distanceField(T, cx, cz, half, cell) {
     for (let z = n - 1; z >= 0; z--) for (let x = n - 1; x >= 0; x--) { const k = z * n + x; if (x < n - 1) relax(k, k + 1); if (z < n - 1) { relax(k, k + n); if (x < n - 1) relax(k, k + n + 1); if (x > 0) relax(k, k + n - 1); } }
   }
   for (let k = 0; k < n * n; k++) dist[k] = near[k] < 0 ? 1e4 : Math.sqrt(d2(k, near[k]));
-  return (x, z) => { const fx = Math.min(n - 1.001, Math.max(0, (x - x0) / cell)), fz = Math.min(n - 1.001, Math.max(0, (z - z0) / cell)), ix = Math.floor(fx), iz = Math.floor(fz), u = fx - ix, v = fz - iz, k = iz * n + ix;
-    return (dist[k] * (1 - u) + dist[k + 1] * u) * (1 - v) + (dist[k + n] * (1 - u) + dist[k + n + 1] * u) * v; };
+  const nearIdx = (x, z) => { const ix = Math.min(n - 1, Math.max(0, Math.round((x - x0) / cell))), iz = Math.min(n - 1, Math.max(0, Math.round((z - z0) / cell))); return near[iz * n + ix]; };
+  return Object.assign((x, z) => { const fx = Math.min(n - 1.001, Math.max(0, (x - x0) / cell)), fz = Math.min(n - 1.001, Math.max(0, (z - z0) / cell)), ix = Math.floor(fx), iz = Math.floor(fz), u = fx - ix, v = fz - iz, k = iz * n + ix;
+    return (dist[k] * (1 - u) + dist[k + 1] * u) * (1 - v) + (dist[k + n] * (1 - u) + dist[k + n + 1] * u) * v; }, { nearIdx });
 }
 
 export function buildWorld(def, renderer, q) {
   let sunLight = null;   // soleil qui projette les ombres (jour seulement)
   const pois = [];       // monde ouvert : lieux affichés sur la carte (fermes, éoliennes, maisons)
   const sites = [];      // monde ouvert : festival et villages
+  let REG = null;        // monde ouvert : régions (textures pour le sol, lecture côté JS)
+  const grassReg = (x, z) => { const r = REG.at(x, z); const k = 1 - Math.max(r.desert, r.ville, r.montagne * 0.75, r.cote * 0.55) - r.foret * 0.3; return k < 0.25 ? 0 : k; };   // pas d'herbe haute dans le désert, en ville ; rase en montagne et sur la côte
   const inFest = (x, z) => { for (const S of sites) if (S.t === 'festival' && Math.hypot(x - S.x, z - S.z) < 114) return true; return false; };   // pas d'herbe sur l'esplanade
   const inSite = (x, z, m = 0) => { for (const S of sites) if (Math.hypot(x - S.x, z - S.z) < S.r + m) return true; return false; };
   let ground = null, lakeDepth = () => 0, lakeList = []; const solids = []; const setGround = (f) => { ground = f; };   // monde ouvert : hauteur du sol (x, z, distance à la route) et obstacles fixes [x, z, rayon]
@@ -582,22 +589,45 @@ export function buildWorld(def, renderer, q) {
     const ambC = new THREE.Color().fromArray(th.sky[1]).lerp(new THREE.Color(0.75, 0.78, 0.8), sombre ? 0 : 0.35).multiplyScalar((th.ambI ?? 1.5) * (sombre ? 1 : 0.78));
     const sol = th.sol;
     const gUni = () => ({ gc0: { value: new THREE.Color(sol.c[0]) }, gc1: { value: new THREE.Color(sol.c[1]) }, gc2: { value: new THREE.Color(sol.c[2]) }, gc3: { value: new THREE.Color(sol.c[3]) },
-      sunDir: { value: sunV }, sunCol: { value: sunC }, amb: { value: ambC }, fogColor: { value: FOG }, fogDensity: { value: th.dens }, time: { value: 0 }, blanc: { value: th.blanc || 0 }, ...SH });
+      sunDir: { value: sunV }, sunCol: { value: sunC }, amb: { value: ambC }, fogColor: { value: FOG }, fogDensity: { value: th.dens }, time: { value: 0 }, blanc: { value: th.blanc || 0 }, regA: { value: REG ? REG.texA : NOREG }, regB: { value: REG ? REG.texB : NOREG }, regO: { value: REG ? REG.o : new THREE.Vector3(0, 0, 1) }, ...SH });
     const timed = [];
     updaters.push((cam, dt, time) => { for (const m of timed) m.uniforms.time.value = time; });
 
     // --- relief : plat près de la piste, vallonné au-delà ---
     let distTrack = (x, z) => { let b = 1e18; for (let i = 0; i < T.N; i += 4) { const dx = x - T.px[i], dz = z - T.pz[i], d = dx * dx + dz * dz; if (d < b) b = d; } return Math.sqrt(b); };
-    if (def.ouvert) distTrack = distanceField(T, cx, cz, R + 1100, 10);   // monde ouvert : carte des distances à la route (rapide et identique pour le décor et la voiture)
+    if (def.ouvert) distTrack = distanceField(T, cx, cz, R + 1100, R > 6000 ? 20 : 10);   // monde ouvert : carte des distances à la route (rapide et identique pour le décor et la voiture)
+    // régions du monde ouvert : chaque point prend la région du point de route le plus proche, avec un fondu de ~700 m aux frontières
+    if (def.ouvert && def.regions) {
+      const n = 256, half = R + 1100, x0 = cx - half, z0 = cz - half, size = half * 2, cell = size / (n - 1), B = 0.012;
+      const memb = (f, rg) => { const span = ((rg.f1 - rg.f0) % 1 + 1) % 1, a = ((f - rg.f0) % 1 + 1) % 1, inside = a < span;
+        const d = inside ? Math.min(a, span - a) : Math.min(a - span, 1 - a), k = Math.min(1, d / B), sm = k * k * (3 - 2 * k); return inside ? 0.5 + 0.5 * sm : 0.5 - 0.5 * sm; };
+      const byId = Object.fromEntries(def.regions.map(r => [r.id, r]));
+      const keys = ['desert', 'montagne', 'ville', 'foret', 'cote'], W = keys.map(() => new Float32Array(n * n));
+      const da = new Uint8Array(n * n * 4), db = new Uint8Array(n * n * 4);
+      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const k = j * n + i, idx = distTrack.nearIdx(x0 + i * cell, z0 + j * cell), f = (idx < 0 ? 0 : idx) / T.N;
+        keys.forEach((key, c) => { W[c][k] = memb(f, byId[key]); });
+        for (let c = 0; c < 4; c++) da[k * 4 + c] = Math.round(W[c][k] * 255); db[k * 4] = Math.round(W[4][k] * 255); db[k * 4 + 3] = 255; }
+      const mk = (data) => { const t = new THREE.DataTexture(data, n, n, THREE.RGBAFormat); t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearFilter; t.needsUpdate = true; disposables.push(t); return t; };
+      const at = (x, z) => { const fx = Math.min(n - 1.001, Math.max(0, (x - x0) / cell)), fz = Math.min(n - 1.001, Math.max(0, (z - z0) / cell)), ix = Math.floor(fx), iz = Math.floor(fz), u = fx - ix, v = fz - iz, k = iz * n + ix;
+        const o = {}; keys.forEach((key, c) => { const a = W[c]; o[key] = (a[k] * (1 - u) + a[k + 1] * u) * (1 - v) + (a[k + n] * (1 - u) + a[k + n + 1] * u) * v; }); return o; };
+      const ofIdx = (i) => { const f = (((i % T.N) + T.N) % T.N) / T.N; let best = def.regions[0], bw = -1; for (const r of def.regions) { const w = memb(f, r); if (w > bw) { bw = w; best = r; } } return best; };
+      REG = { texA: mk(da), texB: mk(db), o: new THREE.Vector3(x0, z0, size), at, ofIdx };
+    }
     const amp = th.relief ?? 34;
+    const regAmp = (x, z) => { if (!REG) return 1; const r = REG.at(x, z); return 1 + 2.6 * r.montagne + 0.5 * r.desert - 0.88 * r.ville - 0.4 * r.cote + 0.2 * r.foret; };
+    const peaks = (x, z) => { const a = Math.abs(Math.sin(x * 0.0023 + Math.sin(z * 0.0011) * 2.0) * Math.cos(z * 0.0021 + 0.7)); return (1 - a) * (1 - a); };
     const hills = (x, z) => Math.sin(x * 0.0061 + 1.3) * Math.cos(z * 0.0053 + 0.4) * 0.5 + Math.sin(x * 0.013 + z * 0.011) * 0.28 + Math.sin(x * 0.031 - z * 0.027 + 2.0) * 0.1 + 0.55;
     const mer = th.mer;
     // monde ouvert : lacs creusés dans les prés (fond en cuvette, berges en pente douce) et petites bosses du terrain
     const lakes = [];
-    if (def.ouvert) for (const [f, sd, r] of [[0.08, -1, 95], [0.24, 1, 85], [0.43, -1, 130], [0.62, 1, 90], [0.82, -1, 110]]) {
+    if (def.ouvert) for (const [f, sd, r] of REG ? [[0.06, -1, 95], [0.13, 1, 110], [0.22, 1, 85], [0.29, -1, 130], [0.40, 1, 90]] : [[0.08, -1, 95], [0.24, 1, 85], [0.43, -1, 130], [0.62, 1, 90], [0.82, -1, 110]]) {
       const i = Math.floor(T.N * f), o = sd * (r + 120), x = T.px[i] - T.tz[i] * o, z = T.pz[i] + T.tx[i] * o, t = Math.min(1, Math.max(0, (distTrack(x, z) - 34) / 240));
       lakes.push({ x, z, r, lvl: hills(x, z) * amp * t * t * (3 - 2 * t) - 0.6 });
     }
+    // côte : la mer, un immense plan d'eau du côté extérieur du tour, plage à 90 m de la route
+    if (REG) { const rg = def.regions.find(r => r.id === 'cote'), f = ((rg.f0 + rg.f1) / 2), i = Math.floor(T.N * f), r = 3000;
+      const out = Math.hypot(T.px[i] - T.tz[i] * 10 - cx, T.pz[i] + T.tx[i] * 10 - cz) > Math.hypot(T.px[i] - cx, T.pz[i] - cz) ? 1 : -1, o = out * (r + 95);
+      lakes.push({ x: T.px[i] - T.tz[i] * o, z: T.pz[i] + T.tx[i] * o, r, lvl: -0.7, mer: true }); }
     // monde ouvert : emplacements réservés au festival et aux villages, choisis avant le terrain (le festival est aplani) et avant les arbres
     if (def.ouvert) {
       const at = (f) => Math.round(f * T.N) % T.N, nearLake = (x, z, m) => lakes.some(L => Math.hypot(x - L.x, z - L.z) < L.r * 1.35 + m);
@@ -605,20 +635,22 @@ export function buildWorld(def, renderer, q) {
         for (const side of [-1, 1]) { const off = side * (HALF + 150), x = T.px[i] - T.tz[i] * off, z = T.pz[i] + T.tx[i] * off; if (!best || !nearLake(x, z, 160)) { best = { side, x, z }; if (!nearLake(x, z, 160)) break; } }
         const ux = (best.x - T.px[i]), uz = (best.z - T.pz[i]), ul = Math.hypot(ux, uz);
         sites.push({ t: 'festival', nom: 'Festival Néon', i, side: best.side, x: best.x, z: best.z, r: 150, ux: ux / ul, uz: uz / ul }); }
-      const VN = ['Saint-Aubin-des-Prés', 'Valcourt', 'Montfleury', 'Les Granges-Hautes', 'Bellerive', 'Rochemaure'];
-      [0.17, 0.32, 0.47, 0.62, 0.77, 0.9].forEach((f, n) => { const i = at(f); sites.push({ t: 'village', nom: VN[n], i, x: T.px[i], z: T.pz[i], r: 175 }); });
+      const VN = REG ? ['Saint-Aubin-des-Prés', 'Valcourt', 'Boisjoli', 'Les Granges-Hautes', 'Montfleury', 'Pierrefeu', 'Bellerive', 'Port-Azur'] : ['Saint-Aubin-des-Prés', 'Valcourt', 'Montfleury', 'Les Granges-Hautes', 'Bellerive', 'Rochemaure'];
+      (REG ? [0.07, 0.125, 0.21, 0.28, 0.37, 0.45, 0.68, 0.75] : [0.17, 0.32, 0.47, 0.62, 0.77, 0.9]).forEach((f, n) => { const i = at(f); sites.push({ t: 'village', nom: VN[n], i, x: T.px[i], z: T.pz[i], r: 175 }); });
     }
     // le festival est posé sur un grand terre-plein au niveau de la route (fondu sur 80 m avec les collines)
     const flatFest = (x, z, h) => { for (const S of sites) if (S.t === 'festival') { const d = Math.hypot(x - S.x, z - S.z); if (d < S.r + 80) { const k = Math.min(1, Math.max(0, (S.r + 80 - d) / 80)); h = h * (1 - k * k * (3 - 2 * k)); } } return h; };
     const bump = (x, z) => (Math.sin(x * 0.9 + Math.sin(z * 0.37) * 2) * Math.sin(z * 0.83 + Math.sin(x * 0.29) * 2)) * 0.07 + Math.sin(x * 0.21 + z * 0.17) * 0.05;
-    const lakeShape = (x, z, h) => { for (const L of lakes) { const dx = x - L.x, dz = z - L.z, d = Math.sqrt(dx * dx + dz * dz); if (d > L.r * 1.35) continue;
+    const lakeShape = (x, z, h) => { for (const L of lakes) { const dx = x - L.x, dz = z - L.z, d = Math.sqrt(dx * dx + dz * dz);
+        if (L.mer) { if (d > L.r + 60) continue; const k = Math.min(1, (L.r + 60 - d) / 160), bottom = L.lvl - 0.4 - Math.min(6, (L.r - d) * 0.02); h = h + (Math.min(h, bottom) - h) * k * k * (3 - 2 * k); continue; }   // mer : plage en pente douce puis fond qui descend
+        if (d > L.r * 1.35) continue;
         const u = d / L.r, bottom = L.lvl - 0.25 - 1.0 * Math.max(0, 1 - u * u), k = Math.min(1, Math.max(0, (L.r * 1.35 - d) / (L.r * 0.45))); h = h + (Math.min(h, bottom) - h) * k * k * (3 - 2 * k); } return h; };
     const heightAt = mer
       // côte : plage en pente douce jusqu'à la mer, quelques îles et caps au loin
       ? (x, z) => { const d = distTrack(x, z), t = Math.min(1, Math.max(0, (d - 60) / 300)), s = Math.min(1, Math.max(0, (d - 24) / 56));
           return (hills(x, z) - 0.72) * amp * t * t * (3 - 2 * t) - 8 * s * s * (3 - 2 * s); }
       : def.ouvert
-      ? (x, z) => { const d = distTrack(x, z), t = Math.min(1, Math.max(0, (d - 34) / 240)); let h = hills(x, z) * amp * t * t * (3 - 2 * t) + bump(x, z) * Math.min(1, Math.max(0, (d - 9) / 6)); h = lakes.length ? lakeShape(x, z, h) : h; return sites.length ? flatFest(x, z, h) : h; }
+      ? (x, z) => { const d = distTrack(x, z), t = Math.min(1, Math.max(0, (d - 34) / 240)); const ra = regAmp(x, z), mt = REG ? REG.at(x, z).montagne : 0; let h = (hills(x, z) * amp * ra + mt * peaks(x, z) * amp * 2.2 * Math.min(1, Math.max(0, (d - 150) / 500))) * t * t * (3 - 2 * t) + bump(x, z) * Math.min(1, Math.max(0, (d - 9) / 6)); h = lakes.length ? lakeShape(x, z, h) : h; return sites.length ? flatFest(x, z, h) : h; }
       : (x, z) => { const t = Math.min(1, Math.max(0, (distTrack(x, z) - 34) / 240)); return hills(x, z) * amp * t * t * (3 - 2 * t); };
     if (def.ouvert) ground = (x, z) => heightAt(x, z);
     else if (!mer) ground = (x, z, lat) => { const t = Math.min(1, Math.max(0, (Math.abs(lat) - 34) / 240)); return hills(x, z) * amp * t * t * (3 - 2 * t); };
@@ -641,11 +673,11 @@ export function buildWorld(def, renderer, q) {
       const mat = new THREE.ShaderMaterial({
         uniforms: Object.assign(gUni(), { kind: { value: sol.kind }, eau: { value: th.mer ? th.mer.niveau + 0.12 : -1e4 } }), polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 8,
         vertexShader: `varying vec3 vW; varying vec3 vN; void main(){ vec4 w = modelMatrix*vec4(position,1.); vW = w.xyz; vN = normalize(mat3(modelMatrix)*normal); gl_Position = projectionMatrix*viewMatrix*w; }`,
-        fragmentShader: (q.lite ? '#define LQ\n' : '') + GROUND_GLSL + SH_GLSL + `uniform float kind; uniform float eau; varying vec3 vW; varying vec3 vN;
+        fragmentShader: (q.lite ? '#define LQ\n' : '') + GROUND_GLSL + SH_GLSL + `uniform float kind; uniform float eau; uniform sampler2D regA; uniform sampler2D regB; uniform vec3 regO; varying vec3 vW; varying vec3 vN;
           void main(){
             if (vW.y < eau) discard;                       // sous la mer : seule l'eau est dessinée (sinon les deux se disputent l'écran au loin)
             vec2 p = vW.xz; vec3 toCam = cameraPosition - vW; float dist = length(toCam); vec3 V = toCam/dist;
-            float field; vec3 alb = groundBase(p, field); float grassK = 0.0;
+            float field; vec3 alb = groundBase(p, field); float grassK = 0.0, col_snow_sparkle = 0.0;
             float near = exp(-dist/55.0), mid = exp(-dist/260.0);
             vec3 N = normalize(vN);
             if (kind < 0.5) {
@@ -711,6 +743,36 @@ export function buildWorld(def, renderer, q) {
               alb = mix(alb, alb*vec3(0.78,0.86,1.0), smoothstep(0.4, 0.7, gf(p*0.09)));
               alb *= 0.95 + 0.10*gn(p*14.0)*near;
             }
+            // ---- régions du monde ouvert : sous-bois, neige de montagne, sable du désert, plage, béton de la ville ----
+            { vec2 ru = (p - regO.xy) / regO.z; vec4 rA = texture2D(regA, ru); float rC = texture2D(regB, ru).r;
+              float rDes = rA.r, rSnow = rA.g, rCity = rA.b, rFor = rA.a;
+              if (rFor > 0.01) { vec3 litter = mix(vec3(0.17, 0.13, 0.08), vec3(0.24, 0.18, 0.10), gn(p*1.7)) * (0.8 + 0.3*gn(p*6.0));   // aiguilles et feuilles mortes
+                vec3 moss = alb * vec3(0.50, 0.66, 0.42) * (0.85 + 0.3*gn(p*0.8));                                                    // mousse et herbe d'ombre
+                alb = mix(alb, mix(moss, litter, smoothstep(0.58, 0.78, gn(p*0.35 + 3.0)) * 0.8), rFor * 0.9); grassK *= 1.0 - 0.4*rFor; }
+              if (rC > 0.01) { float beach = smoothstep(2.2, 0.2, vW.y);                    // près de la mer : sable clair ; plus haut : herbe sèche des dunes
+                vec3 sandL = vec3(0.86, 0.78, 0.60) * (0.9 + 0.12*gn(p*3.0)) * (1.0 - 0.06*sin((p.x*0.8 + p.y*0.3)*2.0 + gn(p*0.2)*6.0) * mid);
+                vec3 dune = alb * vec3(1.25, 1.12, 0.70) + vec3(0.05, 0.04, 0.0);
+                alb = mix(alb, mix(dune, sandL, beach), rC); grassK *= 1.0 - rC*beach; }
+              if (rDes > 0.01) { float ph = (p.x*0.9 + p.y*0.35)*2.2 + gf(p*0.12)*9.0;
+                vec3 sandD = mix(vec3(0.78, 0.46, 0.27), vec3(0.88, 0.60, 0.36), gf(p*0.02 + 5.0)) * (0.9 + 0.08*sin(ph)*mid + 0.18*(gn(p*24.0) - 0.5)*near);
+                float crack = smoothstep(0.035, 0.0, abs(gn(p*0.9) - 0.5)) * smoothstep(0.45, 0.6, gf(p*0.05 + 4.0));
+                sandD *= 1.0 - 0.45*crack*mid;
+                float slopeD = 1.0 - clamp(normalize(vN).y, 0.0, 1.0);
+                sandD = mix(sandD, vec3(0.55, 0.30, 0.18) * (0.75 + 0.4*gn(vec2(p.x + p.y, vW.y*2.0)*0.3)), smoothstep(0.25, 0.45, slopeD));   // falaises de grès en strates
+                alb = mix(alb, sandD, rDes); grassK *= 1.0 - rDes; N = normalize(N + vec3(cos(ph), 0.0, 0.0)*0.12*mid*rDes); }
+              if (rSnow > 0.01) { float hS = smoothstep(4.0, 30.0, vW.y + gn(p*0.05)*12.0);    // neige surtout en hauteur, herbe rase et roche en bas
+                vec3 snowC = mix(vec3(0.86, 0.90, 0.97), vec3(0.97, 0.98, 1.0), gn(p*0.6)) * (0.95 + 0.08*gn(p*14.0)*near);
+                float slopeS = 1.0 - clamp(normalize(vN).y, 0.0, 1.0);
+                vec3 rockS = vec3(0.42, 0.42, 0.44) * (0.7 + 0.5*gn(p*1.1 + vW.y*0.5));
+                vec3 alp = alb * vec3(0.85, 0.95, 0.80);
+                vec3 mtn = mix(alp, snowC, hS); mtn = mix(mtn, rockS, smoothstep(0.32, 0.55, slopeS));
+                alb = mix(alb, mtn, rSnow); grassK *= 1.0 - rSnow*hS;
+                col_snow_sparkle = rSnow * hS * (1.0 - smoothstep(0.32, 0.55, slopeS)); }
+              if (rCity > 0.01) { vec2 tl = floor(p / 3.0); float jt = step(0.92, max(fract(p.x/3.0), fract(p.y/3.0)));
+                vec3 conc = vec3(0.50, 0.50, 0.52) * (0.85 + 0.25*gh(tl)) * (1.0 - 0.25*jt) * (0.9 + 0.15*gn(p*0.4));
+                vec3 asph = vec3(0.16, 0.16, 0.18) * (0.85 + 0.3*gn(p*8.0));
+                alb = mix(alb, mix(conc, asph, smoothstep(0.55, 0.7, gn(p*0.03 + 9.0))), rCity); grassK *= 1.0 - rCity; }
+            }
             alb *= mix(0.5, 1.0, smoothstep(-0.6, 0.25, vW.y));                                // sable mouillé au bord de l'eau
             alb = mix(alb, vec3(0.86, 0.9, 0.96) * (0.92 + 0.12*gn(p*3.0)), blanc * smoothstep(0.2, 0.6, N.y + gn(p*0.3)*0.4));   // neige fraîche du blizzard
             float cs = smoothstep(0.48, 0.72, gf(p*0.0045 + vec2(time*0.012, time*0.007)));   // ombres des nuages
@@ -723,6 +785,7 @@ export function buildWorld(def, renderer, q) {
             float fres = pow(1.0 - max(dot(normalize(vN), V), 0.0), 5.0);
             col += (amb*0.10 + sunCol*0.12*shd*(1.0 - 0.45*cs)) * fres * grassK * alb * 4.0;
             col += sunCol * pow(max(dot(-V, sunDir), 0.0), 6.0) * 0.06 * grassK * shd * (0.5 + alb.g);
+            if (col_snow_sparkle > 0.01) col += sunCol * pow(gh(floor(p*38.0) + floor(V.xz*9.0)), 40.0) * 2.0 * near * col_snow_sparkle * shd;   // paillettes de la neige
             if (kind > 1.5) { col += sunCol * pow(gh(floor(p*38.0) + floor(V.xz*9.0)), 40.0) * 2.5 * near; col += sunCol * pow(max(dot(reflect(-sunDir, N), V), 0.0), 24.0) * 0.22; }
             col = mix(col, fogColor, 1.0 - exp(-fogDensity*fogDensity*dist*dist));
             gl_FragColor = vec4(col, 1.0);
@@ -921,32 +984,41 @@ export function buildWorld(def, renderer, q) {
     disposables.push(shTex, shGeo, shMat);
     const d = new THREE.Object3D(), sunAng = Math.atan2(sunV.x, sunV.z), sunLen = Math.min(3.2, 1 / Math.max(0.2, sunV.y / Math.hypot(sunV.x, sunV.z)));
     const floreK = q.terrain >= 170 ? 1.6 : q.terrain >= 140 ? 1.2 : 0.7;     // plus d'arbres quand l'appareil le permet
-    for (const [kind, count0, near, farD, s0, s1] of th.flore) {
+    const farCull = [], farD = q.lite ? 2200 : 3400;   // au-delà, les blocs d'arbres sont masqués (perdus dans la brume)
+    updaters.push((cam) => { for (const m of farCull) { const c = m.boundingSphere.center; m.visible = Math.hypot(c.x - cam.position.x, c.z - cam.position.z) - m.boundingSphere.radius < farD; } });
+    for (const [kind, count0, near, farD, s0, s1, onlyReg] of th.flore) {
+      const rgOnly = onlyReg && REG ? def.regions.find(r => r.id === onlyReg) : null; if (onlyReg && !rgOnly) continue;
       const count = Math.round(count0 * floreK);
       const spots = [];
-      for (let t = 0; t < count * 3 && spots.length < count; t++) {
-        const i = Math.floor(rnd() * T.N), side = rnd() < 0.5 ? -1 : 1, off = side * (HALF + near + Math.pow(rnd(), 1.6) * farD);
+      for (let t = 0; t < count * (REG ? 6 : 3) && spots.length < count; t++) {
+        const i = rgOnly ? Math.floor((((rgOnly.f0 + rnd() * ((((rgOnly.f1 - rgOnly.f0) % 1) + 1) % 1)) % 1)) * T.N) : Math.floor(rnd() * T.N), side = rnd() < 0.5 ? -1 : 1, off = side * (HALF + near + Math.pow(rnd(), rgOnly ? 1.2 : 1.6) * farD);
         const x = T.px[i] - T.tz[i] * off, z = T.pz[i] + T.tx[i] * off;
-        if (!farFromTrack(x, z, HALF + near - 1) || inSite(x, z, 12)) continue;   // pas d'arbre dans les villages ni au festival
+        if ((def.ouvert ? distTrack(x, z) < HALF + near - 1 : !farFromTrack(x, z, HALF + near - 1)) || inSite(x, z, 12)) continue;   // pas d'arbre dans les villages ni au festival
+        if (REG) { const r = REG.at(x, z), pr = 1 - r.desert - r.montagne - r.ville - r.foret - r.cote;   // chaque essence pousse dans ses régions
+          const A = { feuillu: [0.55, 0, 0.12, 0.05, 1, 0.15], sapin: [0.06, 0, 1, 0, 0.75, 0], rocher: [0.3, 1, 1, 0, 0.3, 0.35], cactus: [0, 1, 0, 0, 0, 0], palmier: [0, 0.04, 0, 0.2, 0, 1] }[kind] || [1, 1, 1, 1, 1, 1];
+          const acc = rgOnly ? r[rgOnly.id] * 1.2 : A[0] * pr + A[1] * r.desert + A[2] * r.montagne + A[3] * r.ville + A[4] * r.foret + A[5] * r.cote; if (rnd() > acc) continue; }
         const hy = heightAt(x, z); if ((mer && hy < (kind === 'rocher' ? -3 : 0.15)) || lakeDepth(x, z) > 0) continue;   // pas d'arbre dans l'eau
         spots.push([x, z, hy, rr(s0, s1), rr(0, 6.28)]);
       }
       const rad = kind === 'rocher' ? 1.9 : kind === 'cactus' ? 0.6 : kind === 'palmier' ? 0.45 : 0.55;
       for (const sp of spots) solids.push([sp[0], sp[1], rad * sp[3]]);
-      const place = (geo, mat) => { geo.computeVertexNormals && !geo.attributes.aAO && geo.computeVertexNormals();
-        const im = new THREE.InstancedMesh(geo, mat, spots.length);
-        spots.forEach(([x, z, y, s, a], i) => { d.position.set(x, y - 0.15, z); d.rotation.set(0, a, 0); d.scale.set(s, s, s); d.updateMatrix(); im.setMatrixAt(i, d.matrix); });
-        group.add(im); disposables.push(geo); return im; };
+      // grand monde : les arbres sont rangés par blocs de 1,6 km (chaque bloc est écarté s'il est hors champ ou trop loin)
+      const CH = def.ouvert && R > 6000 ? 1600 : 1e9, chunks = new Map();
+      spots.forEach((sp, i) => { const k = Math.floor(sp[0] / CH) + ',' + Math.floor(sp[1] / CH); if (!chunks.has(k)) chunks.set(k, []); chunks.get(k).push(sp); });
+      const place = (geo, mat, setM) => { geo.computeVertexNormals && !geo.attributes.aAO && geo.computeVertexNormals(); disposables.push(geo); const out = [];
+        for (const list of chunks.values()) { const im = new THREE.InstancedMesh(geo, mat, list.length);
+          list.forEach((sp, i) => { (setM || ((sp2) => { const [x, z, y, s, a] = sp2; d.position.set(x, y - 0.15, z); d.rotation.set(0, a, 0); d.scale.set(s, s, s); }))(sp); d.updateMatrix(); im.setMatrixAt(i, d.matrix); });
+          im.computeBoundingSphere(); group.add(im); out.push(im); if (CH < 1e8) farCull.push(im); }
+        return out; };
+      if (!spots.length) continue;
       place(solid[kind](), kind === 'feuillu' || kind === 'sapin' || kind === 'palmier' ? trunkMat : rockMat);
       if (canopy[kind]) { const tex = leafTex(kind !== 'feuillu', kind === 'sapin' && th.snowTop); disposables.push(tex); const leaves = place(canopy[kind](), foliageMat(tex, kind === 'sapin' ? (th.snowTop ? 0xdfe6e8 : 0xd0e0c8) : kind === 'palmier' ? 0xc8e8a0 : th.feuille ? new THREE.Color().fromArray(th.feuille) : 0xffffff));
         // ombre des feuillages : découpée selon la texture des feuilles (et non des cartes carrées)
-        leaves.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: tex, alphaTest: 0.5, side: THREE.DoubleSide }); leaves.userData.caster = true; disposables.push(leaves.customDepthMaterial); }
+        const ldm = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: tex, alphaTest: 0.5, side: THREE.DoubleSide }); disposables.push(ldm); for (const lv of leaves) { lv.customDepthMaterial = ldm; lv.userData.caster = true; } }
       // ombres portées au sol, allongées à l'opposé du soleil
-      const sh = new THREE.InstancedMesh(shGeo, shMat, spots.length); sh.layers.set(1); sh.renderOrder = 1;
       const w0 = kind === 'cactus' ? 2.2 : kind === 'rocher' ? 5.5 : kind === 'palmier' ? 6 : 7.5;
-      spots.forEach(([x, z, y, s], i) => { const L = w0 * s * (1 + sunLen * 0.45), ox = -Math.sin(sunAng) * L * 0.3, oz = -Math.cos(sunAng) * L * 0.3;
-        d.position.set(x + ox, heightAt(x + ox, z + oz) + 0.0, z + oz); d.rotation.set(0, sunAng, 0); d.scale.set(w0 * s, 1, L); d.updateMatrix(); sh.setMatrixAt(i, d.matrix); });
-      group.add(sh);
+      for (const sh of place(shGeo, shMat, ([x, z, y, s]) => { const L = w0 * s * (1 + sunLen * 0.45), ox = -Math.sin(sunAng) * L * 0.3, oz = -Math.cos(sunAng) * L * 0.3;
+        d.position.set(x + ox, heightAt(x + ox, z + oz) + 0.0, z + oz); d.rotation.set(0, sunAng, 0); d.scale.set(w0 * s, 1, L); })) { sh.layers.set(1); sh.renderOrder = 1; }
     }
 
     // --- bords de route ---
@@ -972,7 +1044,7 @@ export function buildWorld(def, renderer, q) {
             #include <colorspace_fragment>
           }` });
       timed.push(lakeMat); disposables.push(lakeMat);
-      for (const L of lakes) { const w = add(new THREE.CircleGeometry(L.r * 1.25, 64).rotateX(-Math.PI / 2), lakeMat); w.position.set(L.x, L.lvl, L.z); w.renderOrder = 3; }
+      for (const L of lakes) { const w = add(new THREE.CircleGeometry(L.r * (L.mer ? 1.02 : 1.25), L.mer ? 160 : 64).rotateX(-Math.PI / 2), lakeMat); w.position.set(L.x, L.lvl, L.z); w.renderOrder = 3; }
       // emplacement libre : sur la terre ferme, loin de la route, des lacs et des autres bâtiments
       const placed = [];
       const trees0 = solids.slice();
@@ -1052,6 +1124,44 @@ export function buildWorld(def, renderer, q) {
           const m = add(new THREE.PlaneGeometry(2.6, 1, 1, 1), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6, side: THREE.DoubleSide })); m.position.set(x, y + 2.2, z); m.rotation.y = T.heading(i) + (k < 0 ? 0 : Math.PI);
           poles.push(colored(new THREE.CylinderGeometry(0.06, 0.06, 2.4, 6).translate(x, y + 1.2, z), 0x777a80)); }
         pois.push({ t: 'village', x: S.x, z: S.z, nom: S.nom });
+      }
+      // ---------- Néon City : immeubles de part et d'autre de la route, façades vitrées aux fenêtres éclairées, enseignes au néon, trottoirs ----------
+      if (REG) { const rg = def.regions.find(r => r.id === 'ville'), N = T.N, i0 = Math.floor(rg.f0 * N), i1 = Math.floor(rg.f1 * N), len = ((i1 - i0) % N + N) % N;
+        const night = !!(th.nuit || th.phares);
+        const pals = [['#ffd9a0', '#ffffff', '#a0d8ff'], ['#ff7ad8', '#7af0ff', '#ffe27a'], ['#fff2c8', '#c8e6ff', '#ffc8a0']];
+        const facs = pals.map((pl, k) => facadeTex(pl, night ? 0.55 : 0.25, ['#7d8088', '#5a5e68', '#9a948a'][k])); for (const f of facs) disposables.push(f.alb, f.emis, f.rm);
+        const geos = facs.map(() => []), neonG = [[], [], []], walk = [];
+        const boxUV = (w, h, dd) => { const g = new THREE.BoxGeometry(w, h, dd), uv = g.attributes.uv;
+          // faces : +x, -x, +y, -y, +z, -z (4 sommets chacune) ; texture = 16 colonnes de 1,5 m x 32 étages de 3,5 m
+          for (let f = 0; f < 6; f++) for (let v = 0; v < 4; v++) { const k = f * 4 + v, wd = f < 2 ? dd : w; if (f === 2 || f === 3) uv.setXY(k, 0.99, 0.99); else uv.setXY(k, uv.getX(k) * wd / 24, uv.getY(k) * h / 112); }
+          return g; };
+        const ncol = [[1, 0.17, 0.82], [0.1, 0.9, 1], [1, 0.82, 0.25]];
+        for (let k = 0; k < len; k += Math.max(1, Math.round(26 / T.ds))) { const i = (i0 + k) % N, edge = Math.min(k, len - k) / len, a = Math.atan2(-T.tz[i], T.tx[i]);
+          for (const sd of [-1, 1]) for (let row = 0; row < 3; row++) {
+            if (rnd2() < 0.12 + row * 0.15) continue;
+            const w = 16 + rnd2() * 14, dd = 14 + rnd2() * 10, core = Math.min(1, edge * 5), h = (10 + rnd2() * 24 + core * rnd2() * 70) * (row === 0 ? 1 : 1.3);
+            const o = sd * (HALF + 12 + dd / 2 + row * 34), x = T.px[i] - T.tz[i] * o, z = T.pz[i] + T.tx[i] * o;
+            if (lakeDepth(x, z) > 0 || placed.some(p => Math.hypot(x - p[0], z - p[1]) < p[2] + 6)) continue;
+            const y = heightAt(x, z) - 0.5, fi = Math.floor(rnd2() * 3);
+            geos[fi].push(boxUV(w, h, dd).rotateY(a).translate(x, y + h / 2, z));
+            if (rnd2() < 0.55) { const ci = Math.floor(rnd2() * 3); neonG[ci].push(new THREE.BoxGeometry(w + 0.3, 0.45, dd + 0.3).rotateY(a).translate(x, y + h - 1.2, z)); }   // bandeau lumineux au sommet
+            if (row === 0 && rnd2() < 0.4) { const ci = Math.floor(rnd2() * 3), [px, pz] = [x + T.tz[i] * sd * (dd / 2 + 0.3), z - T.tx[i] * sd * (dd / 2 + 0.3)];
+              neonG[ci].push(new THREE.BoxGeometry(0.4, 6 + rnd2() * 6, 2.2).rotateY(a + Math.PI / 2).translate(px, y + 12 + rnd2() * 10, pz)); }   // enseigne verticale
+            const n2 = Math.max(1, Math.round(w / dd)); for (let m = 0; m < n2; m++) { const lx = -w / 2 + (m + 0.5) * w / n2; solids.push([x + Math.cos(a) * lx, z - Math.sin(a) * lx, Math.min(w / n2, dd) * 0.62]); }
+            placed.push([x, z, Math.hypot(w, dd) / 2]); pois.push({ t: 'immeuble', x, z, a, w, d: dd });
+          }
+          if ((k / Math.max(1, Math.round(26 / T.ds))) % 2 === 0) for (const sd of [-1, 1]) { const o = sd * (HALF + 2.6), x = T.px[i] - T.tz[i] * o, z = T.pz[i] + T.tx[i] * o, y = heightAt(x, z);
+            poles.push(colored(new THREE.CylinderGeometry(0.1, 0.14, 8, 6).translate(x, y + 4, z), 0x2a2c33)); lampsG.push(new THREE.SphereGeometry(0.3, 8, 6).scale(1, 0.5, 1).translate(x - T.tz[i] * sd * 1.2, y + 7.9, z + T.tx[i] * sd * 1.2)); solids.push([x, z, 0.25]); }
+        }
+        // trottoirs le long de la ville
+        for (const sd of [-1, 1]) { const pos = [], idx = []; let c = 0;
+          for (let k = 0; k <= len; k += 2) { const i = (i0 + k) % N; for (const o of [HALF + 0.6, HALF + 9]) { const oo = sd * o, x = T.px[i] - T.tz[i] * oo, z = T.pz[i] + T.tx[i] * oo; pos.push(x, heightAt(x, z) + 0.12, z); }
+            if (k > 0) idx.push(c - 2, c - 1, c, c - 1, c + 1, c); c += 2; }
+          const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); walk.push(g); }
+        const wm = add(mergeGeometries(walk), new THREE.MeshStandardMaterial({ color: 0x5c5d62, roughness: 0.85, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 })); wm.renderOrder = 2;
+        facs.forEach((f, k) => { if (geos[k].length) add(mergeGeometries(geos[k]), new THREE.MeshStandardMaterial({ map: f.alb, roughness: 1, metalness: 1, roughnessMap: f.rm, metalnessMap: f.rm, emissive: 0xffffff, emissiveMap: f.emis, emissiveIntensity: night ? 1.4 : 0.35, envMapIntensity: 1.1 })); });
+        neonG.forEach((gs, k) => { if (gs.length) add(mergeGeometries(gs), new THREE.MeshBasicMaterial({ color: new THREE.Color().fromArray(ncol[k]).multiplyScalar(night ? 3 : 1.6) })); });
+        const ci = (i0 + Math.floor(len / 2)) % N; pois.push({ t: 'ville', x: T.px[ci], z: T.pz[ci], nom: rg.nom });
       }
       if (poles.length) add(mergeGeometries(poles), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.6 }));
       if (lampsG.length) add(mergeGeometries(lampsG), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.0, 0.8, 0.5).multiplyScalar(th.nuit || th.phares ? 4 : 1.2) }));
@@ -1313,7 +1423,7 @@ export function buildWorld(def, renderer, q) {
             while (z - fz > S / 2) { z -= S; moved = true; } while (z - fz < -S / 2) { z += S; moved = true; }
             if (!moved) continue;
             const j = T.nearest(x, z, hint, 30), sl = T.lateral(x, z, j), lat = Math.abs(sl);
-            off[k4] = x; off[k4 + 1] = z; off[k4 + 2] = lat < HALF + (T.libre ? 1.3 : 1.0) || lakeDepth(x, z) > 0.02 || inFest(x, z) ? 0 : 1; hs[i] = ground ? ground(x, z, sl) - 0.1 : 0; dirty = true;
+            off[k4] = x; off[k4 + 1] = z; off[k4 + 2] = lat < HALF + (T.libre ? 1.3 : 1.0) || lakeDepth(x, z) > 0.02 || inFest(x, z) ? 0 : REG ? grassReg(x, z) : 1; hs[i] = ground ? ground(x, z, sl) - 0.1 : 0; dirty = true;
           }
           first = false;
           if (dirty) { attr.needsUpdate = true; hAttr.needsUpdate = true; }
@@ -1344,11 +1454,12 @@ export function buildWorld(def, renderer, q) {
         amb: { value: city && !th.jourVille ? new THREE.Color(th.c).lerp(new THREE.Color(0.55, 0.5, 0.9), 0.6).multiplyScalar(1.6) : new THREE.Color().fromArray(th.sky[1]).multiplyScalar(0.9) },
         sunDir: { value: sunDir }, sunCol: { value: th.sun ? new THREE.Color().fromArray(th.sun.col).multiplyScalar(th.sun.road ?? 1) : new THREE.Color(0, 0, 0) },
         offCol: { value: city ? new THREE.Color(0.02, 0.02, 0.03) : new THREE.Color(th.ground).multiplyScalar(0.5) },
-        curbCol: { value: curbHex.clone().multiplyScalar(city ? 0.45 : 0.7) } },
+        curbCol: { value: curbHex.clone().multiplyScalar(city ? 0.45 : 0.7) }, regA: { value: NOREG }, regB: { value: NOREG }, regO: { value: new THREE.Vector3(0, 0, 1) } },
       vertexShader: ROAD_VERT, fragmentShader: `#define TAPS ${q.taps}\n` + ROAD_FRAG,
     },
   });
   Object.assign(road.material.uniforms, SH);
+  if (REG) { road.material.uniforms.regA.value = REG.texA; road.material.uniforms.regB.value = REG.texB; road.material.uniforms.regO.value = REG.o; }
   // téléphone : le reflet de la route (toute la scène dessinée une deuxième fois) n'est recalculé qu'une image sur deux
   if (q.lite) { const ob = road.onBeforeRender; let fr = 0; road.onBeforeRender = function (...a) { if ((fr++ & 1) === 0) ob.apply(this, a); }; }   // le Reflector clone ses uniformes : on remet les objets partagés de l'ombre
   road.rotation.x = -Math.PI / 2; road.frustumCulled = false; road.renderOrder = 5;
@@ -1423,6 +1534,7 @@ export function buildWorld(def, renderer, q) {
   };
   const update = (cam, dt, time, hint) => { sky.position.set(cam.position.x, 0, cam.position.z); for (const u of updaters) u(cam, dt, time, hint); };   // le ciel suit la caméra (sinon il disparaît loin du centre)
   const dispose = () => { for (const d of disposables) d.dispose && d.dispose(); road.dispose && road.dispose(); if (env) env.dispose(); };
-  return { sunLight, pois, sites, bounds: { cx, cz, R }, heightAt: (x, z) => ground ? ground(x, z, 999) : 0, ground, solids, lakeDepth: (x, z) => lakeDepth(x, z), lakes: lakeList, T, group, fog, road, rain, updateRain, update, captureEnv: capture, dispose, theme: th, bend, fieldAt, day: (!city && !th.nuit) || !!th.jourVille, lights: th.phares ?? city, sun: th.sun ? [th.sun.dir[0], th.sun.dir[2]] : null,
+  const regions = REG ? def.regions.map(r => { const f = r.f0 + ((((r.f1 - r.f0) % 1) + 1) % 1) / 2, i = Math.floor((f % 1) * T.N); return Object.assign({}, r, { x: T.px[i], z: T.pz[i], i }); }) : null;
+  return { regions, regionOf: REG ? REG.ofIdx : null, regionAt: REG ? REG.at : null, sunLight, pois, sites, bounds: { cx, cz, R }, heightAt: (x, z) => ground ? ground(x, z, 999) : 0, ground, solids, lakeDepth: (x, z) => lakeDepth(x, z), lakes: lakeList, T, group, fog, road, rain, updateRain, update, captureEnv: capture, dispose, theme: th, bend, fieldAt, day: (!city && !th.nuit) || !!th.jourVille, lights: th.phares ?? city, sun: th.sun ? [th.sun.dir[0], th.sun.dir[2]] : null,
     sunDir: th.sun ? new THREE.Vector3().fromArray(th.sun.dir).normalize() : null, sunCol: th.sun ? new THREE.Color().fromArray(th.sun.col) : null };
 }

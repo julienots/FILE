@@ -1286,7 +1286,7 @@ function buildSetup(type) {
   chips($('lignes'), [[false, 'Masquée'], [true, 'Affichée']], () => opts.ligne, (v) => { opts.ligne = v; store.set('opts', opts); });
   chips($('obst'), [[0, 'Aucun'], [1, 'Parfois'], [2, 'Souvent'], [3, 'Chaos']], () => setup.obst, (v) => { setup.obst = v; });
   chips($('bots'), [[1, '1'], [3, '3'], [5, '5'], [7, '7'], [11, '11'], [15, '15'], [23, '23'], [31, '31']], () => setup.bots, (v) => { setup.bots = v; });
-  chips($('routes'), [['monde', 'Monde ouvert · vallée de 11 km'], ['libre', 'Route des Prés · circulation'], ['ligne', 'Ligne Droite · sans circulation']], () => setup.route, (v) => { setup.route = v; });
+  chips($('routes'), [['monde', 'Monde ouvert · 62 km, six régions'], ['libre', 'Route des Prés · circulation'], ['ligne', 'Ligne Droite · sans circulation']], () => setup.route, (v) => { setup.route = v; });
   chips($('teams'), [[1, '1 contre 1'], [2, '2 contre 2'], [3, '3 contre 3']], () => setup.team, (v) => { setup.team = v; });
   chips($('durs'), [[120, '2 min'], [180, '3 min'], [300, '5 min']], () => setup.dur, (v) => { setup.dur = v; });
 }
@@ -2136,11 +2136,13 @@ function showBanner(a, v, st, rec, gain) {
 }
 // festival et villages : voitures exposées qui tournent, nom du lieu à l'arrivée, feux d'artifice au-dessus du festival
 const FW_COLS = [[1, 0.2, 0.85], [0.15, 0.9, 1], [1, 0.82, 0.25], [0.5, 1, 0.35], [1, 0.35, 0.15], [0.75, 0.45, 1], [1, 1, 1]];
+function showRegion(rg) { const el = $('regban'); el.textContent = rg.nom; el.hidden = false; el.classList.remove('go'); void el.offsetWidth; el.classList.add('go'); clearTimeout(showRegion.t); showRegion.t = setTimeout(() => { el.hidden = true; }, 4200); }
 function stepFestival(dt) {
   for (const sw of G.show || []) sw.vis.root.rotation.y += sw.sp * dt;
   if (!world.sites || !player) return;
   let here = null; for (const st of world.sites) if (Math.hypot(player.x - st.x, player.z - st.z) < st.r) { here = st; break; }
   if (here !== OW.here) { OW.here = here; if (here) flash(here.t === 'festival' ? 'Bienvenue au ' + here.nom : here.nom); }
+  if (world.regionOf) { const rg = world.regionOf(player.idx); if (rg !== OW.reg) { const first = !OW.reg; OW.reg = rg; if (!first) { flash(rg.nom); showRegion(rg); } } }
   const fest = world.sites.find(st => st.t === 'festival'); if (!fest) return;
   const dist = Math.hypot(player.x - fest.x, player.z - fest.z);
   OW.rockets = OW.rockets || [];

@@ -144,6 +144,10 @@ h1, h2 { margin: 0; font-weight: 700; font-style: italic; text-wrap: balance; }
 .tr { top: max(10px, env(safe-area-inset-top, 0px)); right: max(16px, env(safe-area-inset-right, 0px)); display: flex; gap: 8px; align-items: flex-start; }
 #mini { width: 96px; height: 96px; }
 #radarbox { position: relative; }
+/* entrée dans une région : grand titre qui glisse puis s'efface */
+#regban { position: absolute; top: 30%; left: 0; right: 0; text-align: center; font-weight: 700; font-style: italic; font-size: clamp(30px, 8vh, 64px); letter-spacing: 0.04em; text-transform: uppercase; color: #fff; text-shadow: 0 0 24px rgba(25,230,255,0.7), 0 4px 18px #000; pointer-events: none; }
+#regban.go { animation: regIn 4.2s ease forwards; }
+@keyframes regIn { 0% { opacity: 0; transform: translateX(-12%); } 12% { opacity: 1; transform: none; } 80% { opacity: 1; } 100% { opacity: 0; transform: translateX(6%); } }
 /* résultat d'une activité (radar, zone de dérapage) */
 #actban { position: absolute; top: 17%; left: 50%; transform: translateX(-50%) skewX(-8deg); min-width: 240px; padding: 8px 26px 10px; text-align: center; background: linear-gradient(90deg, rgba(10,10,18,0), rgba(10,10,18,0.88) 18%, rgba(10,10,18,0.88) 82%, rgba(10,10,18,0)); border-top: 3px solid #ff8a1f; animation: banIn 0.35s cubic-bezier(.2,1.4,.4,1); }
 #actban.act-derive { border-color: #c04bff; }
@@ -433,6 +437,7 @@ tr.me td { color: var(--cyan); font-weight: 700; }
     </div>
     <div class="tc"><div id="score" hidden><span class="b" id="sc-b">0</span> – <span class="o" id="sc-o">0</span></div><span id="h-time">0:00.0</span><small id="h-msg"></small></div>
     <div id="actban" hidden></div>
+    <div id="regban" hidden></div>
     <div class="tr"><div id="radarbox"><canvas id="mini" width="192" height="192"></canvas><div id="h-gps" hidden></div></div><button id="bcarte" aria-label="Carte" hidden>CARTE</button><button id="bligne" aria-label="Ligne de trajectoire">LIGNE</button><button id="bvue" aria-label="Changer de vue">VUE</button><button id="bpause" aria-label="Pause">II</button></div>
     <div id="wrong" hidden>MAUVAIS SENS</div>
     <div id="banner" hidden></div>
