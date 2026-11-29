@@ -2,6 +2,19 @@
 
 Jeu de course 3D pour mobile (navigateur ou application Android), jouable au tactile, au clavier ou à la manette.
 
+## Nouveautés de la 3.2
+
+- **Sol des prairies refait** (monde ouvert et circuits de campagne) :
+  - Grandes nappes de couleur : herbe sèche et blonde sur les zones exposées, vert profond dans les creux humides, touches vert olive. Le vert reste naturel, plus de gazon fluo.
+  - Touffes et trèfle à trois échelles.
+  - Bosses de 3 m visibles de loin, et micro-relief éclairé de près uniquement (au loin, il créait du moiré).
+  - Terre nue sur les pentes raides et le long de sentiers, roche qui affleure dans les pentes les plus fortes.
+  - Champs en parcelles variées (labour brun, chaume doré, jeunes pousses vertes) avec des rangs orientés selon la parcelle, qui se fondent en une teinte moyenne au loin.
+  - Fleurs en massifs (coquelicots, marguerites, boutons d'or, bleuets).
+  - Éclairage enveloppant de l'herbe, lumière du ciel atténuée dans les creux et les flancs, intérieur des touffes plus sombre, reflet satiné au ras du regard et à contre-jour.
+  - Les brins d'herbe reprennent les mêmes nappes de couleur que le sol.
+- **Correctif** : dans la 3.1, les circuits nature (Prairie du Soleil, Canyon Rouge, Col Blanc, etc.) ne se lançaient plus. Une fonction du festival masquait celle qui construit les glissières. C'est réparé.
+
 ## Nouveautés de la 3.1
 
 La Vallée Ouverte devient un vrai monde ouvert peuplé.

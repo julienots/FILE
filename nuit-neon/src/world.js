@@ -44,6 +44,14 @@ const GROUND_GLSL = `uniform float blanc; uniform vec3 gc0; uniform vec3 gc1; un
     float m = gf(p*0.021+7.0); field = smoothstep(0.50, 0.56, gf(p*0.0032+3.0));
     vec3 c = mix(gc0, gc1, smoothstep(0.25, 0.75, m));
     c = mix(c, gc2, field*0.85);
+    // grandes nappes de prairie : herbe sèche et blonde sur les zones exposées, vert profond et frais dans les creux humides
+    float dry = smoothstep(0.44, 0.60, gf(p*0.0105 + 31.0)) * (1.0 - field);
+    float lush = smoothstep(0.38, 0.26, gf(p*0.0072 + 57.0)) * (1.0 - field);
+    float olive = smoothstep(0.42, 0.56, gf(p*0.021 + 77.0)) * (1.0 - field);
+    c = mix(c, c*vec3(1.32, 1.16, 0.66) + vec3(0.04, 0.032, 0.0), dry*0.72);
+    c = mix(c, c*vec3(0.68, 0.86, 0.70), lush*0.5);
+    c = mix(c, c*vec3(1.12, 1.02, 0.72), olive*0.45);                                     // touches vert olive
+    c = mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, 0.84);                                // vert naturel, pas de gazon fluo
     return mix(c, gc3, smoothstep(0.66, 0.80, gf(p*0.035+19.0))*0.7); }
 `;
 // le même bruit côté JS : dit si un point du sol est dans un champ de blé (0..1), pour la paille soulevée par les roues
@@ -601,7 +609,7 @@ export function buildWorld(def, renderer, q) {
       [0.17, 0.32, 0.47, 0.62, 0.77, 0.9].forEach((f, n) => { const i = at(f); sites.push({ t: 'village', nom: VN[n], i, x: T.px[i], z: T.pz[i], r: 175 }); });
     }
     // le festival est posé sur un grand terre-plein au niveau de la route (fondu sur 80 m avec les collines)
-    const flat = (x, z, h) => { for (const S of sites) if (S.t === 'festival') { const d = Math.hypot(x - S.x, z - S.z); if (d < S.r + 80) { const k = Math.min(1, Math.max(0, (S.r + 80 - d) / 80)); h = h * (1 - k * k * (3 - 2 * k)); } } return h; };
+    const flatFest = (x, z, h) => { for (const S of sites) if (S.t === 'festival') { const d = Math.hypot(x - S.x, z - S.z); if (d < S.r + 80) { const k = Math.min(1, Math.max(0, (S.r + 80 - d) / 80)); h = h * (1 - k * k * (3 - 2 * k)); } } return h; };
     const bump = (x, z) => (Math.sin(x * 0.9 + Math.sin(z * 0.37) * 2) * Math.sin(z * 0.83 + Math.sin(x * 0.29) * 2)) * 0.07 + Math.sin(x * 0.21 + z * 0.17) * 0.05;
     const lakeShape = (x, z, h) => { for (const L of lakes) { const dx = x - L.x, dz = z - L.z, d = Math.sqrt(dx * dx + dz * dz); if (d > L.r * 1.35) continue;
         const u = d / L.r, bottom = L.lvl - 0.25 - 1.0 * Math.max(0, 1 - u * u), k = Math.min(1, Math.max(0, (L.r * 1.35 - d) / (L.r * 0.45))); h = h + (Math.min(h, bottom) - h) * k * k * (3 - 2 * k); } return h; };
@@ -610,7 +618,7 @@ export function buildWorld(def, renderer, q) {
       ? (x, z) => { const d = distTrack(x, z), t = Math.min(1, Math.max(0, (d - 60) / 300)), s = Math.min(1, Math.max(0, (d - 24) / 56));
           return (hills(x, z) - 0.72) * amp * t * t * (3 - 2 * t) - 8 * s * s * (3 - 2 * s); }
       : def.ouvert
-      ? (x, z) => { const d = distTrack(x, z), t = Math.min(1, Math.max(0, (d - 34) / 240)); let h = hills(x, z) * amp * t * t * (3 - 2 * t) + bump(x, z) * Math.min(1, Math.max(0, (d - 9) / 6)); h = lakes.length ? lakeShape(x, z, h) : h; return sites.length ? flat(x, z, h) : h; }
+      ? (x, z) => { const d = distTrack(x, z), t = Math.min(1, Math.max(0, (d - 34) / 240)); let h = hills(x, z) * amp * t * t * (3 - 2 * t) + bump(x, z) * Math.min(1, Math.max(0, (d - 9) / 6)); h = lakes.length ? lakeShape(x, z, h) : h; return sites.length ? flatFest(x, z, h) : h; }
       : (x, z) => { const t = Math.min(1, Math.max(0, (distTrack(x, z) - 34) / 240)); return hills(x, z) * amp * t * t * (3 - 2 * t); };
     if (def.ouvert) ground = (x, z) => heightAt(x, z);
     else if (!mer) ground = (x, z, lat) => { const t = Math.min(1, Math.max(0, (Math.abs(lat) - 34) / 240)); return hills(x, z) * amp * t * t * (3 - 2 * t); };
@@ -637,17 +645,53 @@ export function buildWorld(def, renderer, q) {
           void main(){
             if (vW.y < eau) discard;                       // sous la mer : seule l'eau est dessinée (sinon les deux se disputent l'écran au loin)
             vec2 p = vW.xz; vec3 toCam = cameraPosition - vW; float dist = length(toCam); vec3 V = toCam/dist;
-            float field; vec3 alb = groundBase(p, field);
+            float field; vec3 alb = groundBase(p, field); float grassK = 0.0;
             float near = exp(-dist/55.0), mid = exp(-dist/260.0);
             vec3 N = normalize(vN);
             if (kind < 0.5) {
-              // herbe : brins serrés de près, touffes à mi-distance, sillons dans les champs, fleurs
-              float streak = gn(p*vec2(31.0,29.0)) * gn(p.yx*vec2(47.0,53.0)+5.0);
-              alb *= mix(1.0, 0.5 + 1.5*streak, near) * mix(1.0, 0.78 + 0.44*gn(p*3.1), mid);
-              alb *= 1.0 + field * 0.07 * sin(dot(p, vec2(0.6,0.8))*1.6);
-              float fl = step(0.992, gh(floor(p*2.6))) * near * (1.0 - field);
-              alb = mix(alb, mix(vec3(0.95,0.85,0.25), vec3(0.95), step(0.5, gh(floor(p*2.6)+3.0))), fl);
-              N = normalize(N + vec3(gn(p*1.7)-0.5, 0.0, gn(p*1.7+9.0)-0.5)*0.4);
+              // herbe : touffes et trèfle à moyenne échelle, brins serrés de près, terre nue et roche dans les pentes,
+              // sillons labourés dans les champs, fleurs en massifs, micro-relief éclairé
+              float slope = 1.0 - clamp(N.y, 0.0, 1.0);
+              float m3 = gn(p*0.55 + 4.0), m4 = gn(p*2.2 + 9.0), m5 = gn(p*7.5);
+              alb *= mix(1.0, 0.82 + 0.36*m3, mid) * mix(1.0, 0.86 + 0.28*gn(p*1.3 + 17.0), exp(-dist/90.0)) * mix(1.0, 0.88 + 0.24*m4, exp(-dist/30.0));   // touffes à trois échelles
+              // trèfle : petites plaques plus sombres et bleutées
+              float clover = smoothstep(0.62, 0.78, gn(p*0.9 + 13.0)) * (1.0 - field);
+              alb = mix(alb, alb*vec3(0.74, 0.92, 0.80), clover*0.6*mid);
+              // brins de près : stries fines, alternance de brins clairs (pointes) et d'ombre entre les tiges
+              if (near > 0.03) { float streak = gn(p*vec2(31.0,29.0)) * gn(p.yx*vec2(47.0,53.0)+5.0);
+                float tip = smoothstep(0.62, 0.9, gn(p*vec2(63.0, 59.0) + 2.0));
+                alb *= mix(1.0, 0.52 + 1.4*streak, near); alb += vec3(0.05, 0.06, 0.02) * tip * near * (1.0 - field); }
+              // champs : rangs labourés (terre brune dans les creux, chaume doré sur les crêtes), orientés selon la parcelle
+              if (field > 0.01) { float fa = gh(floor(p*0.012)) * 3.1416, kindF = gh(floor(p*0.012) + 7.0); vec2 fd = vec2(cos(fa), sin(fa));
+                float row = sin(dot(p, fd) * 2.6); float crest = smoothstep(-0.2, 0.7, row);
+                // parcelles variées : labour brun sombre, chaume doré, jeunes pousses vertes en rangs
+                vec3 soil = vec3(0.34, 0.25, 0.16) * (0.8 + 0.4*m5), stub = alb * (1.05 + 0.25*m5);
+                if (kindF < 0.3) { soil *= 0.75; stub = vec3(0.40, 0.30, 0.20) * (0.9 + 0.2*m5); }
+                else if (kindF > 0.72) stub = vec3(0.30, 0.46, 0.16) * (0.85 + 0.3*m5);
+                float rowF = exp(-dist/60.0);   // au loin, les rangs se fondent en une teinte moyenne (pas de moiré)
+                alb = mix(alb, mix(mix(soil, stub, 0.62), mix(soil, stub, crest), rowF), field * 0.85);
+                N = normalize(N + vec3(fd.x, 0.0, fd.y) * cos(dot(p, fd) * 2.6) * 0.22 * field * rowF); }
+              // terre nue : sentiers d'animaux et pentes raides où l'herbe s'use, puis roche affleurante
+              float bare = max(smoothstep(0.18, 0.36, slope + (m3 - 0.5)*0.12), smoothstep(0.20, 0.13, gf(p*0.07 + 5.0)) * 0.35) * (1.0 - field);
+              vec3 dirt = vec3(0.31, 0.24, 0.17) * (0.75 + 0.5*m4) * (0.85 + 0.3*m5*near);
+              alb = mix(alb, dirt, bare * 0.85);
+              float rock = smoothstep(0.34, 0.55, slope + (m3 - 0.5)*0.2);
+              vec3 rockc = vec3(0.45, 0.44, 0.41) * (0.65 + 0.55*gn(p*1.1 + vW.y*0.6)) * (0.85 + 0.3*m5);
+              alb = mix(alb, rockc, rock);
+              // fleurs en massifs : coquelicots, marguerites, boutons d'or, bleuets, plus serrées par endroits
+              float bed = smoothstep(0.58, 0.78, gf(p*0.035 + 21.0)) * (1.0 - field) * (1.0 - bare);
+              if (near > 0.03) { vec2 fc = floor(p*3.2); float fh = gh(fc);
+                float fl = step(1.0 - (0.006 + 0.07*bed), fh) * near * smoothstep(0.32, 0.12, length(fract(p*3.2) - 0.5));
+                float fk = gh(fc + 3.0); vec3 fcol = fk < 0.35 ? vec3(0.85, 0.07, 0.04) : fk < 0.65 ? vec3(0.96, 0.95, 0.88) : fk < 0.85 ? vec3(0.96, 0.78, 0.10) : vec3(0.35, 0.45, 0.95);
+                alb = mix(alb, fcol, fl); }
+              // micro-relief : bosses de terre et touffes (normales tirées du bruit, plus marquées de près)
+              { vec2 e = vec2(0.12, 0.0); float near2 = exp(-dist/30.0);
+                float b0 = gn(p*0.32), bx = gn((p + e.xy*4.0)*0.32), bz = gn((p + e.yx*4.0)*0.32);   // bosses de 3 m, visibles de loin
+                vec3 dn = vec3(b0 - bx, 0.0, b0 - bz) * 2.4 * mid;
+                if (near2 > 0.03) { float h0 = gn(p*2.4), hx = gn((p + e.xy)*2.4), hz = gn((p + e.yx)*2.4); dn += vec3(h0 - hx, 0.0, h0 - hz) * 2.0 * near2; }   // fin : seulement de près (sinon moiré)
+                if (near2 > 0.05) { float k0 = gn(p*9.0), kx = gn((p + e.xy*0.4)*9.0), kz = gn((p + e.yx*0.4)*9.0); dn += vec3(k0 - kx, 0.0, k0 - kz) * 1.4 * near2; }
+                N = normalize(N + dn + vec3(gn(p*0.4)-0.5, 0.0, gn(p*0.4+9.0)-0.5)*0.25); }
+              grassK = (1.0 - bare*0.85) * (1.0 - rock) * (1.0 - field*0.6);
             } else if (kind < 1.5) {
               // sable : rides du vent, terre craquelée, cailloux
               float ph = (p.x*0.9 + p.y*0.35)*2.2 + gf(p*0.12)*9.0;
@@ -664,9 +708,15 @@ export function buildWorld(def, renderer, q) {
             alb *= mix(0.5, 1.0, smoothstep(-0.6, 0.25, vW.y));                                // sable mouillé au bord de l'eau
             alb = mix(alb, vec3(0.86, 0.9, 0.96) * (0.92 + 0.12*gn(p*3.0)), blanc * smoothstep(0.2, 0.6, N.y + gn(p*0.3)*0.4));   // neige fraîche du blizzard
             float cs = smoothstep(0.48, 0.72, gf(p*0.0045 + vec2(time*0.012, time*0.007)));   // ombres des nuages
-            float diff = max(dot(N, sunDir), 0.0);
+            float diff = mix(max(dot(N, sunDir), 0.0), max(dot(N, sunDir)*0.75 + 0.25, 0.0), grassK*0.6);   // l'herbe diffuse la lumière (éclairage enveloppant)
             float shd = ombreSoleil(vW, normalize(vN));
-            vec3 col = alb * (amb*0.55 + sunCol * diff * 1.3 * (1.0 - 0.45*cs) * shd);
+            float skyK = 0.45 + 0.55*clamp(N.y, 0.0, 1.0);                                       // lumière du ciel : moins dans les flancs et les creux
+            float occ = mix(1.0, 0.72 + 0.28*gn(p*0.55 + 4.0), grassK * mid);                  // l'intérieur des touffes reste plus sombre
+            vec3 col = alb * (amb*0.55*skyK*occ + sunCol * diff * 1.3 * (1.0 - 0.45*cs) * shd);
+            // reflet satiné de l'herbe : au ras du regard et à contre-jour, les brins renvoient le ciel et le soleil
+            float fres = pow(1.0 - max(dot(normalize(vN), V), 0.0), 5.0);
+            col += (amb*0.10 + sunCol*0.12*shd*(1.0 - 0.45*cs)) * fres * grassK * alb * 4.0;
+            col += sunCol * pow(max(dot(-V, sunDir), 0.0), 6.0) * 0.06 * grassK * shd * (0.5 + alb.g);
             if (kind > 1.5) { col += sunCol * pow(gh(floor(p*38.0) + floor(V.xz*9.0)), 40.0) * 2.5 * near; col += sunCol * pow(max(dot(reflect(-sunDir, N), V), 0.0), 24.0) * 0.22; }
             col = mix(col, fogColor, 1.0 - exp(-fogDensity*fogDensity*dist*dist));
             gl_FragColor = vec4(col, 1.0);
