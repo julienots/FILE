@@ -95,6 +95,7 @@ const ICONS = {
   radar: { col: '#ff8a1f', glyph: (g, r) => { g.beginPath(); g.arc(0, r * 0.15, r * 0.48, Math.PI * 1.1, Math.PI * 1.9); g.lineWidth = r * 0.16; g.strokeStyle = '#fff'; g.stroke(); g.beginPath(); g.moveTo(0, r * 0.15); g.lineTo(r * 0.3, -r * 0.25); g.stroke(); } },
   derive: { col: '#c04bff', glyph: (g, r) => { g.beginPath(); g.moveTo(-r * 0.45, r * 0.35); g.bezierCurveTo(-r * 0.1, r * 0.35, -r * 0.4, -r * 0.35, r * 0.05, -r * 0.35); g.lineTo(r * 0.45, -r * 0.35); g.lineWidth = r * 0.17; g.strokeStyle = '#fff'; g.lineCap = 'round'; g.stroke(); } },
   ferme: { col: '#7a5a3a', glyph: (g, r) => { g.fillStyle = '#fff'; g.beginPath(); g.moveTo(-r * 0.42, 0); g.lineTo(0, -r * 0.42); g.lineTo(r * 0.42, 0); g.lineTo(r * 0.3, 0); g.lineTo(r * 0.3, r * 0.38); g.lineTo(-r * 0.3, r * 0.38); g.lineTo(-r * 0.3, 0); g.closePath(); g.fill(); } },
+  course: { col: '#e8b400', glyph: (g, r) => { g.fillStyle = '#fff'; g.fillRect(-r * 0.32, -r * 0.5, r * 0.09, r * 0.98); for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) if ((i + j) % 2 === 0) g.fillRect(-r * 0.23 + i * r * 0.18, -r * 0.5 + j * r * 0.18, r * 0.18, r * 0.18); g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.strokeRect(-r * 0.23, -r * 0.5, r * 0.54, r * 0.36); } },
   festival: { col: '#ff2bd0', glyph: (g, r) => { star(g, 0, 0, r * 0.55, '#fff'); } },
   eglise: { col: '#5a6068', glyph: (g, r) => { g.fillStyle = '#fff'; g.fillRect(-r * 0.08, -r * 0.5, r * 0.16, r * 0.95); g.fillRect(-r * 0.32, -r * 0.25, r * 0.64, r * 0.15); } },
   roue: { col: '#19a0c0', glyph: (g, r) => { g.strokeStyle = '#fff'; g.lineWidth = r * 0.12; g.beginPath(); g.arc(0, -r * 0.05, r * 0.4, 0, TAU); g.stroke(); for (let k = 0; k < 4; k++) { const a = k * Math.PI / 4; g.beginPath(); g.moveTo(Math.cos(a) * r * 0.4, -r * 0.05 + Math.sin(a) * r * 0.4); g.lineTo(-Math.cos(a) * r * 0.4, -r * 0.05 - Math.sin(a) * r * 0.4); g.stroke(); } } },
@@ -171,7 +172,8 @@ export class WorldMap {
     this.info.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b || !this.sel) return;
       if (b.dataset.a === 'wp') { this.h.waypoint(this.sel.x, this.sel.z); this.select(null); }
       else if (b.dataset.a === 'clear') { this.h.waypoint(null); this.select(null); }
-      else if (b.dataset.a === 'go') this.h.travel(this.sel.x, this.sel.z); });
+      else if (b.dataset.a === 'go') this.h.travel(this.sel.x, this.sel.z);
+      else if (b.dataset.a === 'ev' && this.sel.act) this.h.event(this.sel.act); });
   }
   pinchD() { const p = [...this.ptrs.values()]; return p.length > 1 ? Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y) : 0; }
   k() { return this.fit * this.zoom; }   // pixels écran par mètre
@@ -212,7 +214,7 @@ export class WorldMap {
     else { title = 'Balise GPS'; sub = 'L\'itinéraire s\'affiche sur le radar'; }
     const stars = s.act ? '<span class="cm-stars">' + [0, 1, 2].map(k => k < s.act.stars() ? '★' : '☆').join('') + '</span>' : '';
     this.info.innerHTML = `<div class="cm-sel"><b>${title}</b>${stars}<small>${sub} · à ${km}</small></div><div class="cm-act">` +
-      (s.kind === 'balise' ? '<button data-a="clear">Effacer la balise</button>' : '<button data-a="wp">Poser la balise</button>') + '<button data-a="go" class="cm-go">Voyage rapide</button></div>';
+      (s.act && s.act.type === 'course' ? '<button data-a="ev" class="cm-go">Lancer l\'épreuve</button>' : '') + (s.kind === 'balise' ? '<button data-a="clear">Effacer la balise</button>' : '<button data-a="wp">Poser la balise</button>') + (s.act && s.act.type === 'course' ? '' : '<button data-a="go" class="cm-go">Voyage rapide</button>') + '</div>';
   }
   draw() {
     if (this.el.hidden) return;

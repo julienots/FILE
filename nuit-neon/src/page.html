@@ -146,6 +146,9 @@ h1, h2 { margin: 0; font-weight: 700; font-style: italic; text-wrap: balance; }
 #radarbox { position: relative; }
 /* entrée dans une région : grand titre qui glisse puis s'efface */
 #regban { position: absolute; top: 30%; left: 0; right: 0; text-align: center; font-weight: 700; font-style: italic; font-size: clamp(30px, 8vh, 64px); letter-spacing: 0.04em; text-transform: uppercase; color: #fff; text-shadow: 0 0 24px rgba(25,230,255,0.7), 0 4px 18px #000; pointer-events: none; }
+#bevent { position: absolute; left: 50%; bottom: 24%; transform: translateX(-50%); pointer-events: auto; padding: 10px 26px; font-weight: 700; font-style: italic; font-size: 20px; letter-spacing: 0.08em; color: #1a1400; background: linear-gradient(90deg, #ffd23f, #e8b400); border: none; box-shadow: 0 6px 24px rgba(0,0,0,0.5); animation: banIn 0.35s; }
+#bevent small { display: block; font-size: 12px; letter-spacing: 0.04em; font-style: normal; }
+#regban small { display: block; font-size: 0.32em; letter-spacing: 0.25em; color: var(--warn); margin-top: 4px; }
 #regban.go { animation: regIn 4.2s ease forwards; }
 @keyframes regIn { 0% { opacity: 0; transform: translateX(-12%); } 12% { opacity: 1; transform: none; } 80% { opacity: 1; } 100% { opacity: 0; transform: translateX(6%); } }
 /* résultat d'une activité (radar, zone de dérapage) */
@@ -426,7 +429,7 @@ tr.me td { color: var(--cyan); font-weight: 700; }
   <div class="screen" id="carte" hidden>
     <canvas class="cm-map"></canvas>
     <div class="cm-top"><div><small>Monde ouvert</small><b id="cm-title">Vallée Ouverte</b></div>
-      <div class="cm-legend"><span><i style="background:#ff2bd0"></i>Festival</span><span><i style="background:#ff8a1f"></i>Radar de vitesse</span><span><i style="background:#c04bff"></i>Zone de dérapage</span><span><i style="background:#7a5a3a"></i>Ferme</span><span><i style="background:#19e6ff"></i>Balise GPS</span></div>
+      <div class="cm-legend"><span><i style="background:#ff2bd0"></i>Festival</span><span><i style="background:#e8b400"></i>Épreuve</span><span><i style="background:#ff8a1f"></i>Radar de vitesse</span><span><i style="background:#c04bff"></i>Zone de dérapage</span><span><i style="background:#7a5a3a"></i>Ferme</span><span><i style="background:#19e6ff"></i>Balise GPS</span></div>
       <div class="cm-btns"><button class="cm-zin" aria-label="Zoomer">+</button><button class="cm-zout" aria-label="Dézoomer">−</button><button class="cm-center">Ma voiture</button><button class="cm-close">Fermer</button></div></div>
     <div class="cm-info"></div>
   </div>
@@ -438,6 +441,7 @@ tr.me td { color: var(--cyan); font-weight: 700; }
     <div class="tc"><div id="score" hidden><span class="b" id="sc-b">0</span> – <span class="o" id="sc-o">0</span></div><span id="h-time">0:00.0</span><small id="h-msg"></small></div>
     <div id="actban" hidden></div>
     <div id="regban" hidden></div>
+    <button id="bevent" hidden></button>
     <div class="tr"><div id="radarbox"><canvas id="mini" width="192" height="192"></canvas><div id="h-gps" hidden></div></div><button id="bcarte" aria-label="Carte" hidden>CARTE</button><button id="bligne" aria-label="Ligne de trajectoire">LIGNE</button><button id="bvue" aria-label="Changer de vue">VUE</button><button id="bpause" aria-label="Pause">II</button></div>
     <div id="wrong" hidden>MAUVAIS SENS</div>
     <div id="banner" hidden></div>

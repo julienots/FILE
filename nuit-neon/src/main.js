@@ -288,7 +288,7 @@ function aiInput(c, dt) {
       if (t.dir > 0 && f < 45 && Math.abs(l - 2.3) < 2.2) block = Math.max(block, 1 - f / 45); if (t.dir < 0 && Math.abs(l + 2.3) < 2.6) oncoming = true; }
     for (const o of cars) { if (o === c || o.out) continue; const dx = o.x - c.x, dz = o.z - c.z, f = fh * dx + fz2 * dz; if (f > 0 && f < 30 && Math.abs(T.lateral(o.x, o.z, c.idx) - myLat) < 2.4 && o.v < c.v - 1) block = Math.max(block, 1 - f / 30); }
     if (block > 0 && !oncoming) { ai.pass = 2.5; } else if (ai.pass > 0) ai.pass -= dt;
-    target = ai.pass > 0 && !oncoming ? -2.3 : 2.3;
+    target = ai.pass > 0 && !oncoming ? -2.3 : ai.ev && block === 0 ? clamp(ai.base, -3.4, 3.4) : 2.3;
     slow = block > 0 && (oncoming || ai.pass <= 0) ? block : 0;
   }
   // évite les flaques d'huile
@@ -1120,6 +1120,7 @@ function pollPad(dt) {
     if (hit(1) || hit(8)) closeMap(); else if (hit(0)) worldMap.tapCenter(); else if (hit(3) && worldMap.sel) travelTo(worldMap.sel.x, worldMap.sel.z);
   } else if (mode === 'race' || mode === 'count') {
     if (hit(8) && mode === 'race') openMap();
+    if (hit(2) && OW.evNear && mode === 'race' && Math.abs(player.v) < 4) startEvent(OW.evNear);   // X à l'arrêt devant un départ
     if (hit(9) && mode === 'race') togglePause();
     if (hit(3)) toggleView();
     if (hit(12)) radioStation(1); if (hit(13)) radioSkip();
@@ -1310,6 +1311,7 @@ function hudFor(type) {
   $('h-posbox').hidden = !race; $('h-lapbox').hidden = type === 'foot' || type === 'elim';
   $('h-laplabel').textContent = type === 'free' ? 'Distance' : 'Tour'; $('h-lapsfx').hidden = type === 'free';
   $('score').hidden = type !== 'foot'; $('mini').hidden = type === 'foot';
+  $('bevent').hidden = true; OW.evNear = null;
   { const ow = type === 'free' && T && T.def.ouvert; $('bcarte').hidden = !ow; $('mini').classList.toggle('radar', !!ow); $('actban').hidden = true; if (ow) { buildActs(); mapImage(world); } else OW.acts = []; }
   const vole = player && player.fly && type !== 'foot' && type !== 'items';
   $('k-act').hidden = !(type === 'foot' || type === 'items' || vole); $('k-actl').textContent = type === 'foot' ? 'SAUT' : vole ? 'VOL' : 'OBJET'; $('h-icon').hidden = true; $('ink').hidden = true;
@@ -1527,7 +1529,7 @@ function startDemo() {
   mode = 'menu'; chaseSnap = true;
 }
 function toMenu() {
-  closeMap(); setWaypoint(null); edApply(); gpEnd();
+  closeMap(); setWaypoint(null); endEvent(true); edApply(); gpEnd();
   if (!owned(CARS[selCar])) { selCar = CARS.findIndex(c => c.id === store.get('car', '') && owned(c)); if (selCar < 0) selCar = CARS.findIndex(owned); }
   startDemo(); refreshMenu(); refreshCash(); show('menu'); audio.engine(null); audio.skid(0); audio.scrape(0); music.setDuck(1);
 }
@@ -1554,7 +1556,7 @@ function showGains() {
 // quitter ou recommencer une balade libre : la distance et les dérapages sont payés
 function settleFree() { if (G.type === 'free' && (mode === 'race' || mode === 'pause')) { const g = payout(); if (g && g.tot) toast('Balade : +' + cr(g.tot)); } }
 function startGame(type) {
-  closeMap(); setWaypoint(null);
+  closeMap(); setWaypoint(null); G.ev = null;
   if (!gp.on) store.set('setup', setup); store.set('car', CARS[selCar].id);
   show('loading'); $('loadmsg').textContent = type === 'foot' ? 'Foot Turbo' : type === 'free' ? (setup.route === 'ligne' ? ROUTE_LIGNE : setup.route === 'monde' ? ROUTE_MONDE : ROUTE_LIBRE).nom : TRACKS[setup.track].nom;
   setTimeout(() => {
@@ -2011,7 +2013,9 @@ function frame(now) {
     if (G.type === 'foot') { if (mode === 'race') simSteps(dt, stepFoot); } else simSteps(dt, simulate);
     syncVisuals(dt);
     stepActs(dt, pIdx);
-    if (isOpenWorld()) { OW.routeT -= dt; if (OW.wp && OW.routeT <= 0) { OW.routeT = 0.4; computeRoute(); }
+    if (isOpenWorld()) { stepEvent(dt); stepTags(); OW.routeT -= dt;
+      { let near = null; if (!G.ev) for (const a of OW.acts) if (a.type === 'course' && Math.hypot(a.x - player.x, a.z - player.z) < 45) { near = a; break; }
+        if (near !== OW.evNear) { OW.evNear = near; const b = $('bevent'); b.hidden = !near; if (near) b.innerHTML = 'LANCER<small>' + near.nom + '</small>'; } } if (OW.wp && OW.routeT <= 0) { OW.routeT = 0.4; computeRoute(); }
       stepFestival(dt);
       OW.radT = (OW.radT || 0) - dt; if (OW.radT <= 0) { OW.radT = Q.lite ? 1 / 15 : 1 / 30; drawRadar(mg, 192, world, { player, range: 300 + clamp(Math.abs(player.v) * 2.2, 0, 260), route: OW.route, acts: OW.acts, traffic: G.traffic, wp: OW.wp }); } }
     if (mode !== 'race') { demoAng += dt * 0.3; orbitCam(player, player.h + Math.PI + Math.sin(demoAng) * 0.8, 7, 2.0, 0); }
@@ -2029,7 +2033,7 @@ function frame(now) {
       hudT = 0.15;
       if (mode === 'race') {
         if (G.type === 'foot') $('h-time').textContent = fmtShort(G.timeLeft);
-        else if (G.type === 'free') { $('h-time').textContent = fmtShort(raceTime); $('h-lap').textContent = (G.dist / 1000).toFixed(1) + ' km'; drawMini(); }
+        else if (G.type === 'free') { $('h-time').textContent = fmtShort(G.ev ? G.ev.t : raceTime); if (!G.ev) $('h-lap').textContent = (G.dist / 1000).toFixed(1) + ' km'; drawMini(); }
         else {
           $('h-pos').textContent = standings().indexOf(player) + 1;
           $('h-lap').textContent = clamp(player.lap, 1, G.laps);
@@ -2106,7 +2110,15 @@ function buildActs() {
     OW.acts.push({ type: 'radar', id: 'r' + n, idx: i, x: tmp.x, z: tmp.z, nom: RADAR_NOMS[n % 6], desc: 'Radar de vitesse : passe le plus vite possible', paliers: [150, 200, 250], fmt: (v) => Math.round(v) + ' km/h' }); });
   pickSpots(4, i => win(i, 70), N / 7).filter(i => !exist(i)).forEach((i, n) => { const L = 140; T.point(i, 0, tmp);   // zone de 280 points de route (~840 m)
     OW.acts.push({ type: 'derive', id: 'd' + n, idx: i, i0: (i - L + N) % N, i1: (i + L) % N, x: tmp.x, z: tmp.z, nom: DERIVE_NOMS[n % 4], desc: 'Zone de dérapage : enchaîne les glisses', paliers: [400, 1000, 2000], fmt: (v) => Math.round(v).toLocaleString('fr-FR') + ' pts' }); });
-  for (const a of OW.acts) { a.best = actRec[a.id] || 0; a.stars = () => a.paliers.filter(p => a.best >= p).length; }
+  // épreuves : sprints sur route contre sept pilotes, un par région (et la grande traversée)
+  if (world.regions) {
+    const EVS = [['prairie', 'Sprint des Prairies', 5], ['foret', 'Course de la Forêt', 6], ['montagne', 'Montée du Pic Blanc', 7], ['desert', 'Raid du Désert Rouge', 8],
+      ['cote', 'Corniche d\'Azurine', 6], ['ville', 'Grand Prix de Néon City', 5], ['prairie', 'Défi du Festival', 3], ['foret', 'Grande Traversée', 16]];
+    EVS.forEach(([rid, nom, km], n) => { const rg = world.regions.find(r => r.id === rid), span = ((rg.f1 - rg.f0) % 1 + 1) % 1, f = (rg.f0 + span * (n >= 6 ? 0.55 : 0.12)) % 1;
+      const i = Math.floor(f * T.N); T.point(i, 0, tmp);
+      OW.acts.push({ type: 'course', id: 'e' + n, idx: i, len: Math.round(km * 1000 / T.ds), km, x: tmp.x, z: tmp.z, nom, desc: 'Épreuve · ' + km + ' km contre 7 pilotes', fmt: (r) => r ? r + (r === 1 ? 're' : 'e') + ' place' : '—' }); });
+  }
+  for (const a of OW.acts) { a.best = actRec[a.id] || 0; a.stars = a.type === 'course' ? () => !a.best ? 0 : a.best === 1 ? 3 : a.best <= 3 ? 2 : 1 : () => a.paliers.filter(p => a.best >= p).length; }
   // portiques au bord de la route : radar orange, entrée et sortie des zones de dérapage en violet
   const panel = (txt, col) => { const cv = document.createElement('canvas'); cv.width = 256; cv.height = 64; const g = cv.getContext('2d'); g.fillStyle = '#0b0c12'; g.fillRect(0, 0, 256, 64); g.strokeStyle = col; g.lineWidth = 6; g.strokeRect(3, 3, 250, 58);
     g.fillStyle = col; g.font = 'italic 700 34px "Chakra Petch", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(txt, 128, 34); const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t; };
@@ -2117,7 +2129,7 @@ function buildActs() {
     const pm = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 1.4), new THREE.MeshBasicMaterial({ map: panel(txt, col), color: new THREE.Color(1.6, 1.6, 1.6), side: THREE.DoubleSide })); pm.position.set(0, 7.3, 0); grp.add(pm);
     const strip = new THREE.Mesh(new THREE.BoxGeometry(w * 2 + 0.6, 0.12, 0.6), new THREE.MeshBasicMaterial({ color: new THREE.Color(col).multiplyScalar(3) })); strip.position.y = 5.92; grp.add(strip);
     grp.position.set(T.px[i], gy, T.pz[i]); grp.rotation.y = h; objs.add(grp); if (Q.shadow) shadowize(grp, true); };
-  for (const a of OW.acts) { if (a.type === 'radar') gate(a.idx, 'RADAR', '#ff8a1f'); else { gate(a.i0, 'DÉRAPAGE', '#c04bff'); gate(a.i1, 'FIN DE ZONE', '#c04bff'); } }
+  for (const a of OW.acts) { if (a.type === 'radar') gate(a.idx, 'RADAR', '#ff8a1f'); else if (a.type === 'derive') { gate(a.i0, 'DÉRAPAGE', '#c04bff'); gate(a.i1, 'FIN DE ZONE', '#c04bff'); } else gate(a.idx, 'ÉPREUVE', '#e8b400'); }
 }
 // a franchi le point de route i entre deux images (dans un sens ou dans l'autre)
 const crossed = (p0, p1, i) => { const N = T.N, d = ((p1 - p0) % N + N * 1.5) % N - N / 2; if (Math.abs(d) > 40 || d === 0) return false; const a = ((i - p0) % N + N) % N, b = ((i - p1) % N + N) % N; return d > 0 ? (a > 0 && a <= d) : (b > 0 && b <= -d); };
@@ -2194,6 +2206,7 @@ function computeRoute() {
   if (!left) { flash('Destination atteinte'); setWaypoint(null); audio.chime(); }
 }
 function travelTo(x, z) {
+  endEvent(true);
   const [j] = nearestRoad(x, z); T.point(j, 2.3, tmp);
   Object.assign(player, { x: tmp.x, z: tmp.z, h: T.heading(j), idx: j, v: 0, u: 0, y: 0, vy: 0, driftA: 0, spinT: 0 }); player.total = j;
   trail.length = 0; skids.clear(); fx.clear(); chaseSnap = true; OW.zone = null;
@@ -2201,7 +2214,7 @@ function travelTo(x, z) {
 }
 const worldMap = new WorldMap($('carte'), {
   state: () => ({ world, player, traffic: G.traffic, acts: OW.acts, route: OW.route, wp: OW.wp }),
-  waypoint: (x, z) => setWaypoint(x, z), travel: (x, z) => travelTo(x, z), close: () => closeMap(),
+  waypoint: (x, z) => setWaypoint(x, z), travel: (x, z) => travelTo(x, z), close: () => closeMap(), event: (a) => startEvent(a),
 });
 function openMap() {
   if (!isOpenWorld() || OW.open || !(mode === 'race' || mode === 'pause')) return;
@@ -2211,8 +2224,10 @@ function openMap() {
 }
 function closeMap() { if (!OW.open) return; OW.open = false; $('carte').hidden = true; mode = OW.prevMode === 'map' ? 'race' : OW.prevMode; last = performance.now(); }
 $('bcarte').onclick = openMap;
+$('bevent').onclick = () => { if (OW.evNear) startEvent(OW.evNear); };
 addEventListener('keydown', (e) => {
   if (e.code === 'KeyM' && e.target.tagName !== 'INPUT') { if (OW.open) closeMap(); else openMap(); return; }
+  if (e.code === 'KeyE' && OW.evNear && mode === 'race') { startEvent(OW.evNear); return; }
   if (!OW.open) return;
   if (e.code === 'Escape') { closeMap(); e.stopImmediatePropagation(); }
   else if (e.code === 'Enter' || e.code === 'Space') worldMap.tapCenter();
@@ -2224,6 +2239,78 @@ function stepMapInput(dt, g) {
   let dz = (mapKeys.Equal || mapKeys.NumpadAdd ? 1 : 0) - (mapKeys.Minus || mapKeys.NumpadSubtract || mapKeys.Digit6 ? 1 : 0);
   if (g) { const ax = g.axes[0] || 0, ay = g.axes[1] || 0; if (Math.abs(ax) > 0.15) dx += ax; if (Math.abs(ay) > 0.15) dy += ay; const b = (i) => g.buttons[i] ? g.buttons[i].value || (g.buttons[i].pressed ? 1 : 0) : 0; dz += b(7) - b(6); }
   if (dx || dy || dz) worldMap.nudge(dx, dy, dz, dt);
+}
+
+// ---------- épreuves : départ arrêté, sept pilotes, classement en direct, arrivée ----------
+const EV_GAINS = [6000, 4000, 2800, 1800, 1200, 900, 700, 500];
+function startEvent(a) {
+  if (!isOpenWorld() || !player) return;
+  closeMap(); endEvent(true);
+  const N = T.N, used = new Set([selCar]), riv = [];
+  const pool = CARS.map((d, i) => i).filter(i => i !== selCar && !CARS[i].vol);
+  for (let k = 0; k < 7; k++) {
+    const def = CARS[pool[(k * 3 + a.idx) % pool.length]], c = makeCarEntity(def, PAINTS[(k * 5 + 1) % PAINTS.length], false, PILOTES[(k + a.idx) % PILOTES.length], DIFFS[clamp(setup.diff, 0, 4)]);
+    c.ai.free = true; c.ai.ev = true; c.ai.pass = 0; riv.push(c); used.add(def);
+  }
+  // grille : deux colonnes, rangées tous les 9 m derrière la ligne ; le joueur part au milieu du peloton
+  const grid = [...riv.slice(0, 4), player, ...riv.slice(4)];
+  grid.forEach((c, k) => { const row = Math.floor(k / 2), col = k % 2 ? 2.6 : -2.6, i = ((a.idx - 4 - Math.round(row * 9 / T.ds)) % N + N) % N; T.point(i, col, tmp);
+    Object.assign(c, { x: tmp.x, z: tmp.z, h: T.heading(i), idx: i, total: i, v: 0, u: 0, y: 0, vy: 0, driftA: 0, spinT: 0 }); c.ai.base = c.ai.off = col; c.evFin = 0; });
+  G.ev = { a, riv, t: 0, done: false, finish: 0 };
+  // les autres pilotes et la circulation proches de la grille s'écartent (on les replace ailleurs sur le tour)
+  for (const c of cars) if (c.ai && c.ai.free && !c.ai.ev && Math.min(Math.abs(c.idx - a.idx), N - Math.abs(c.idx - a.idx)) < 400) { const j = Math.floor(a.idx + N / 2 + Math.random() * 2000) % N; T.point(j, 2.3, tmp); Object.assign(c, { x: tmp.x, z: tmp.z, h: T.heading(j), idx: j, total: j }); }
+  for (const t of G.traffic) if (Math.min(Math.abs(t.s - a.idx), N - Math.abs(t.s - a.idx)) < 300) t.s = (t.s + N / 3) % N;
+  trail.length = 0; skids.clear(); fx.clear(); OW.zone = null; setWaypoint(null);
+  $('h-posbox').hidden = false; $('h-tot').textContent = 8; flash(a.nom); evBanner(a.nom, a.desc);
+  mode = 'count'; countT = 4.2; countN = 5; chaseSnap = true; $('count').hidden = false; $('count').textContent = '';
+  if (window.__voix) window.__voix('depart');
+}
+const evProg = (c) => { const N = T.N; let p = ((c.idx - G.ev.a.idx) % N + N) % N; if (p > N - 600) p -= N; return p; };
+function stepEvent(dt) {
+  const E = G.ev; if (!E || E.done) return;
+  E.t += dt;
+  const all = [player, ...E.riv];
+  for (const c of all) if (!c.evFin && evProg(c) >= E.a.len && E.t > 1) { c.evFin = ++E.finish; c.evTime = E.t; if (c !== player) { c.ai.skill = DIFFS[0]; } }
+  const order = all.slice().sort((p, q) => (p.evFin && q.evFin) ? p.evFin - q.evFin : p.evFin ? -1 : q.evFin ? 1 : evProg(q) - evProg(p));
+  const rank = order.indexOf(player) + 1;
+  if (rank !== E.rank) { E.rank = rank; $('h-pos').textContent = rank; }
+  for (const c of E.riv) c.tagRank = order.indexOf(c) + 1;
+  const left = Math.max(0, E.a.len - evProg(player)) * T.ds;
+  $('h-lap').textContent = (left / 1000).toFixed(1) + ' km'; $('h-laplabel').textContent = 'Arrivée';
+  if (player.evFin) {
+    E.done = true; const r = player.evFin, gain = Math.round(EV_GAINS[r - 1] * DIFF_GAIN[setup.diff] * (0.6 + E.a.km / 10)), a = E.a;
+    const rec = !a.best || r < a.best; if (rec) { a.best = r; actRec[a.id] = r; store.set('acts', actRec); }
+    eco.cash += gain; saveEco(); refreshCash();
+    showBanner(a, r, a.stars(), rec, gain); $('actban').querySelector('b').textContent = r + (r === 1 ? 're place' : 'e place') + ' · ' + fmt(player.evTime);
+    if (window.__voix) window.__voix(r === 1 ? 'victoire' : r <= 3 ? 'podium' : 'arrivee');
+    if (r === 1) audio.chime();
+    setTimeout(() => { if (G.ev === E) endEvent(); }, 9000);
+  }
+  if (E.t > 900) endEvent();   // abandon au bout de 15 minutes
+}
+function endEvent(silent) {
+  const E = G.ev; if (!E) return; G.ev = null;
+  for (const c of E.riv) { scene.remove(c.vis.root); disposeCar(c.vis); const k = cars.indexOf(c); if (k >= 0) cars.splice(k, 1); }
+  if (!silent && isOpenWorld()) { $('h-posbox').hidden = true; $('h-laplabel').textContent = 'Distance'; }
+  if (silent) $('h-posbox').hidden = true;
+}
+function evBanner(t, sub) { const el = $('regban'); el.innerHTML = t + '<small>' + sub + '</small>'; el.hidden = false; el.classList.remove('go'); void el.offsetWidth; el.classList.add('go'); clearTimeout(showRegion.t); showRegion.t = setTimeout(() => { el.hidden = true; }, 4200); }
+// noms au-dessus des pilotes (et leur place pendant une épreuve)
+const tagCache = new Map();
+function tagTex(txt, col) { const key = txt + col; if (tagCache.has(key)) return tagCache.get(key);
+  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 64; const g = cv.getContext('2d');
+  g.font = 'italic 700 34px "Chakra Petch", sans-serif'; const w = Math.min(250, g.measureText(txt).width + 30);
+  g.fillStyle = 'rgba(8,10,18,0.72)'; g.beginPath(); g.roundRect((256 - w) / 2, 8, w, 48, 10); g.fill(); g.fillStyle = col; g.fillRect((256 - w) / 2, 52, w, 4);
+  g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(txt, 128, 33);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; tagCache.set(key, t); return t; }
+function stepTags() {
+  for (const c of cars) { if (c.isPlayer || !c.ai || !c.ai.free) continue;
+    const d = Math.hypot(c.x - camera.position.x, c.z - camera.position.z), show = d < 140 && d > 4;
+    if (!c.tag && show) { c.tag = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthWrite: false, depthTest: true })); c.tag.layers.set(1); c.tag.renderOrder = 30; c.vis.root.add(c.tag); }
+    if (!c.tag) continue; c.tag.visible = show; if (!show) continue;
+    const txt = (G.ev && c.ai.ev ? c.tagRank + ' · ' : '') + c.name, col = c.ai.ev ? '#ffd23f' : '#19e6ff', tex = tagTex(txt, col);
+    if (c.tag.material.map !== tex) { c.tag.material.map = tex; c.tag.material.needsUpdate = true; }
+    const k = 0.7 + d / 70; c.tag.scale.set(3.2 * k / c.scale, 0.8 * k / c.scale, 1); c.tag.position.set(0, 2.1 + d * 0.012, 0); }
 }
 
 // ---------- compte-tours ----------
@@ -2255,7 +2342,7 @@ function tachoUpdate(c, dt) {
 
 // ---------- démarrage ----------
 window.__nn = {
-  SH, OW, openMap() { openMap(); }, travel(x, z) { travelTo(x, z); }, setWaypoint(x, z) { setWaypoint(x, z); }, get mode() { return mode; }, get cars() { return cars; }, get T() { return T; }, get world() { return world; }, setup, opts, G, ball, scene, camera, renderer,
+  SH, OW, startEvent(a) { startEvent(a); }, get ev() { return G.ev; }, openMap() { openMap(); }, travel(x, z) { travelTo(x, z); }, setWaypoint(x, z) { setWaypoint(x, z); }, get mode() { return mode; }, get cars() { return cars; }, get T() { return T; }, get world() { return world; }, setup, opts, G, ball, scene, camera, renderer,
   // avance la simulation sans rendu (tests)
   run(seconds, step = 1 / 60) {
     for (let t = 0; t < seconds; t += step) simSteps(step, G.type === 'foot' ? stepFoot : simulate);
