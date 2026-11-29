@@ -311,7 +311,10 @@ function distanceField(T, cx, cz, half, cell) {
 
 export function buildWorld(def, renderer, q) {
   let sunLight = null;   // soleil qui projette les ombres (jour seulement)
-  const pois = [];       // monde ouvert : lieux affichés sur la carte (fermes, éoliennes)
+  const pois = [];       // monde ouvert : lieux affichés sur la carte (fermes, éoliennes, maisons)
+  const sites = [];      // monde ouvert : festival et villages
+  const inFest = (x, z) => { for (const S of sites) if (S.t === 'festival' && Math.hypot(x - S.x, z - S.z) < 114) return true; return false; };   // pas d'herbe sur l'esplanade
+  const inSite = (x, z, m = 0) => { for (const S of sites) if (Math.hypot(x - S.x, z - S.z) < S.r + m) return true; return false; };
   let ground = null, lakeDepth = () => 0, lakeList = []; const solids = []; const setGround = (f) => { ground = f; };   // monde ouvert : hauteur du sol (x, z, distance à la route) et obstacles fixes [x, z, rayon]
   seed = 1337 + def.id.length * 7919 + def.pts.length * 104729;
   const th = def.theme, city = th.env !== 'nature';
@@ -587,6 +590,18 @@ export function buildWorld(def, renderer, q) {
       const i = Math.floor(T.N * f), o = sd * (r + 120), x = T.px[i] - T.tz[i] * o, z = T.pz[i] + T.tx[i] * o, t = Math.min(1, Math.max(0, (distTrack(x, z) - 34) / 240));
       lakes.push({ x, z, r, lvl: hills(x, z) * amp * t * t * (3 - 2 * t) - 0.6 });
     }
+    // monde ouvert : emplacements réservés au festival et aux villages, choisis avant le terrain (le festival est aplani) et avant les arbres
+    if (def.ouvert) {
+      const at = (f) => Math.round(f * T.N) % T.N, nearLake = (x, z, m) => lakes.some(L => Math.hypot(x - L.x, z - L.z) < L.r * 1.35 + m);
+      { const i = at(0.015); let best = null;
+        for (const side of [-1, 1]) { const off = side * (HALF + 150), x = T.px[i] - T.tz[i] * off, z = T.pz[i] + T.tx[i] * off; if (!best || !nearLake(x, z, 160)) { best = { side, x, z }; if (!nearLake(x, z, 160)) break; } }
+        const ux = (best.x - T.px[i]), uz = (best.z - T.pz[i]), ul = Math.hypot(ux, uz);
+        sites.push({ t: 'festival', nom: 'Festival Néon', i, side: best.side, x: best.x, z: best.z, r: 150, ux: ux / ul, uz: uz / ul }); }
+      const VN = ['Saint-Aubin-des-Prés', 'Valcourt', 'Montfleury', 'Les Granges-Hautes', 'Bellerive', 'Rochemaure'];
+      [0.17, 0.32, 0.47, 0.62, 0.77, 0.9].forEach((f, n) => { const i = at(f); sites.push({ t: 'village', nom: VN[n], i, x: T.px[i], z: T.pz[i], r: 175 }); });
+    }
+    // le festival est posé sur un grand terre-plein au niveau de la route (fondu sur 80 m avec les collines)
+    const flat = (x, z, h) => { for (const S of sites) if (S.t === 'festival') { const d = Math.hypot(x - S.x, z - S.z); if (d < S.r + 80) { const k = Math.min(1, Math.max(0, (S.r + 80 - d) / 80)); h = h * (1 - k * k * (3 - 2 * k)); } } return h; };
     const bump = (x, z) => (Math.sin(x * 0.9 + Math.sin(z * 0.37) * 2) * Math.sin(z * 0.83 + Math.sin(x * 0.29) * 2)) * 0.07 + Math.sin(x * 0.21 + z * 0.17) * 0.05;
     const lakeShape = (x, z, h) => { for (const L of lakes) { const dx = x - L.x, dz = z - L.z, d = Math.sqrt(dx * dx + dz * dz); if (d > L.r * 1.35) continue;
         const u = d / L.r, bottom = L.lvl - 0.25 - 1.0 * Math.max(0, 1 - u * u), k = Math.min(1, Math.max(0, (L.r * 1.35 - d) / (L.r * 0.45))); h = h + (Math.min(h, bottom) - h) * k * k * (3 - 2 * k); } return h; };
@@ -595,7 +610,7 @@ export function buildWorld(def, renderer, q) {
       ? (x, z) => { const d = distTrack(x, z), t = Math.min(1, Math.max(0, (d - 60) / 300)), s = Math.min(1, Math.max(0, (d - 24) / 56));
           return (hills(x, z) - 0.72) * amp * t * t * (3 - 2 * t) - 8 * s * s * (3 - 2 * s); }
       : def.ouvert
-      ? (x, z) => { const d = distTrack(x, z), t = Math.min(1, Math.max(0, (d - 34) / 240)); let h = hills(x, z) * amp * t * t * (3 - 2 * t) + bump(x, z) * Math.min(1, Math.max(0, (d - 9) / 6)); return lakes.length ? lakeShape(x, z, h) : h; }
+      ? (x, z) => { const d = distTrack(x, z), t = Math.min(1, Math.max(0, (d - 34) / 240)); let h = hills(x, z) * amp * t * t * (3 - 2 * t) + bump(x, z) * Math.min(1, Math.max(0, (d - 9) / 6)); h = lakes.length ? lakeShape(x, z, h) : h; return sites.length ? flat(x, z, h) : h; }
       : (x, z) => { const t = Math.min(1, Math.max(0, (distTrack(x, z) - 34) / 240)); return hills(x, z) * amp * t * t * (3 - 2 * t); };
     if (def.ouvert) ground = (x, z) => heightAt(x, z);
     else if (!mer) ground = (x, z, lat) => { const t = Math.min(1, Math.max(0, (Math.abs(lat) - 34) / 240)); return hills(x, z) * amp * t * t * (3 - 2 * t); };
@@ -856,7 +871,7 @@ export function buildWorld(def, renderer, q) {
       for (let t = 0; t < count * 3 && spots.length < count; t++) {
         const i = Math.floor(rnd() * T.N), side = rnd() < 0.5 ? -1 : 1, off = side * (HALF + near + Math.pow(rnd(), 1.6) * farD);
         const x = T.px[i] - T.tz[i] * off, z = T.pz[i] + T.tx[i] * off;
-        if (!farFromTrack(x, z, HALF + near - 1)) continue;
+        if (!farFromTrack(x, z, HALF + near - 1) || inSite(x, z, 12)) continue;   // pas d'arbre dans les villages ni au festival
         const hy = heightAt(x, z); if ((mer && hy < (kind === 'rocher' ? -3 : 0.15)) || lakeDepth(x, z) > 0) continue;   // pas d'arbre dans l'eau
         spots.push([x, z, hy, rr(s0, s1), rr(0, 6.28)]);
       }
@@ -905,7 +920,7 @@ export function buildWorld(def, renderer, q) {
       // emplacement libre : sur la terre ferme, loin de la route, des lacs et des autres bâtiments
       const placed = [];
       const trees0 = solids.slice();
-      const freeAt = (x, z, r) => { if (distTrack(x, z) < 22 + r || lakeDepth(x, z) > 0) return false; if (r > 4) for (const o of trees0) if (Math.abs(x - o[0]) < r + 2 && Math.abs(z - o[1]) < r + 2) return false; for (const L of lakes) if (Math.hypot(x - L.x, z - L.z) < L.r * 1.4 + r) return false; for (const o of placed) if (Math.hypot(x - o[0], z - o[1]) < o[2] + r) return false; return true; };
+      const freeAt = (x, z, r) => { if (inSite(x, z, r + 10)) return false; if (distTrack(x, z) < 22 + r || lakeDepth(x, z) > 0) return false; if (r > 4) for (const o of trees0) if (Math.abs(x - o[0]) < r + 2 && Math.abs(z - o[1]) < r + 2) return false; for (const L of lakes) if (Math.hypot(x - L.x, z - L.z) < L.r * 1.4 + r) return false; for (const o of placed) if (Math.hypot(x - o[0], z - o[1]) < o[2] + r) return false; return true; };
       const spotNear = (f, latMin, latMax, r) => { for (let k = 0; k < 40; k++) { const i = Math.floor(((f + (rnd2() - 0.5) * 0.04) % 1 + 1) % 1 * T.N), sd = rnd2() < 0.5 ? -1 : 1, o = sd * (latMin + rnd2() * (latMax - latMin));
         const x = T.px[i] - T.tz[i] * o, z = T.pz[i] + T.tx[i] * o; if (freeAt(x, z, r)) return [x, z, Math.atan2(-T.tx[i], -T.tz[i])]; } return null; };
       const stone = [], roofs = [], wood = [], bales = [], dark = [], white = [];
@@ -944,6 +959,46 @@ export function buildWorld(def, renderer, q) {
           const br = new THREE.CylinderGeometry(0.75, 0.75, 1.25, 16).rotateZ(Math.PI / 2).rotateY(rnd2() * 6.28); br.translate(bx, heightAt(bx, bz) + 0.68, bz); bales.push(colored(br, [0xc8a858, 0xb89848, 0xd4b468][Math.floor(rnd2() * 3)]));
           solids.push([bx, bz, 0.8]); placed.push([bx, bz, 1.5]); }
       }
+      // ---------- villages : maisons en bord de route (deux rangées), église et clocher, lampadaires, panneaux d'entrée ----------
+      const poles = [], lampsG = [], signs = [];
+      const roadA = (i) => Math.atan2(-T.tz[i], T.tx[i]);   // orientation d'un bâtiment dont la façade longe la route
+      for (const S of sites) if (S.t === 'village') {
+        const N = T.N, span = Math.round(165 / T.ds), step = Math.max(1, Math.round(17 / T.ds));
+        for (let k = -span; k <= span; k += step) {
+          const i = (S.i + k + N) % N, a = roadA(i), core = 1 - Math.abs(k) / span;
+          for (const sd of [-1, 1]) for (const row of [0, 1]) {
+            if (rnd2() > (row ? 0.25 + 0.5 * core : 0.75 + 0.2 * core)) continue;    // plus serré au centre du village
+            const o = sd * (HALF + 12 + row * 21 + rnd2() * 3), x = T.px[i] - T.tz[i] * o, z = T.pz[i] + T.tx[i] * o;
+            if (lakeDepth(x, z) > 0 || placed.some(p => Math.hypot(x - p[0], z - p[1]) < p[2] + 5)) continue;
+            const w = 8 + rnd2() * 5, dd = 7 + rnd2() * 2, h = rnd2() < 0.35 ? 6.4 : 3.6 + rnd2() * 1.4;
+            house(x, z, a, w, dd, h, false); pois.push({ t: 'maison', x, z, a, w, d: dd });
+          }
+          // lampadaires des deux côtés, un sur deux
+          if ((k / step) % 2 === 0) for (const sd of [-1, 1]) { const o = sd * (HALF + 2.6), x = T.px[i] - T.tz[i] * o, z = T.pz[i] + T.tx[i] * o, y = heightAt(x, z);
+            poles.push(colored(new THREE.CylinderGeometry(0.09, 0.13, 6.2, 6).translate(x, y + 3.1, z), 0x3a3d44));
+            const hx = x + T.tz[i] * sd * 0.9, hz = z - T.tx[i] * sd * 0.9;
+            poles.push(colored(new THREE.BoxGeometry(0.25, 0.12, 1.2).rotateY(Math.atan2(T.tz[i] * sd, -T.tx[i] * sd)).translate((x + hx) / 2, y + 6.15, (z + hz) / 2), 0x3a3d44));
+            lampsG.push(new THREE.SphereGeometry(0.22, 8, 6).scale(1, 0.55, 1).translate(hx, y + 6.0, hz)); solids.push([x, z, 0.25]); }
+        }
+        // église : nef, clocher carré et flèche d'ardoise, à l'écart de la route au centre du village
+        { const sd = rnd2() < 0.5 ? -1 : 1, i = S.i, o = sd * (HALF + 52), x = T.px[i] - T.tz[i] * o, z = T.pz[i] + T.tx[i] * o, a = roadA(i), ca = Math.cos(a), sa = Math.sin(a);
+          if (lakeDepth(x, z) === 0) { house(x, z, a, 20, 10, 8.5, false); pois.push({ t: 'maison', x, z, a, w: 20, d: 10 });
+            const tx2 = x + ca * 12.5, tz2 = z - sa * 12.5, y = heightAt(tx2, tz2) - 0.3;
+            stone.push(colored(new THREE.BoxGeometry(5.2, 22, 5.2).rotateY(a).translate(tx2, y + 11, tz2), 0xddd2bc));
+            roofs.push(colored(new THREE.ConeGeometry(4.1, 11, 4).rotateY(a + Math.PI / 4).translate(tx2, y + 27.5, tz2), 0x4a5058));
+            dark.push(colored(new THREE.CylinderGeometry(1.1, 1.1, 0.2, 16).rotateX(Math.PI / 2).rotateY(a).translate(tx2 - sa * 2.65, y + 17, tz2 - ca * 2.65), 0xf0e6c8));   // horloge
+            solids.push([tx2, tz2, 3.4]); pois.push({ t: 'eglise', x: tx2, z: tz2, a }); } }
+        // panneaux d'entrée et de sortie : nom du village, cadre rouge
+        const tex = canvasTex(256, 96, (g) => { g.fillStyle = '#f4f1e8'; g.fillRect(0, 0, 256, 96); g.strokeStyle = '#c8161e'; g.lineWidth = 10; g.strokeRect(7, 7, 242, 82);
+          g.fillStyle = '#111'; g.font = `700 ${S.nom.length > 14 ? 26 : 34}px "Chakra Petch", sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(S.nom.toUpperCase(), 128, 50); });
+        disposables.push(tex);
+        for (const k of [-span - 8, span + 8]) { const i = (S.i + k + N) % N, sd = k < 0 ? 1 : -1, o = sd * (HALF + 3.4), x = T.px[i] - T.tz[i] * o, z = T.pz[i] + T.tx[i] * o, y = heightAt(x, z);
+          const m = add(new THREE.PlaneGeometry(2.6, 1, 1, 1), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6, side: THREE.DoubleSide })); m.position.set(x, y + 2.2, z); m.rotation.y = T.heading(i) + (k < 0 ? 0 : Math.PI);
+          poles.push(colored(new THREE.CylinderGeometry(0.06, 0.06, 2.4, 6).translate(x, y + 1.2, z), 0x777a80)); }
+        pois.push({ t: 'village', x: S.x, z: S.z, nom: S.nom });
+      }
+      if (poles.length) add(mergeGeometries(poles), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.6 }));
+      if (lampsG.length) add(mergeGeometries(lampsG), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.0, 0.8, 0.5).multiplyScalar(th.nuit || th.phares ? 4 : 1.2) }));
       const mk = (arr, m) => { if (arr.length) { const me = add(mergeGeometries(arr), m); me.castShadow = false; } };
       mk(stone, noisy(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 }), 2.5, 0.35));
       mk(wood, noisy(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0 }), 6, 0.4));
@@ -964,6 +1019,109 @@ export function buildWorld(def, renderer, q) {
       }
       if (towers.length) add(mergeGeometries(towers.map(g => g.toNonIndexed())), white2);
       updaters.push((cam, dt) => { for (const [r2, sp] of rotors) r2.rotation.z -= sp * dt; });
+      // ---------- Festival Néon : esplanade, arche d'entrée, grande scène et écran géant, projecteurs, grande roue, chapiteaux, foule, podiums ----------
+      for (const S of sites) if (S.t !== 'festival') continue; else {
+        const ux = S.ux, uz = S.uz, vx = -uz, vz = ux, L = (lu, lv) => [S.x + ux * lu + vx * lv, S.z + uz * lu + vz * lv];
+        const fa = Math.atan2(ux, uz);   // rotation Y qui aligne l'axe local +z sur la direction route → festival
+        const box = (arr, w, h, d, lu, lv, y, col, rot = 0) => { const [x, z] = L(lu, lv); arr.push(colored(new THREE.BoxGeometry(w, h, d).rotateY(fa + rot).translate(x, y, z), col)); return [x, z]; };
+        const metal = [], paint = [], neonA = [], neonB = [], neonC = [], tentG = [];
+        // esplanade en enrobé sombre et allée d'accès depuis la route
+        { const g = new THREE.CircleGeometry(112, 72).rotateX(-Math.PI / 2); const m = add(g, new THREE.MeshStandardMaterial({ color: 0x2b2c31, roughness: 0.82, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 })); m.position.set(S.x, 0.04, S.z); m.renderOrder = 2;
+          const a2 = add(new THREE.PlaneGeometry(16, 60).rotateX(-Math.PI / 2), m.material); const [ax, az] = L(-128, 0); a2.position.set(ax, 0.04, az); a2.rotation.y = fa; a2.renderOrder = 2;
+          // marquage lumineux au sol : anneau et allée
+          const ring = add(new THREE.RingGeometry(104, 106, 96).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.1, 0.9, 1).multiplyScalar(2.2), polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 })); ring.position.set(S.x, 0.06, S.z); }
+        // arche d'entrée
+        { for (const lv of [-11, 11]) { box(metal, 2.2, 15, 2.2, -112, lv, 7.5, 0x1c1d24); box(neonA, 0.3, 14, 0.3, -113.2, lv, 7.5, 0xffffff); }
+          box(metal, 24.4, 3.6, 2.4, -112, 0, 15.6, 0x1c1d24); box(neonB, 24.4, 0.3, 0.3, -113.3, 0, 13.7, 0xffffff); box(neonA, 24.4, 0.3, 0.3, -113.3, 0, 17.5, 0xffffff);
+          const tex = canvasTex(512, 80, (g) => { g.fillStyle = '#07080d'; g.fillRect(0, 0, 512, 80); const gr = g.createLinearGradient(0, 0, 512, 0); gr.addColorStop(0, '#ff2bd0'); gr.addColorStop(1, '#19e6ff');
+            g.fillStyle = gr; g.font = 'italic 700 54px "Chakra Petch", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.shadowColor = '#ff2bd0'; g.shadowBlur = 16; g.fillText('FESTIVAL NÉON', 256, 42); }); disposables.push(tex);
+          for (const sg of [-1, 1]) { const m = add(new THREE.PlaneGeometry(22, 3.3), new THREE.MeshBasicMaterial({ map: tex, color: new THREE.Color(2, 2, 2) })); const [x, z] = L(-112 + sg * 1.25, 0); m.position.set(x, 15.6, z); m.rotation.y = fa + (sg < 0 ? Math.PI : 0); }
+          for (const lv of [-11, 11]) { const [x, z] = L(-112, lv); solids.push([x, z, 1.5]); } }
+        // grande scène : plateau, mur arrière, toit sur quatre piliers, écran géant animé, enceintes
+        { box(metal, 40, 2.4, 18, 72, 0, 1.2, 0x15161c); box(paint, 40.4, 0.4, 18.4, 72, 0, 2.5, 0x2a2b33);
+          box(metal, 42, 20, 1.2, 81, 0, 10, 0x0d0e13);
+          for (const [lu, lv] of [[63.5, -20], [63.5, 20], [80.5, -20], [80.5, 20]]) { box(metal, 1.1, 21, 1.1, lu, lv, 10.5, 0x2c2e36); const [x, z] = L(lu, lv); solids.push([x, z, 1]); }
+          box(metal, 44, 1.4, 20, 72, 0, 21.4, 0x1a1b22); box(neonC, 44, 0.25, 0.25, 62, 0, 20.6, 0xffffff); box(neonA, 0.25, 0.25, 20, 72, -22, 20.6, 0xffffff); box(neonA, 0.25, 0.25, 20, 72, 22, 20.6, 0xffffff);
+          for (const lv of [-26, -23, 23, 26]) for (const y of [2.5, 7.5]) box(metal, 2.8, 5, 2.8, 70, lv, y, 0x0b0b0e);
+          for (const lv of [-24.5, 24.5]) { const [x, z] = L(70, lv); solids.push([x, z, 3.2]); }
+          for (let k = -2; k <= 2; k++) { const [x, z] = L(72, k * 8); solids.push([x, z, 5]); }
+          const scr = new THREE.ShaderMaterial({ uniforms: { time: { value: 0 } }, fog: false,
+            vertexShader: 'varying vec2 vU; void main(){ vU = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+            fragmentShader: `uniform float time; varying vec2 vU;
+              void main(){ vec2 p = vU*vec2(32.0, 12.0); vec2 cell = floor(p), f = fract(p);
+                float t = time*0.8, beat = pow(0.5 + 0.5*sin(time*7.85), 6.0);
+                float bars = step(vU.y, 0.25 + 0.6*abs(sin(cell.x*0.7 + t*3.0)*sin(cell.x*0.23 - t*1.7)) * (0.6 + 0.4*beat));
+                float ring = smoothstep(0.08, 0.0, abs(length((vU - 0.5)*vec2(2.6, 1.0)) - fract(t*0.6)*0.9));
+                vec3 a = vec3(1.0, 0.17, 0.82), b = vec3(0.1, 0.9, 1.0), c = mix(a, b, 0.5 + 0.5*sin(cell.x*0.3 + t));
+                vec3 col = c * bars * 1.3 + mix(b, a, vU.y) * ring * 1.6 + vec3(0.02, 0.0, 0.05);
+                col *= smoothstep(0.5, 0.35, abs(f.x - 0.5)) * smoothstep(0.5, 0.35, abs(f.y - 0.5)) * 0.8 + 0.2;   // pixels de l'écran
+                gl_FragColor = vec4(col * (1.6 + beat), 1.0);
+                #include <tonemapping_fragment>
+                #include <colorspace_fragment>
+              }` });
+          const sm = add(new THREE.PlaneGeometry(32, 12), scr); const [x, z] = L(80.3, 0); sm.position.set(x, 11.5, z); sm.rotation.y = fa + Math.PI; timed.push(scr); }
+        // projecteurs : huit faisceaux colorés qui balaient le ciel au-dessus de la scène
+        { const beamGeo = new THREE.CylinderGeometry(0.15, 3.6, 90, 16, 1, true).translate(0, 45, 0);
+          const cols = [[1, 0.17, 0.82], [0.1, 0.9, 1], [1, 0.82, 0.25], [0.6, 0.3, 1]];
+          const beams = [];
+          for (let k = 0; k < 8; k++) { const lv = -21 + k * 6, [x, z] = L(65, lv);
+            const m = add(beamGeo, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false, uniforms: { col: { value: new THREE.Color().fromArray(cols[k % 4]) }, k: { value: th.nuit || th.phares ? 0.5 : 0.12 } },
+              vertexShader: 'varying float vY; void main(){ vY = position.y / 90.0; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+              fragmentShader: 'uniform vec3 col; uniform float k; varying float vY; void main(){ float a = (1.0 - vY) * (1.0 - vY) * k; gl_FragColor = vec4(col * a, a); }' }), true);
+            m.position.set(x, 21.5, z); beams.push([m, k]); }
+          updaters.push((cam, dt, time) => { for (const [m, k] of beams) { m.rotation.x = Math.sin(time * 0.7 + k * 0.8) * 0.55; m.rotation.z = Math.cos(time * 0.53 + k * 1.3) * 0.45; } }); }
+        // grande roue : deux jantes, rayons, nacelles qui restent à l'horizontale, guirlande lumineuse, pieds en A
+        { const R0 = 23, [wx, wz] = L(5, 72), hub = R0 + 4;
+          const wheel = new THREE.Group(); wheel.position.set(wx, hub, wz); wheel.rotation.y = fa; group.add(wheel);
+          const rimM = new THREE.MeshStandardMaterial({ color: 0xe8ecf2, metalness: 0.7, roughness: 0.3 }); disposables.push(rimM);
+          const parts = [];
+          for (const zo of [-1.6, 1.6]) parts.push(new THREE.TorusGeometry(R0, 0.32, 8, 96).translate(0, 0, zo));
+          for (let k = 0; k < 18; k++) { const a = k / 18 * Math.PI * 2; for (const zo of [-1.6, 1.6]) parts.push(new THREE.CylinderGeometry(0.1, 0.1, R0, 5).translate(0, R0 / 2, 0).rotateZ(a).translate(0, 0, zo)); }
+          parts.push(new THREE.CylinderGeometry(1.1, 1.1, 4.4, 16).rotateX(Math.PI / 2));
+          const rim = new THREE.Mesh(mergeGeometries(parts.map(g => g.toNonIndexed())), rimM); wheel.add(rim); disposables.push(rim.geometry);
+          const bulbs = []; for (let k = 0; k < 72; k++) { const a = k / 72 * Math.PI * 2; bulbs.push(new THREE.SphereGeometry(0.28, 6, 4).translate(Math.cos(a) * R0, Math.sin(a) * R0, 1.95)); }
+          const bulbM = new THREE.Mesh(mergeGeometries(bulbs), new THREE.MeshBasicMaterial({ color: new THREE.Color(1, 0.75, 0.35).multiplyScalar(th.nuit || th.phares ? 4 : 1.6) })); wheel.add(bulbM); disposables.push(bulbM.geometry, bulbM.material);
+          const gond = [], gcols = [0xff2bd0, 0x19e6ff, 0xffd23f, 0x7fdc4a, 0xff6a1f, 0x9a6bff];
+          for (let k = 0; k < 18; k++) { const gm = new THREE.Mesh(new THREE.BoxGeometry(2.2, 2.4, 2.4), new THREE.MeshStandardMaterial({ color: gcols[k % 6], roughness: 0.4, metalness: 0.2 })); group.add(gm); gond.push(gm); disposables.push(gm.geometry, gm.material); }
+          const legs = []; for (const zo of [-3.5, 3.5]) for (const sd of [-1, 1]) { const g = new THREE.CylinderGeometry(0.45, 0.6, hub / Math.cos(0.32), 8); g.translate(0, hub / Math.cos(0.32) / 2, 0); g.rotateZ(-sd * 0.32); g.translate(sd * hub * Math.tan(0.32), 0, zo); legs.push(g); }
+          const lg = new THREE.Mesh(mergeGeometries(legs), rimM); lg.position.set(wx, 0, wz); lg.rotation.y = fa; group.add(lg); disposables.push(lg.geometry);
+          for (const sd of [-1, 1]) { const [x, z] = L(5, 72 + sd * hub * Math.tan(0.32)); solids.push([x, z, 1.2]); }
+          const tmpV = new THREE.Vector3();
+          updaters.push((cam, dt, time) => { wheel.rotation.z = time * 0.06; wheel.updateMatrixWorld();
+            for (let k = 0; k < 18; k++) { const a = k / 18 * Math.PI * 2 + time * 0.06; tmpV.set(Math.cos(a) * R0, Math.sin(a) * R0 - 1.6, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), fa); gond[k].position.set(wx + tmpV.x, hub + tmpV.y, wz + tmpV.z); gond[k].rotation.y = fa; } });
+          pois.push({ t: 'roue', x: wx, z: wz }); }
+        // chapiteaux rayés en arc de cercle, mâts et fanions
+        { const tc = [[0xff2bd0, 0xf4f1e8], [0x19e6ff, 0xf4f1e8], [0xffd23f, 0x1c1d24], [0x7fdc4a, 0xf4f1e8], [0xff6a1f, 0xf4f1e8]];
+          for (let k = 0; k < 9; k++) { const ang = -2.75 + k * 0.25, lu = Math.cos(ang) * 74, lv = Math.sin(ang) * 74 - 10, [x, z] = L(lu, lv), c = tc[k % 5];
+            const base = new THREE.CylinderGeometry(6.5, 6.5, 3.2, 12, 1, true).translate(x, 1.6, z), top = new THREE.ConeGeometry(7.1, 5.5, 12).translate(x, 5.95, z);
+            const col = (g) => { const n = g.toNonIndexed(), p = n.attributes.position, a = new Float32Array(p.count * 3), c0 = new THREE.Color(c[0]), c1 = new THREE.Color(c[1]);
+              for (let i = 0; i < p.count; i += 3) { const ang2 = Math.atan2(p.getZ(i) - z, p.getX(i) - x), st = Math.floor((ang2 + Math.PI) / (Math.PI * 2) * 12 + 0.5) % 2, cc = st ? c0 : c1; for (let j = 0; j < 3; j++) a.set([cc.r, cc.g, cc.b], (i + j) * 3); }
+              n.setAttribute('color', new THREE.BufferAttribute(a, 3)); n.deleteAttribute('uv'); return n; };
+            tentG.push(col(base), col(top)); metal.push(colored(new THREE.CylinderGeometry(0.12, 0.12, 3, 6).translate(x, 9.6, z), 0x9aa0aa)); solids.push([x, z, 6.8]); }
+          for (let k = 0; k < 28; k++) { const a = k / 28 * Math.PI * 2, x = S.x + Math.cos(a) * 109, z = S.z + Math.sin(a) * 109;
+            if (Math.abs(((a - Math.atan2(-uz, -ux)) + Math.PI * 3) % (Math.PI * 2) - Math.PI) < 0.16) continue;   // pas de mât dans l'allée d'accès
+            metal.push(colored(new THREE.CylinderGeometry(0.08, 0.1, 9, 6).translate(x, 4.5, z), 0xd0d4dc));
+            paint.push(colored(new THREE.PlaneGeometry(1.8, 1.1).translate(0.95, 0, 0).rotateY(a + Math.PI / 2).translate(x, 8.2, z), [0xff2bd0, 0x19e6ff, 0xffd23f][k % 3])); } }
+        // podiums des voitures exposées (les voitures sont posées par le jeu)
+        S.podiums = [];
+        for (const [lu, lv] of [[-70, -34], [-70, 34], [-40, -50], [-40, 50], [-12, 42]]) { const [x, z] = L(lu, lv);
+          metal.push(colored(new THREE.CylinderGeometry(4.2, 4.6, 0.7, 32).translate(x, 0.35, z), 0x1a1b22)); neonB.push(colored(new THREE.TorusGeometry(4.45, 0.09, 6, 48).rotateX(Math.PI / 2).translate(x, 0.6, z), 0xffffff)); S.podiums.push([x, 0.72, z]); solids.push([x, z, 3.6]); }
+        // foule devant la scène : silhouettes colorées qui sautent en rythme
+        { const n = 320, cg = new THREE.CapsuleGeometry(0.28, 1.0, 3, 8).translate(0, 0.78, 0), cm = new THREE.MeshStandardMaterial({ roughness: 0.75 });
+          const crowd = new THREE.InstancedMesh(cg, cm, n), d0 = new THREE.Object3D(), pos = [], pal = [0xe8e2d4, 0x22242c, 0x3a5a8a, 0xb4423a, 0x4a7a4a, 0xd8b04a, 0x8a4ab0, 0x19a0c0];
+          for (let k = 0; k < n; k++) { const lu = 30 + Math.sqrt(rnd2()) * 30, lv = (rnd2() - 0.5) * (22 + (lu - 30) * 1.4), [x, z] = L(lu, lv); pos.push([x, z, rnd2() * 6.28, 0.85 + rnd2() * 0.3]); crowd.setColorAt(k, new THREE.Color(pal[Math.floor(rnd2() * pal.length)])); }
+          group.add(crowd); disposables.push(cg, cm); crowd.userData.caster = true; crowd.frustumCulled = false;   // les positions sont posées plus tard : pas de sphère englobante figée à l'origine
+          updaters.push((cam, dt, time) => { if (Math.hypot(cam.position.x - S.x, cam.position.z - S.z) > 450) return;
+            for (let k = 0; k < n; k++) { const p = pos[k]; d0.position.set(p[0], Math.max(0, Math.sin(time * 7.85 + p[2])) * 0.35, p[1]); d0.scale.setScalar(p[3]); d0.updateMatrix(); crowd.setMatrixAt(k, d0.matrix); } crowd.instanceMatrix.needsUpdate = true; }); }
+        const flush = (arr, m) => { if (arr.length) add(mergeGeometries(arr.map(g => g.index ? g.toNonIndexed() : g)), m); };
+        flush(metal, new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.7, roughness: 0.38 }));
+        flush(paint, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, side: THREE.DoubleSide }));
+        flush(tentG, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, side: THREE.DoubleSide }));
+        const glow = (k) => new THREE.MeshBasicMaterial({ color: new THREE.Color().fromArray(k).multiplyScalar(2.6) });
+        for (const g of neonA) g.deleteAttribute('color'); for (const g of neonC) g.deleteAttribute('color');
+        flush(neonA, glow([1, 0.17, 0.82])); flush(neonB.map(g => { if (g.attributes.color) g.deleteAttribute('color'); return g; }), glow([0.1, 0.9, 1])); flush(neonC, glow([1, 0.82, 0.25]));
+        pois.push({ t: 'festival', x: S.x, z: S.z, nom: S.nom });
+      }
     }
     if (T.libre) {
       // balises de bord de route (blanches, bande noire, catadioptre) tous les 50 m, en quinconce
@@ -1099,7 +1257,7 @@ export function buildWorld(def, renderer, q) {
             while (z - fz > S / 2) { z -= S; moved = true; } while (z - fz < -S / 2) { z += S; moved = true; }
             if (!moved) continue;
             const j = T.nearest(x, z, hint, 30), sl = T.lateral(x, z, j), lat = Math.abs(sl);
-            off[k4] = x; off[k4 + 1] = z; off[k4 + 2] = lat < HALF + (T.libre ? 1.3 : 1.0) || lakeDepth(x, z) > 0.02 ? 0 : 1; hs[i] = ground ? ground(x, z, sl) - 0.1 : 0; dirty = true;
+            off[k4] = x; off[k4 + 1] = z; off[k4 + 2] = lat < HALF + (T.libre ? 1.3 : 1.0) || lakeDepth(x, z) > 0.02 || inFest(x, z) ? 0 : 1; hs[i] = ground ? ground(x, z, sl) - 0.1 : 0; dirty = true;
           }
           first = false;
           if (dirty) { attr.needsUpdate = true; hAttr.needsUpdate = true; }
@@ -1207,6 +1365,6 @@ export function buildWorld(def, renderer, q) {
   };
   const update = (cam, dt, time, hint) => { sky.position.set(cam.position.x, 0, cam.position.z); for (const u of updaters) u(cam, dt, time, hint); };   // le ciel suit la caméra (sinon il disparaît loin du centre)
   const dispose = () => { for (const d of disposables) d.dispose && d.dispose(); road.dispose && road.dispose(); if (env) env.dispose(); };
-  return { sunLight, pois, bounds: { cx, cz, R }, heightAt: (x, z) => ground ? ground(x, z, 999) : 0, ground, solids, lakeDepth: (x, z) => lakeDepth(x, z), lakes: lakeList, T, group, fog, road, rain, updateRain, update, captureEnv: capture, dispose, theme: th, bend, fieldAt, day: (!city && !th.nuit) || !!th.jourVille, lights: th.phares ?? city, sun: th.sun ? [th.sun.dir[0], th.sun.dir[2]] : null,
+  return { sunLight, pois, sites, bounds: { cx, cz, R }, heightAt: (x, z) => ground ? ground(x, z, 999) : 0, ground, solids, lakeDepth: (x, z) => lakeDepth(x, z), lakes: lakeList, T, group, fog, road, rain, updateRain, update, captureEnv: capture, dispose, theme: th, bend, fieldAt, day: (!city && !th.nuit) || !!th.jourVille, lights: th.phares ?? city, sun: th.sun ? [th.sun.dir[0], th.sun.dir[2]] : null,
     sunDir: th.sun ? new THREE.Vector3().fromArray(th.sun.dir).normalize() : null, sunCol: th.sun ? new THREE.Color().fromArray(th.sun.col) : null };
 }

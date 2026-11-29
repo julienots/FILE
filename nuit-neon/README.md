@@ -2,6 +2,22 @@
 
 Jeu de course 3D pour mobile (navigateur ou application Android), jouable au tactile, au clavier ou à la manette.
 
+## Nouveautés de la 3.1
+
+La Vallée Ouverte devient un vrai monde ouvert peuplé.
+
+- **Festival Néon** : on démarre la balade sur son esplanade, face à l'arche d'entrée lumineuse.
+  - Grande scène avec écran géant animé en rythme, enceintes et huit projecteurs qui balaient le ciel.
+  - Foule de 320 festivaliers qui sautent devant la scène.
+  - Grande roue de 46 m (nacelles qui restent à l'horizontale, guirlande de 72 ampoules), neuf chapiteaux rayés, fanions tout autour.
+  - Cinq podiums lumineux où des voitures exposées tournent lentement.
+  - Feux d'artifice tirés au-dessus du festival quand on est à moins de 1,4 km, plus souvent la nuit, avec la détonation.
+  - Le terrain est aplani sous l'esplanade et il n'y a ni arbre ni herbe dessus.
+- **Six villages** le long de la route : Saint-Aubin-des-Prés, Valcourt, Montfleury, Les Granges-Hautes, Bellerive et Rochemaure. Chacun a deux rangées de maisons (plus serrées au centre), une église avec son clocher et sa flèche d'ardoise, des lampadaires et des panneaux d'entrée à son nom. Le nom du lieu s'affiche quand on y entre.
+- **12 pilotes en voitures de course** sillonnent la vallée à pleine vitesse. Ils restent dans leur voie et doublent la circulation par la gauche quand la voie d'en face est libre. On peut s'accrocher à leur aspiration.
+- **Aucun obstacle** sur la route du monde ouvert : ni cônes, ni tremplins, ni pièges. La circulation passe à 10 voitures.
+- **Carte** : elle montre l'esplanade du festival, les maisons et les églises, les noms des villages et du festival, ainsi que les icônes de la grande roue et des églises au zoom. On peut toucher le festival ou un village pour y faire un voyage rapide.
+
 ## Nouveautés de la 3.0
 
 Grande refonte graphique, carte du monde ouvert et compte-tours.

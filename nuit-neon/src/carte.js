@@ -65,6 +65,14 @@ export function mapImage(world) {
   const road = (lw, col, dash) => { g.beginPath(); for (let i = 0; i <= T.N; i++) { const [px, pz] = P(T.px[i % T.N], T.pz[i % T.N]); i ? g.lineTo(px, pz) : g.moveTo(px, pz); }
     g.lineWidth = lw; g.strokeStyle = col; g.lineJoin = 'round'; g.setLineDash(dash || []); g.stroke(); g.setLineDash([]); };
   road(7, 'rgba(25,22,30,0.85)'); road(4.4, '#efe9da'); road(1, 'rgba(160,150,130,0.9)', [6, 8]);
+  // festival : esplanade sombre, anneau lumineux, allée
+  for (const p of world.sites || []) if (p.t === 'festival') { const [px, pz] = P(p.x, p.z);
+    g.beginPath(); g.arc(px, pz, 112 * s, 0, TAU); g.fillStyle = '#2b2c33'; g.fill(); g.lineWidth = Math.max(2, 2 * s); g.strokeStyle = '#19e6ff'; g.stroke();
+    const [ax, az] = P(p.x - p.ux * 160, p.z - p.uz * 160), [bx, bz] = P(p.x - p.ux * 100, p.z - p.uz * 100); g.beginPath(); g.moveTo(ax, az); g.lineTo(bx, bz); g.lineWidth = 16 * s; g.strokeStyle = '#2b2c33'; g.stroke();
+    const [sx, sz] = P(p.x + p.ux * 72, p.z + p.uz * 72); g.save(); g.translate(sx, sz); g.rotate(Math.atan2(p.uz, p.ux)); g.fillStyle = '#ff2bd0'; g.fillRect(-9 * s, -20 * s, 18 * s, 40 * s); g.restore(); }
+  // maisons des villages, églises
+  for (const p of world.pois || []) if (p.t === 'maison') { const [px, pz] = P(p.x, p.z); g.save(); g.translate(px, pz); g.rotate(-p.a); g.fillStyle = 'rgba(0,0,0,0.35)'; g.fillRect(-p.w * s / 2 + 1, -p.d * s / 2 + 1, p.w * s, p.d * s); g.fillStyle = '#c4664a'; g.fillRect(-p.w * s / 2, -p.d * s / 2, p.w * s, p.d * s); g.restore(); }
+  for (const p of world.pois || []) if (p.t === 'eglise') { const [px, pz] = P(p.x, p.z); g.fillStyle = '#5a6068'; g.fillRect(px - 3 * s, pz - 3 * s, 6 * s, 6 * s); }
   // bâtiments des fermes
   for (const p of world.pois || []) if (p.t === 'ferme') {
     const [px, pz] = P(p.x, p.z); g.save(); g.translate(px, pz); g.rotate(-p.a);
@@ -79,6 +87,9 @@ const ICONS = {
   radar: { col: '#ff8a1f', glyph: (g, r) => { g.beginPath(); g.arc(0, r * 0.15, r * 0.48, Math.PI * 1.1, Math.PI * 1.9); g.lineWidth = r * 0.16; g.strokeStyle = '#fff'; g.stroke(); g.beginPath(); g.moveTo(0, r * 0.15); g.lineTo(r * 0.3, -r * 0.25); g.stroke(); } },
   derive: { col: '#c04bff', glyph: (g, r) => { g.beginPath(); g.moveTo(-r * 0.45, r * 0.35); g.bezierCurveTo(-r * 0.1, r * 0.35, -r * 0.4, -r * 0.35, r * 0.05, -r * 0.35); g.lineTo(r * 0.45, -r * 0.35); g.lineWidth = r * 0.17; g.strokeStyle = '#fff'; g.lineCap = 'round'; g.stroke(); } },
   ferme: { col: '#7a5a3a', glyph: (g, r) => { g.fillStyle = '#fff'; g.beginPath(); g.moveTo(-r * 0.42, 0); g.lineTo(0, -r * 0.42); g.lineTo(r * 0.42, 0); g.lineTo(r * 0.3, 0); g.lineTo(r * 0.3, r * 0.38); g.lineTo(-r * 0.3, r * 0.38); g.lineTo(-r * 0.3, 0); g.closePath(); g.fill(); } },
+  festival: { col: '#ff2bd0', glyph: (g, r) => { star(g, 0, 0, r * 0.55, '#fff'); } },
+  eglise: { col: '#5a6068', glyph: (g, r) => { g.fillStyle = '#fff'; g.fillRect(-r * 0.08, -r * 0.5, r * 0.16, r * 0.95); g.fillRect(-r * 0.32, -r * 0.25, r * 0.64, r * 0.15); } },
+  roue: { col: '#19a0c0', glyph: (g, r) => { g.strokeStyle = '#fff'; g.lineWidth = r * 0.12; g.beginPath(); g.arc(0, -r * 0.05, r * 0.4, 0, TAU); g.stroke(); for (let k = 0; k < 4; k++) { const a = k * Math.PI / 4; g.beginPath(); g.moveTo(Math.cos(a) * r * 0.4, -r * 0.05 + Math.sin(a) * r * 0.4); g.lineTo(-Math.cos(a) * r * 0.4, -r * 0.05 - Math.sin(a) * r * 0.4); g.stroke(); } } },
   eolienne: { col: '#5b7a90', glyph: (g, r) => { g.strokeStyle = '#fff'; g.lineWidth = r * 0.12; g.lineCap = 'round'; for (let k = 0; k < 3; k++) { const a = k * TAU / 3 - Math.PI / 2; g.beginPath(); g.moveTo(0, -r * 0.05); g.lineTo(Math.cos(a) * r * 0.45, -r * 0.05 + Math.sin(a) * r * 0.45); g.stroke(); } g.beginPath(); g.moveTo(0, 0); g.lineTo(0, r * 0.45); g.stroke(); } },
 };
 function badge(g, x, y, r, kind, stars, sel) {
@@ -173,7 +184,7 @@ export class WorldMap {
     const r = this.cv.getBoundingClientRect(), sx = cx - r.left, sy = cy - r.top, st = this.h.state();
     let best = null, bd = 30;
     for (const a of st.acts) { const [x, y] = this.toScreen(a.x, a.z), d = Math.hypot(x - sx, y - sy); if (d < bd) { bd = d; best = { kind: a.type, x: a.x, z: a.z, act: a }; } }
-    for (const p of st.world.pois) { const [x, y] = this.toScreen(p.x, p.z), d = Math.hypot(x - sx, y - sy); if (d < bd) { bd = d; best = { kind: p.t, x: p.x, z: p.z }; } }
+    for (const p of st.world.pois) { if (p.t === 'maison') continue; const [x, y] = this.toScreen(p.x, p.z), d = Math.hypot(x - sx, y - sy) * (p.t === 'festival' ? 0.6 : 1); if (d < bd) { bd = d; best = { kind: p.t, x: p.x, z: p.z, nom: p.nom }; } }
     if (st.wp) { const [x, y] = this.toScreen(st.wp[0], st.wp[1]); if (Math.hypot(x - sx, y - sy) < bd) best = { kind: 'balise', x: st.wp[0], z: st.wp[1] }; }
     if (!best) { const [x, z] = this.toWorld(sx, sy); this.h.waypoint(x, z); best = { kind: 'balise', x, z }; }
     this.select(best); this.draw();
@@ -186,6 +197,10 @@ export class WorldMap {
     if (s.act) { title = s.act.nom; sub = s.act.desc + (s.act.best ? ' · Record : ' + s.act.fmt(s.act.best) : ' · Pas encore tentée'); }
     else if (s.kind === 'ferme') { title = 'Ferme'; sub = 'Corps de logis, grange et bottes de foin'; }
     else if (s.kind === 'eolienne') { title = 'Éolienne'; sub = 'Sur les hauteurs, 72 m'; }
+    else if (s.kind === 'festival') { title = s.nom; sub = 'Grande scène, grande roue, voitures exposées et feux d\'artifice'; }
+    else if (s.kind === 'village') { title = s.nom; sub = 'Village'; }
+    else if (s.kind === 'eglise') { title = 'Église'; sub = 'Clocher de 33 m'; }
+    else if (s.kind === 'roue') { title = 'Grande roue'; sub = 'Festival Néon, 46 m de diamètre'; }
     else { title = 'Balise GPS'; sub = 'L\'itinéraire s\'affiche sur le radar'; }
     const stars = s.act ? '<span class="cm-stars">' + [0, 1, 2].map(k => k < s.act.stars() ? '★' : '☆').join('') + '</span>' : '';
     this.info.innerHTML = `<div class="cm-sel"><b>${title}</b>${stars}<small>${sub} · à ${km}</small></div><div class="cm-act">` +
@@ -202,9 +217,14 @@ export class WorldMap {
     g.restore();
     // lieux, activités, trafic, balise, voiture (taille constante à l'écran)
     const zoomed = this.zoom > 2;
-    for (const p of st.world.pois) { if (!zoomed && p.t === 'eolienne') continue; const [x, y] = this.toScreen(p.x, p.z); badge(g, x, y, zoomed ? 10 : 7, p.t, undefined, this.sel && this.sel.x === p.x && this.sel.z === p.z); }
+    // noms des villages et du festival
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    for (const p of st.world.pois) if (p.t === 'village' || p.t === 'festival') { const [x, y] = this.toScreen(p.x, p.z), fest = p.t === 'festival', ty = fest ? y - 38 : y - (zoomed ? 40 : 14);
+      g.font = `italic 700 ${fest ? 18 : zoomed ? 17 : 13}px "Chakra Petch", sans-serif`; g.lineWidth = 4; g.strokeStyle = 'rgba(0,0,0,0.75)'; g.strokeText(p.nom.toUpperCase(), x, ty); g.fillStyle = fest ? '#ff7ae4' : '#fff'; g.fillText(p.nom.toUpperCase(), x, ty); }
+    for (const p of st.world.pois) { if (p.t === 'maison' || p.t === 'village' || p.t === 'festival') continue; if (!zoomed && (p.t === 'eolienne' || p.t === 'eglise' || p.t === 'roue')) continue; const [x, y] = this.toScreen(p.x, p.z); badge(g, x, y, zoomed ? 10 : 7, p.t, undefined, this.sel && this.sel.x === p.x && this.sel.z === p.z); }
     for (const t of st.traffic) { const [x, y] = this.toScreen(t.x, t.z); g.beginPath(); g.arc(x, y, 3.5, 0, TAU); g.fillStyle = '#ffd23f'; g.fill(); }
     for (const a of st.acts) { const [x, y] = this.toScreen(a.x, a.z); badge(g, x, y, 15, a.type, a.stars(), this.sel && this.sel.act === a); }
+    for (const p of st.world.pois) if (p.t === 'festival') { const [x, y] = this.toScreen(p.x, p.z); badge(g, x, y, 19, 'festival', undefined, this.sel && this.sel.x === p.x && this.sel.z === p.z); }
     if (st.wp) { const [x, y] = this.toScreen(st.wp[0], st.wp[1]); pin(g, x, y, 12); }
     { const p = st.player, [x, y] = this.toScreen(p.x, p.z); g.beginPath(); g.arc(x, y, 22, 0, TAU); g.fillStyle = 'rgba(25,230,255,0.16)'; g.fill(); arrow(g, x, y, headAng(p.h), 13, '#19e6ff'); }
     // réticule (manette, clavier)

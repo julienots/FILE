@@ -67,7 +67,7 @@ class Pool {
 let OFF = 0;
 export class FX {
   constructor(scene) {
-    this.smokeP = new Pool(1100, false, FRAG_SMOKE); this.fireP = new Pool(420, true); this.dropP = new Pool(900, false, FRAG, true);
+    this.smokeP = new Pool(1100, false, FRAG_SMOKE); this.fireP = new Pool(1400, true); this.dropP = new Pool(900, false, FRAG, true);
     this.dropP.points.renderOrder = 8;
     scene.add(this.smokeP.points, this.fireP.points, this.dropP.points);
     this.smokeTint = [0.75, 0.77, 0.82]; this.t = 0;

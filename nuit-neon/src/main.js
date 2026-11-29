@@ -211,7 +211,7 @@ function clearGame() {
   for (const t of G.traffic) { scene.remove(t.vis.root); disposeCar(t.vis); }
   cars = []; player = null; G.traffic = [];
   while (objs.children.length) { const o = objs.children.pop(); if (o.geometry && !o.userData.shared) o.geometry.dispose(); }
-  G.boxes = []; G.shots = []; G.oils = []; G.obst = []; G.bombs = []; G.tornados = []; G.puddles = []; G.line = null; trail.length = 0; fx.clear(); skids.clear(); scratches.clear();
+  for (const sw of G.show || []) disposeCar(sw.vis); G.show = []; G.boxes = []; G.shots = []; G.oils = []; G.obst = []; G.bombs = []; G.tornados = []; G.puddles = []; G.line = null; trail.length = 0; fx.clear(); skids.clear(); scratches.clear();
 }
 function makeCarEntity(def, paint, isPlayer, name, skill) {
   const vis = createCar(def, paint);
@@ -259,7 +259,7 @@ function gridUp(withPlayer, nBots) {
 
 // ---------- adversaires en course ----------
 function aiInput(c, dt) {
-  const P = c.phys, sk = c.ai.skill, N = T.N, ai = c.ai, lim = T.limit;
+  const P = c.phys, sk = c.ai.skill, N = T.N, ai = c.ai, lim = T.def.ouvert ? T.half + 0.6 : T.limit;
   ai.t -= dt; if (ai.t < 0) { ai.t = 2 + Math.random() * 4; ai.base = (Math.random() * 2 - 1) * (lim - 2.6); }
   const kA = T.k[(c.idx + Math.round((14 + c.v * 0.5) / T.ds)) % N];
   let target = clamp(ai.base * 0.6 + clamp(kA * 70, -1, 1) * lim * 0.5, -(lim - 1.6), lim - 1.6);
@@ -277,6 +277,16 @@ function aiInput(c, dt) {
         if (dm < 6.5 && c.v > o.v) slow = 0.5;
       }
     }
+  }
+  // monde ouvert : les pilotes roulent dans leur voie (à droite), doublent par la gauche quand la voie d'en face est libre
+  if (ai.free) {
+    const fh = -Math.sin(c.h), fz2 = -Math.cos(c.h); let block = 0, oncoming = false;
+    for (const t of G.traffic) { const dx = t.x - c.x, dz = t.z - c.z, f = fh * dx + fz2 * dz; if (f < -4 || f > 140) continue; const l = T.lateral(t.x, t.z, c.idx);
+      if (t.dir > 0 && f < 45 && Math.abs(l - 2.3) < 2.2) block = Math.max(block, 1 - f / 45); if (t.dir < 0 && Math.abs(l + 2.3) < 2.6) oncoming = true; }
+    for (const o of cars) { if (o === c || o.out) continue; const dx = o.x - c.x, dz = o.z - c.z, f = fh * dx + fz2 * dz; if (f > 0 && f < 30 && Math.abs(T.lateral(o.x, o.z, c.idx) - myLat) < 2.4 && o.v < c.v - 1) block = Math.max(block, 1 - f / 30); }
+    if (block > 0 && !oncoming) { ai.pass = 2.5; } else if (ai.pass > 0) ai.pass -= dt;
+    target = ai.pass > 0 && !oncoming ? -2.3 : 2.3;
+    slow = block > 0 && (oncoming || ai.pass <= 0) ? block : 0;
   }
   // évite les flaques d'huile
   for (const o of G.oils) { const d = ((o.idx - c.idx) % N + N) % N; if (d < 14 && Math.abs(o.lat - myLat) < 2.6) target = clamp(o.lat + (myLat >= o.lat ? 3.6 : -3.6), -(lim - 1.4), lim - 1.4); }
@@ -440,7 +450,7 @@ function trackConstrain(c, dt) {
     // dans l'eau : la résistance augmente vite avec la profondeur
     if (c.water > 0.05) { c.v -= c.v * (0.7 + 2.6 * Math.min(1, c.water)) * dt; c.offroad = true; }
   }
-  if (T.libre) { if (prev !== c.idx) { let dd = c.idx - prev; if (dd > N / 2) dd -= N; if (dd < -N / 2) dd += N; G.dist += Math.abs(dd) * T.ds; } return; }
+  if (T.libre) { c.total = c.idx; if (prev !== c.idx && c.isPlayer) { let dd = c.idx - prev; if (dd > N / 2) dd -= N; if (dd < -N / 2) dd += N; G.dist += Math.abs(dd) * T.ds; } return; }
   if (prev > N * 0.75 && c.idx < N * 0.25) { c.lap++; onLap(c); }
   else if (prev < N * 0.25 && c.idx > N * 0.75) c.lap--;
   c.total = (c.lap - 1) * N + c.idx;
@@ -886,6 +896,23 @@ function stepBend(dt) {
 }
 
 // ---------- balade libre : circulation ----------
+// monde ouvert : pilotes en voitures de course qui sillonnent la vallée à bonne allure (on peut se mesurer à eux)
+const PILOTES = ['Kaïto', 'Luna', 'Rex', 'Mila', 'Zéphyr', 'Nova', 'Axel', 'Iris', 'Oslo', 'Vega', 'Niko', 'Jade', 'Soren', 'Lila'];
+function spawnRacers(n) {
+  const pool = CARS.map((d, i) => i).filter(i => i !== selCar && !CARS[i].vol);
+  for (let k = 0; k < n; k++) {
+    const def = CARS[pool[(k * 5 + 3) % pool.length]], c = makeCarEntity(def, PAINTS[(k * 7 + 2) % PAINTS.length], false, PILOTES[k % PILOTES.length], DIFFS[k % 3 === 0 ? 3 : 2]);
+    const i = Math.round((k + 0.6) * T.N / n + 40) % T.N; T.point(i, 2.3, tmp);
+    Object.assign(c, { x: tmp.x, z: tmp.z, h: T.heading(i), idx: i, total: i, v: 20 }); c.ai.free = true; c.ai.pass = 0; c.ai.base = c.ai.off = 2.3;
+  }
+}
+// voitures exposées sur les podiums du festival (elles tournent lentement)
+function showcase(fest) {
+  G.show = [];
+  if (!fest || !fest.podiums) return;
+  fest.podiums.forEach((p, k) => { const def = CARS[(selCar + 2 + k * 3) % CARS.length], vis = createCar(def, PAINTS[(k * 3 + 5) % PAINTS.length]);
+    if (vis.beam) vis.beam.visible = false; vis.root.position.set(p[0], p[1], p[2]); vis.root.rotation.y = k * 1.3; objs.add(vis.root); if (Q.shadow) shadowize(vis.root, true); G.show.push({ vis, sp: 0.25 + 0.08 * k }); });
+}
 function spawnTraffic(n, sensUnique) {
   for (let i = 0; i < n; i++) {
     const def = TRAFIC[i % TRAFIC.length], vis = createCar(def, TRAFIC_PAINTS[(i * 3 + 1) % TRAFIC_PAINTS.length]);
@@ -1549,9 +1576,11 @@ function startGame(type) {
       ensureWorld(route); clearGame();
       G.boost = true; G.drain = 30; G.regen = 7;
       player = makeCarEntity(CARS[selCar], carColor(CARS[selCar]), true, 'Toi', DIFFS[1]);
-      T.point(5, 2.3, tmp); Object.assign(player, { x: tmp.x, z: tmp.z, h: T.heading(5), idx: 5 });
-      if (route === 'libre') spawnTraffic(22); else if (route === 'monde') spawnTraffic(14);
-      { const pc = obstaclePreset(setup.obst, T.L); spawnObstacles(pc.obstacles, pc.tremplins, pc.turbos); }
+      const fest = route === 'monde' && world.sites ? world.sites.find(s2 => s2.t === 'festival') : null, i0 = fest ? (fest.i + 6) % T.N : 5;   // monde ouvert : on part du festival
+      T.point(i0, 2.3, tmp); Object.assign(player, { x: tmp.x, z: tmp.z, h: T.heading(i0), idx: i0, total: i0 });
+      if (fest) Object.assign(player, { x: fest.x - fest.ux * 55, z: fest.z - fest.uz * 55, h: Math.atan2(fest.ux, fest.uz), idx: fest.i, total: fest.i });   // sur l'esplanade, face à l'arche et à la route
+      if (route === 'libre') spawnTraffic(22); else if (route === 'monde') { spawnTraffic(10); spawnRacers(12); showcase(fest); }
+      if (route !== 'monde') { const pc = obstaclePreset(setup.obst, T.L); spawnObstacles(pc.obstacles, pc.tremplins, pc.turbos); }   // monde ouvert : aucun obstacle sur la route
       raceTime = 0;
     } else {
       ensureWorld(String(setup.track));
@@ -1980,6 +2009,7 @@ function frame(now) {
     syncVisuals(dt);
     stepActs(dt, pIdx);
     if (isOpenWorld()) { OW.routeT -= dt; if (OW.wp && OW.routeT <= 0) { OW.routeT = 0.4; computeRoute(); }
+      stepFestival(dt);
       drawRadar(mg, 192, world, { player, range: 300 + clamp(Math.abs(player.v) * 2.2, 0, 260), route: OW.route, acts: OW.acts, traffic: G.traffic, wp: OW.wp }); }
     if (mode !== 'race') { demoAng += dt * 0.3; orbitCam(player, player.h + Math.PI + Math.sin(demoAng) * 0.8, 7, 2.0, 0); }
     else if (G.type === 'foot') { ballCam(player, dt, chaseSnap); chaseSnap = false; }
@@ -2100,6 +2130,25 @@ let bannerT = 0;
 function showBanner(a, v, st, rec, gain) {
   const el = $('actban'); el.className = 'act-' + a.type; el.hidden = false; bannerT = 4.5;
   el.innerHTML = `<small>${a.nom}</small><b>${a.fmt(v)}</b><span>${[0, 1, 2].map(k => k < st ? '★' : '☆').join('')}</span><em>${rec ? 'Nouveau record' + (gain ? ' · +' + cr(gain) : '') : 'Record : ' + a.fmt(a.best)}</em>`;
+}
+// festival et villages : voitures exposées qui tournent, nom du lieu à l'arrivée, feux d'artifice au-dessus du festival
+const FW_COLS = [[1, 0.2, 0.85], [0.15, 0.9, 1], [1, 0.82, 0.25], [0.5, 1, 0.35], [1, 0.35, 0.15], [0.75, 0.45, 1], [1, 1, 1]];
+function stepFestival(dt) {
+  for (const sw of G.show || []) sw.vis.root.rotation.y += sw.sp * dt;
+  if (!world.sites || !player) return;
+  let here = null; for (const st of world.sites) if (Math.hypot(player.x - st.x, player.z - st.z) < st.r) { here = st; break; }
+  if (here !== OW.here) { OW.here = here; if (here) flash(here.t === 'festival' ? 'Bienvenue au ' + here.nom : here.nom); }
+  const fest = world.sites.find(st => st.t === 'festival'); if (!fest) return;
+  const dist = Math.hypot(player.x - fest.x, player.z - fest.z);
+  OW.rockets = OW.rockets || [];
+  if (dist < 1400) { OW.fwT = (OW.fwT ?? 1) - dt; if (OW.fwT <= 0) { OW.fwT = world.day ? 1.8 + Math.random() * 2.6 : 0.5 + Math.random() * 1.2;
+    const a = Math.random() * 6.283, r = Math.random() * 70; OW.rockets.push({ x: fest.x + fest.ux * 60 + Math.cos(a) * r, z: fest.z + fest.uz * 60 + Math.sin(a) * r, y: 1, vy: 50 + Math.random() * 16, c: FW_COLS[Math.floor(Math.random() * FW_COLS.length)] }); } }
+  for (let k = OW.rockets.length - 1; k >= 0; k--) { const r = OW.rockets[k]; r.y += r.vy * dt; r.vy -= 22 * dt;
+    fx.fireP.spawn(r.x, r.y, r.z, (Math.random() - 0.5) * 2, -6, (Math.random() - 0.5) * 2, 0.45, 2.4, 0.3, 3, 2, 1, 1, 0, 2);
+    if (r.vy < 7) { OW.rockets.splice(k, 1); const [cr0, cg, cb] = r.c, big = 0.8 + Math.random() * 0.6;
+      for (let i = 0; i < 130; i++) { const u = Math.random() * 2 - 1, th2 = Math.random() * 6.283, q = Math.sqrt(1 - u * u), sp = 26 * big * (0.85 + Math.random() * 0.3);
+        fx.fireP.spawn(r.x, r.y, r.z, Math.cos(th2) * q * sp, u * sp, Math.sin(th2) * q * sp, 1.3 + Math.random() * 0.9, 7 * big, 1.2, cr0 * 4, cg * 4, cb * 4, 1, 6, 1.5); }
+      const d2 = Math.hypot(player.x - r.x, player.z - r.z); if (d2 < 1100) audio.boom(0.5 * (1 - d2 / 1100)); } }
 }
 function stepActs(dt, prevIdx) {
   if (bannerT > 0) { bannerT -= dt; if (bannerT <= 0) $('actban').hidden = true; }
