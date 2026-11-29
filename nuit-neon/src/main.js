@@ -84,14 +84,15 @@ const QUALITY = {
   // shadow : carte d'ombre du soleil (res : définition, size : demi-côté couvert en m, all : arbres et décor projettent aussi)
   ultra: { pr: 2, refl: 0.75, bloom: true, msaa: 4, taps: 11, env: 512, rain: true, rainK: 1.2, grass: 8000, terrain: 170, shadow: { res: 4096, size: 150, all: true }, sharp: 0.4 },
   haute: { pr: 2, refl: 0.55, bloom: true, msaa: 4, taps: 9, env: 256, rain: true, rainK: 1, grass: 6000, terrain: 170, shadow: { res: 2048, size: 105, all: true }, sharp: 0.35 },
-  moyenne: { pr: 1.5, refl: 0.45, bloom: true, msaa: 0, taps: 7, env: 128, rain: true, rainK: 0.6, grass: 3800, terrain: 140, shadow: { res: 1024, size: 55, all: false }, sharp: 0.25, fxaa: true },
-  basse: { pr: 1, refl: 0.33, bloom: false, msaa: 0, taps: 5, env: 64, rain: true, rainK: 0.3, grass: 1100, terrain: 90 },
+  // lite : téléphone (post-traitement allégé, reflet de la route une image sur deux, sol simplifié)
+  moyenne: { pr: 1.25, refl: 0.33, bloom: true, msaa: 0, taps: 5, env: 128, rain: true, rainK: 0.5, grass: 2400, terrain: 120, shadow: { res: 1024, size: 50, all: false }, sharp: 0, fxaa: true, lite: true },
+  basse: { pr: 1, refl: 0.25, bloom: false, msaa: 0, taps: 3, env: 64, rain: true, rainK: 0.25, grass: 900, terrain: 90, lite: true },
 };
 const isTouch = matchMedia('(pointer: coarse)').matches;
 // au clavier, les boutons tactiles disparaissent (et le compte-tours passe dans le coin) ; un toucher de l'écran les fait revenir
 addEventListener('keydown', () => app.classList.add('kb')); addEventListener('touchstart', () => app.classList.remove('kb'), { passive: true });
 let qName = 'moyenne', Q = QUALITY.moyenne, dyn = 1;
-function pickQuality() { qName = opts.qual === 'auto' ? (isTouch ? 'moyenne' : 'haute') : (QUALITY[opts.qual] ? opts.qual : 'moyenne'); Q = QUALITY[qName]; dyn = 1; }
+function pickQuality() { qName = opts.qual === 'auto' ? (isTouch ? 'moyenne' : 'haute') : (QUALITY[opts.qual] ? opts.qual : 'moyenne'); Q = QUALITY[qName]; dyn = opts.qual === 'auto' && isTouch ? 0.85 : 1; }
 pickQuality();
 
 let composer = null, finalPass = null, bloomPass = null, fxaaPass = null;
@@ -105,7 +106,9 @@ function setupPost() {
   finalPass = new ShaderPass({
     uniforms: { tDiffuse: { value: null }, amt: { value: 0 }, time: { value: 0 }, pluie: { value: 0 }, brume: { value: 0 }, jour: { value: 0 }, rayons: { value: 0.6 }, vit: { value: 0 }, pousse: { value: 0 }, sunPos: { value: new THREE.Vector2() }, sunVis: { value: 0 }, sunCol: { value: new THREE.Color() }, aspect: { value: 1 }, px: { value: new THREE.Vector2(1 / 1280, 1 / 720) }, sharp: { value: Q.sharp ?? 0.3 } },
     vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-    fragmentShader: `uniform sampler2D tDiffuse; uniform float amt; uniform float time; uniform float pluie; uniform float brume; uniform float jour; uniform float rayons; uniform float vit; uniform float pousse; uniform vec2 sunPos; uniform float sunVis; uniform vec3 sunCol; uniform float aspect; uniform vec2 px; uniform float sharp; varying vec2 vUv;
+    fragmentShader: `#define BLUR ${Q.lite ? 4 : 8}
+#define RAYS ${Q.lite ? 7 : 18}
+` + `uniform sampler2D tDiffuse; uniform float amt; uniform float time; uniform float pluie; uniform float brume; uniform float jour; uniform float rayons; uniform float vit; uniform float pousse; uniform vec2 sunPos; uniform float sunVis; uniform vec3 sunCol; uniform float aspect; uniform vec2 px; uniform float sharp; varying vec2 vUv;
       float hsh(vec2 p){ p = fract(p*vec2(123.34,456.21)); p += dot(p,p+45.32); return fract(p.x*p.y); }
       // gouttes de pluie sur l'objectif : chaque case de la grille porte une goutte qui glisse et dévie l'image comme une lentille
       vec3 gouttes(vec2 uv, float sc, float sp){ vec2 g = uv*vec2(sc*aspect, sc); float col = floor(g.x); g.y += time*sp*(0.5 + hsh(vec2(col, 3.0))) ; vec2 id = floor(g); vec2 f = fract(g) - 0.5;
@@ -118,10 +121,10 @@ function setupPost() {
         vec2 d = uvp - c; float r = length(d*vec2(1.0,1.25));
         float k = smoothstep(0.28, 0.85, r) * 0.05 * amt;
         k += smoothstep(0.2, 0.9, r) * 0.05 * pousse;
-        vec3 col = vec3(0.); for(int i=0;i<8;i++){ float t = float(i)/7.; col += texture2D(tDiffuse, uvp - d*k*t).rgb; } col /= 8.;
+        vec3 col = vec3(0.); for(int i=0;i<BLUR;i++){ float t = float(i)/float(BLUR - 1); col += texture2D(tDiffuse, uvp - d*k*t).rgb; } col /= float(BLUR);
         float ca = 0.006 + 0.012*pousse; col.r = mix(col.r, texture2D(tDiffuse, uvp - d*ca*r).r, 0.7); col.b = mix(col.b, texture2D(tDiffuse, uvp + d*ca*r).b, 0.7);
         // netteté : on renforce le micro-contraste (gravillons, joints, détails des carrosseries) sans halo autour des contours forts
-        { vec3 c0 = texture2D(tDiffuse, uvp).rgb, nb = (texture2D(tDiffuse, uvp + vec2(px.x, 0.0)).rgb + texture2D(tDiffuse, uvp - vec2(px.x, 0.0)).rgb + texture2D(tDiffuse, uvp + vec2(0.0, px.y)).rgb + texture2D(tDiffuse, uvp - vec2(0.0, px.y)).rgb) * 0.25;
+        if (sharp > 0.0) { vec3 c0 = texture2D(tDiffuse, uvp).rgb, nb = (texture2D(tDiffuse, uvp + vec2(px.x, 0.0)).rgb + texture2D(tDiffuse, uvp - vec2(px.x, 0.0)).rgb + texture2D(tDiffuse, uvp + vec2(0.0, px.y)).rgb + texture2D(tDiffuse, uvp - vec2(0.0, px.y)).rgb) * 0.25;
           vec3 dl = (c0 - nb) / (1.0 + dot(c0, vec3(0.3, 0.59, 0.11))); col += clamp(dl, -0.12, 0.12) * (1.0 + dot(c0, vec3(0.3, 0.59, 0.11))) * sharp * (1.0 - 0.7*clamp(amt + pousse, 0.0, 1.0)); }
         col += goutte * 0.05;                                                                     // reflet clair dans chaque goutte
         if (vit > 0.0) { float a = atan(d.y, d.x); float ln = hsh(vec2(floor(a*46.0), floor(time*24.0))); col += vec3(0.9, 0.95, 1.0) * step(0.94, ln) * smoothstep(0.3, 0.75, r) * vit * 0.16; }   // traits de vitesse
@@ -138,7 +141,7 @@ function setupPost() {
           col += fl * occ * sunVis;
           // rayons de soleil : on remonte vers le soleil en accumulant ce qui est très lumineux (le ciel entre les arbres, les nuages)
           vec2 dl = (sunPos - vUv) / 18.0; vec2 sp2 = vUv; float acc = 0.0, wt = 1.0;
-          for (int i = 0; i < 18; i++) { sp2 += dl; vec3 sc = texture2D(tDiffuse, sp2).rgb; acc += smoothstep(1.1, 2.6, dot(sc, vec3(0.33))) * wt; wt *= 0.92; }
+          for (int i = 0; i < RAYS; i++) { sp2 += dl * (18.0 / float(RAYS)); vec3 sc = texture2D(tDiffuse, sp2).rgb; acc += smoothstep(1.1, 2.6, dot(sc, vec3(0.33))) * wt; wt *= 0.92; }
           col += sunCol * acc / 18.0 * 0.5 * rayons * sunVis;
         }
         // air chargé de pluie : la lumière se diffuse, les noirs se voilent légèrement, les couleurs s'adoucissent
@@ -1579,7 +1582,7 @@ function startGame(type) {
       const fest = route === 'monde' && world.sites ? world.sites.find(s2 => s2.t === 'festival') : null, i0 = fest ? (fest.i + 6) % T.N : 5;   // monde ouvert : on part du festival
       T.point(i0, 2.3, tmp); Object.assign(player, { x: tmp.x, z: tmp.z, h: T.heading(i0), idx: i0, total: i0 });
       if (fest) Object.assign(player, { x: fest.x - fest.ux * 55, z: fest.z - fest.uz * 55, h: Math.atan2(fest.ux, fest.uz), idx: fest.i, total: fest.i });   // sur l'esplanade, face à l'arche et à la route
-      if (route === 'libre') spawnTraffic(22); else if (route === 'monde') { spawnTraffic(10); spawnRacers(12); showcase(fest); }
+      if (route === 'libre') spawnTraffic(22); else if (route === 'monde') { spawnTraffic(Q.lite ? 7 : 10); spawnRacers(Q.lite ? 8 : 12); showcase(fest); }
       if (route !== 'monde') { const pc = obstaclePreset(setup.obst, T.L); spawnObstacles(pc.obstacles, pc.tremplins, pc.turbos); }   // monde ouvert : aucun obstacle sur la route
       raceTime = 0;
     } else {
@@ -2010,7 +2013,7 @@ function frame(now) {
     stepActs(dt, pIdx);
     if (isOpenWorld()) { OW.routeT -= dt; if (OW.wp && OW.routeT <= 0) { OW.routeT = 0.4; computeRoute(); }
       stepFestival(dt);
-      drawRadar(mg, 192, world, { player, range: 300 + clamp(Math.abs(player.v) * 2.2, 0, 260), route: OW.route, acts: OW.acts, traffic: G.traffic, wp: OW.wp }); }
+      OW.radT = (OW.radT || 0) - dt; if (OW.radT <= 0) { OW.radT = Q.lite ? 1 / 15 : 1 / 30; drawRadar(mg, 192, world, { player, range: 300 + clamp(Math.abs(player.v) * 2.2, 0, 260), route: OW.route, acts: OW.acts, traffic: G.traffic, wp: OW.wp }); } }
     if (mode !== 'race') { demoAng += dt * 0.3; orbitCam(player, player.h + Math.PI + Math.sin(demoAng) * 0.8, 7, 2.0, 0); }
     else if (G.type === 'foot') { ballCam(player, dt, chaseSnap); chaseSnap = false; }
     else chaseCam(player, dt, false);
@@ -2076,9 +2079,9 @@ function frame(now) {
   // résolution adaptative en mode Auto
   if (opts.qual === 'auto' && mode !== 'pause') {
     fpsAcc += dt; fpsN++;
-    if (fpsN >= 80) {
+    if (fpsN >= 45) {
       const fps = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0;
-      if (fps < 40 && dyn > 0.5) { dyn = Math.max(0.5, dyn - 0.1); good = 0; applySize(); }
+      if (fps < 45 && dyn > 0.5) { dyn = Math.max(0.5, dyn - (fps < 30 ? 0.15 : 0.08)); good = 0; applySize(); }
       else if (fps > 56 && dyn < 1 && ++good >= 4) { dyn = Math.min(1, dyn + 0.05); good = 0; applySize(); }
     }
   }

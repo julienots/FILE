@@ -13,7 +13,7 @@ export function mapImage(world) {
   for (let i = 0; i < T.N; i++) { x0 = Math.min(x0, T.px[i]); x1 = Math.max(x1, T.px[i]); z0 = Math.min(z0, T.pz[i]); z1 = Math.max(z1, T.pz[i]); }
   x0 -= lim + 120; x1 += lim + 120; z0 -= lim + 120; z1 += lim + 120;
   const MAXPX = 1800, s = MAXPX / Math.max(x1 - x0, z1 - z0), W = Math.ceil((x1 - x0) * s), H = Math.ceil((z1 - z0) * s);
-  const lo = 0.45, w = Math.ceil(W * lo), h = Math.ceil(H * lo), cell = 1 / (s * lo);   // grille d'échantillonnage
+  const lo = 0.32, w = Math.ceil(W * lo), h = Math.ceil(H * lo), cell = 1 / (s * lo);   // grille d'échantillonnage
   const hAt = world.heightAt, field = world.fieldAt, lake = world.lakeDepth;
   const hs = new Float32Array((w + 1) * (h + 1));
   for (let j = 0; j <= h; j++) for (let i = 0; i <= w; i++) hs[j * (w + 1) + i] = hAt(x0 + i * cell, z0 + j * cell);
@@ -78,7 +78,9 @@ export function mapImage(world) {
     const [px, pz] = P(p.x, p.z); g.save(); g.translate(px, pz); g.rotate(-p.a);
     g.fillStyle = '#e9ddc4'; g.fillRect(-11 * s / 2, -7.5 * s / 2, 11 * s, 7.5 * s); g.fillStyle = '#9c3a2a'; g.fillRect(18 * s - 5 * s, 6 * s - 8 * s, 10 * s, 16 * s); g.restore();
   }
-  world._map = { canvas: cv, x0, z0, s, W, H, P };
+  // copie réduite pour le radar (dessiné souvent : une image plus petite coûte bien moins cher)
+  const sm = document.createElement('canvas'); sm.width = Math.ceil(W / 2); sm.height = Math.ceil(H / 2); sm.getContext('2d').drawImage(cv, 0, 0, sm.width, sm.height);
+  world._map = { canvas: cv, small: sm, x0, z0, s, W, H, P };
   return world._map;
 }
 
@@ -124,7 +126,7 @@ export function drawRadar(g, size, world, st) {
   g.save(); g.beginPath(); g.arc(R, R, R - 2, 0, TAU); g.clip();
   g.fillStyle = '#20301c'; g.fillRect(0, 0, size, size);
   g.translate(R, R); g.rotate(-headAng(p.h)); g.scale(k / m.s, k / m.s); g.translate(-(p.x - m.x0) * m.s, -(p.z - m.z0) * m.s);
-  g.drawImage(m.canvas, 0, 0);
+  g.drawImage(m.small, 0, 0, m.W, m.H);
   drawRoute(g, m.P, world.T, st.route, 7 * m.s / k);
   const inv = m.s / k;
   for (const a of st.acts) { const [x, y] = m.P(a.x, a.z); g.save(); g.translate(x, y); g.rotate(headAng(p.h)); g.scale(inv, inv); badge(g, 0, 0, 11, a.type); g.restore(); }

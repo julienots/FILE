@@ -641,7 +641,7 @@ export function buildWorld(def, renderer, q) {
       const mat = new THREE.ShaderMaterial({
         uniforms: Object.assign(gUni(), { kind: { value: sol.kind }, eau: { value: th.mer ? th.mer.niveau + 0.12 : -1e4 } }), polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 8,
         vertexShader: `varying vec3 vW; varying vec3 vN; void main(){ vec4 w = modelMatrix*vec4(position,1.); vW = w.xyz; vN = normalize(mat3(modelMatrix)*normal); gl_Position = projectionMatrix*viewMatrix*w; }`,
-        fragmentShader: GROUND_GLSL + SH_GLSL + `uniform float kind; uniform float eau; varying vec3 vW; varying vec3 vN;
+        fragmentShader: (q.lite ? '#define LQ\n' : '') + GROUND_GLSL + SH_GLSL + `uniform float kind; uniform float eau; varying vec3 vW; varying vec3 vN;
           void main(){
             if (vW.y < eau) discard;                       // sous la mer : seule l'eau est dessinée (sinon les deux se disputent l'écran au loin)
             vec2 p = vW.xz; vec3 toCam = cameraPosition - vW; float dist = length(toCam); vec3 V = toCam/dist;
@@ -655,8 +655,10 @@ export function buildWorld(def, renderer, q) {
               float m3 = gn(p*0.55 + 4.0), m4 = gn(p*2.2 + 9.0), m5 = gn(p*7.5);
               alb *= mix(1.0, 0.82 + 0.36*m3, mid) * mix(1.0, 0.86 + 0.28*gn(p*1.3 + 17.0), exp(-dist/90.0)) * mix(1.0, 0.88 + 0.24*m4, exp(-dist/30.0));   // touffes à trois échelles
               // trèfle : petites plaques plus sombres et bleutées
+              #ifndef LQ
               float clover = smoothstep(0.62, 0.78, gn(p*0.9 + 13.0)) * (1.0 - field);
               alb = mix(alb, alb*vec3(0.74, 0.92, 0.80), clover*0.6*mid);
+              #endif
               // brins de près : stries fines, alternance de brins clairs (pointes) et d'ombre entre les tiges
               if (near > 0.03) { float streak = gn(p*vec2(31.0,29.0)) * gn(p.yx*vec2(47.0,53.0)+5.0);
                 float tip = smoothstep(0.62, 0.9, gn(p*vec2(63.0, 59.0) + 2.0));
@@ -685,12 +687,16 @@ export function buildWorld(def, renderer, q) {
                 float fk = gh(fc + 3.0); vec3 fcol = fk < 0.35 ? vec3(0.85, 0.07, 0.04) : fk < 0.65 ? vec3(0.96, 0.95, 0.88) : fk < 0.85 ? vec3(0.96, 0.78, 0.10) : vec3(0.35, 0.45, 0.95);
                 alb = mix(alb, fcol, fl); }
               // micro-relief : bosses de terre et touffes (normales tirées du bruit, plus marquées de près)
+              #ifndef LQ
               { vec2 e = vec2(0.12, 0.0); float near2 = exp(-dist/30.0);
                 float b0 = gn(p*0.32), bx = gn((p + e.xy*4.0)*0.32), bz = gn((p + e.yx*4.0)*0.32);   // bosses de 3 m, visibles de loin
                 vec3 dn = vec3(b0 - bx, 0.0, b0 - bz) * 2.4 * mid;
                 if (near2 > 0.03) { float h0 = gn(p*2.4), hx = gn((p + e.xy)*2.4), hz = gn((p + e.yx)*2.4); dn += vec3(h0 - hx, 0.0, h0 - hz) * 2.0 * near2; }   // fin : seulement de près (sinon moiré)
                 if (near2 > 0.05) { float k0 = gn(p*9.0), kx = gn((p + e.xy*0.4)*9.0), kz = gn((p + e.yx*0.4)*9.0); dn += vec3(k0 - kx, 0.0, k0 - kz) * 1.4 * near2; }
                 N = normalize(N + dn + vec3(gn(p*0.4)-0.5, 0.0, gn(p*0.4+9.0)-0.5)*0.25); }
+              #else
+              N = normalize(N + vec3(gn(p*0.4)-0.5, 0.0, gn(p*0.4+9.0)-0.5)*0.3);
+              #endif
               grassK = (1.0 - bare*0.85) * (1.0 - rock) * (1.0 - field*0.6);
             } else if (kind < 1.5) {
               // sable : rides du vent, terre craquelée, cailloux
@@ -1314,7 +1320,7 @@ export function buildWorld(def, renderer, q) {
         });
       };
       const dens = th.grass.dens || 1;
-      const ow = def.ouvert ? 1.6 : 1;                                                  // monde ouvert : on roule dedans, prairie plus fournie
+      const ow = def.ouvert ? (q.lite ? 1.25 : 1.6) : 1;                                                  // monde ouvert : on roule dedans, prairie plus fournie
       layer(Math.floor(q.grass * 2 * dens * ow), def.ouvert ? 52 : 46, (th.grass.h || 1.3) * 0.34, 1.5, 0);   // tapis ras et dense
       layer(Math.floor(q.grass * dens * ow), def.ouvert ? 80 : 72, th.grass.h || 1.3, 1.9, 1);                 // herbes hautes
     }
@@ -1342,7 +1348,9 @@ export function buildWorld(def, renderer, q) {
       vertexShader: ROAD_VERT, fragmentShader: `#define TAPS ${q.taps}\n` + ROAD_FRAG,
     },
   });
-  Object.assign(road.material.uniforms, SH);   // le Reflector clone ses uniformes : on remet les objets partagés de l'ombre
+  Object.assign(road.material.uniforms, SH);
+  // téléphone : le reflet de la route (toute la scène dessinée une deuxième fois) n'est recalculé qu'une image sur deux
+  if (q.lite) { const ob = road.onBeforeRender; let fr = 0; road.onBeforeRender = function (...a) { if ((fr++ & 1) === 0) ob.apply(this, a); }; }   // le Reflector clone ses uniformes : on remet les objets partagés de l'ombre
   road.rotation.x = -Math.PI / 2; road.frustumCulled = false; road.renderOrder = 5;
   group.add(road); disposables.push(roadGeo, road.material);
 
