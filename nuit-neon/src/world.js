@@ -1163,6 +1163,104 @@ export function buildWorld(def, renderer, q) {
         neonG.forEach((gs, k) => { if (gs.length) add(mergeGeometries(gs), new THREE.MeshBasicMaterial({ color: new THREE.Color().fromArray(ncol[k]).multiplyScalar(night ? 3 : 1.6) })); });
         const ci = (i0 + Math.floor(len / 2)) % N; pois.push({ t: 'ville', x: T.px[ci], z: T.pz[ci], nom: rg.nom });
       }
+      // ---------- la vie : passants, vaches et moutons, oiseaux (animés par la carte graphique) ----------
+      {
+        // modèle fait de pavés : chaque sommet sait à quelle partie il appartient (jambe, bras, tête qui broute) et autour de quel point elle pivote
+        const build = (parts) => { const pos = [], nor = [], part = [], slot = [], piv = [];
+          for (const [w, h, d, x, y, z, pt, sl, py, pz] of parts) { const g = new THREE.BoxGeometry(w, h, d).toNonIndexed(); g.translate(x, y, z); const P = g.attributes.position, Nn = g.attributes.normal;
+            for (let i = 0; i < P.count; i++) { pos.push(P.getX(i), P.getY(i), P.getZ(i)); nor.push(Nn.getX(i), Nn.getY(i), Nn.getZ(i)); part.push(pt); slot.push(sl); piv.push(py ?? 0, pz ?? 0); } }
+          const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+          g.setAttribute('aPart', new THREE.Float32BufferAttribute(part, 1)); g.setAttribute('aSlot', new THREE.Float32BufferAttribute(slot, 1)); g.setAttribute('aPiv', new THREE.Float32BufferAttribute(piv, 2)); return g; };
+        // humain : jambes (1, 2), bras (3, 4), tronc, tête, cheveux ; emplacements de couleur : 0 peau, 1 haut, 2 bas, 3 cheveux, 4 chaussures
+        const human = build([[0.16, 0.8, 0.18, -0.11, 0.46, 0, 1, 2, 0.88, 0], [0.16, 0.8, 0.18, 0.11, 0.46, 0, 2, 2, 0.88, 0], [0.17, 0.08, 0.26, -0.11, 0.04, 0.04, 1, 4, 0.88, 0], [0.17, 0.08, 0.26, 0.11, 0.04, 0.04, 2, 4, 0.88, 0],
+          [0.42, 0.6, 0.24, 0, 1.17, 0, 0, 1], [0.11, 0.6, 0.13, -0.28, 1.15, 0, 3, 1, 1.42, 0], [0.11, 0.6, 0.13, 0.28, 1.15, 0, 4, 1, 1.42, 0], [0.09, 0.1, 0.1, -0.28, 0.82, 0, 3, 0, 1.42, 0], [0.09, 0.1, 0.1, 0.28, 0.82, 0, 4, 0, 1.42, 0],
+          [0.1, 0.1, 0.1, 0, 1.51, 0, 0, 0], [0.24, 0.26, 0.24, 0, 1.68, 0, 0, 0], [0.26, 0.1, 0.26, 0, 1.83, -0.01, 0, 3]]);
+        // vache et mouton : corps, pattes, tête qui s'abaisse pour brouter (partie 5, pivot au cou)
+        const cow = build([[0.7, 0.62, 1.6, 0, 1.05, 0, 0, 1], [0.15, 0.75, 0.15, -0.24, 0.38, 0.6, 1, 2, 0.75, 0.6], [0.15, 0.75, 0.15, 0.24, 0.38, 0.6, 2, 2, 0.75, 0.6], [0.15, 0.75, 0.15, -0.24, 0.38, -0.6, 2, 2, 0.75, -0.6], [0.15, 0.75, 0.15, 0.24, 0.38, -0.6, 1, 2, 0.75, -0.6],
+          [0.36, 0.36, 0.5, 0, 1.25, 1.0, 5, 1, 1.25, 0.78], [0.3, 0.2, 0.14, 0, 1.14, 1.28, 5, 4, 1.25, 0.78], [0.5, 0.06, 0.06, 0, 1.45, 0.92, 5, 4, 1.25, 0.78]]);
+        const sheep = build([[0.62, 0.55, 0.9, 0, 0.72, 0, 0, 1], [0.1, 0.45, 0.1, -0.18, 0.23, 0.32, 1, 2, 0.45, 0.32], [0.1, 0.45, 0.1, 0.18, 0.23, 0.32, 2, 2, 0.45, 0.32], [0.1, 0.45, 0.1, -0.18, 0.23, -0.32, 2, 2, 0.45, -0.32], [0.1, 0.45, 0.1, 0.18, 0.23, -0.32, 1, 2, 0.45, -0.32],
+          [0.24, 0.26, 0.32, 0, 0.82, 0.55, 5, 4, 0.82, 0.42]]);
+        const lifeMat = new THREE.ShaderMaterial({ uniforms: Object.assign(gUni(), { anim: { value: 0 } }),
+          vertexShader: `attribute float aPart; attribute float aSlot; attribute vec2 aPiv; attribute vec3 aPos; attribute vec2 aDir; attribute vec4 aWalk; attribute vec3 aC1; attribute vec3 aC2;
+            uniform float time; varying vec3 vCol; varying vec3 vN; varying vec3 vW;
+            float hs(float n){ return fract(sin(n*91.3)*43758.5); }
+            void main(){ float L = aWalk.x, sp = aWalk.y, ph = aWalk.z, sc = aWalk.w, walk = L > 0.01 ? 1.0 : 0.0;
+              float s = walk > 0.5 ? mod(time*sp + ph*L, 2.0*L) : 0.0, fw = s < L ? 1.0 : -1.0, dd = s < L ? s : 2.0*L - s;
+              vec2 f = aDir * fw; float t = time*sp*(sc > 1.3 ? 1.6 : 2.7) + ph*7.0;
+              vec3 p = position, n = normal; float ang = 0.0;
+              if (aPart > 0.5 && aPart < 1.5) ang = sin(t)*0.55*walk; else if (aPart > 1.5 && aPart < 2.5) ang = -sin(t)*0.55*walk;
+              else if (aPart > 2.5 && aPart < 3.5) ang = -sin(t)*0.45*walk; else if (aPart > 3.5 && aPart < 4.5) ang = sin(t)*0.45*walk;
+              else if (aPart > 4.5) ang = 0.15 + 0.55*smoothstep(0.2, 0.8, 0.5 + 0.5*sin(time*0.45 + ph*11.0));   // la tête descend vers l'herbe
+              if (ang != 0.0) { float c = cos(ang), sn = sin(ang); p.yz -= aPiv; p = vec3(p.x, p.y*c - p.z*sn, p.y*sn + p.z*c); p.yz += aPiv; n = vec3(n.x, n.y*c - n.z*sn, n.y*sn + n.z*c); }
+              p *= sc; p.y += abs(sin(t))*0.035*walk*sc;
+              vec3 wp = vec3(p.x*f.y + p.z*f.x, p.y, -p.x*f.x + p.z*f.y);
+              vW = aPos + vec3(aDir.x, 0.0, aDir.y)*dd + wp; vN = normalize(vec3(n.x*f.y + n.z*f.x, n.y, -n.x*f.x + n.z*f.y));
+              float k = hs(ph*13.0); vec3 skin = mix(vec3(0.96, 0.78, 0.64), vec3(0.42, 0.27, 0.18), k*k);
+              vec3 hair = mix(vec3(0.08, 0.06, 0.05), vec3(0.75, 0.6, 0.35), step(0.78, hs(ph*7.0)));
+              vCol = aSlot < 0.5 ? skin : aSlot < 1.5 ? aC1 : aSlot < 2.5 ? aC2 : aSlot < 3.5 ? hair : vec3(0.08);
+              gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0); }`,
+          fragmentShader: SH_GLSL + `uniform vec3 sunDir; uniform vec3 sunCol; uniform vec3 amb; uniform vec3 fogColor; uniform float fogDensity; varying vec3 vCol; varying vec3 vN; varying vec3 vW;
+            void main(){ vec3 N = normalize(vN); float dist = length(cameraPosition - vW);
+              vec3 col = vCol * (amb*(0.55 + 0.25*N.y) + sunCol * max(dot(N, sunDir)*0.8 + 0.2, 0.0) * 1.2 * ombreSoleil(vW, N));
+              col = mix(col, fogColor, 1.0 - exp(-fogDensity*fogDensity*dist*dist)); gl_FragColor = vec4(col, 1.0);
+              #include <tonemapping_fragment>
+              #include <colorspace_fragment>
+            }` });
+        timed.push(lifeMat); disposables.push(lifeMat, human, cow, sheep);
+        // un groupe d'instances par lieu (village, ville, festival, ferme) : écarté quand il est loin ou hors champ
+        const herd = (base, list, cx2, cz2, rad) => { if (!list.length) return; const g = new THREE.InstancedBufferGeometry(); g.index = base.index;
+          for (const k of ['position', 'normal', 'aPart', 'aSlot', 'aPiv']) g.setAttribute(k, base.attributes[k]);
+          const A = (n, sz) => new Float32Array(list.length * sz), P = A(0, 3), D = A(0, 2), Wk = A(0, 4), C1 = A(0, 3), C2 = A(0, 3);
+          list.forEach((o, i) => { P.set(o.p, i * 3); D.set(o.d, i * 2); Wk.set(o.w, i * 4); C1.set(o.c1, i * 3); C2.set(o.c2, i * 3); });
+          g.setAttribute('aPos', new THREE.InstancedBufferAttribute(P, 3)); g.setAttribute('aDir', new THREE.InstancedBufferAttribute(D, 2)); g.setAttribute('aWalk', new THREE.InstancedBufferAttribute(Wk, 4));
+          g.setAttribute('aC1', new THREE.InstancedBufferAttribute(C1, 3)); g.setAttribute('aC2', new THREE.InstancedBufferAttribute(C2, 3)); g.instanceCount = list.length;
+          g.boundingSphere = new THREE.Sphere(new THREE.Vector3(cx2, heightAt(cx2, cz2), cz2), rad); disposables.push(g);
+          const m = new THREE.Mesh(g, lifeMat); m.boundingSphere = g.boundingSphere; group.add(m); lifeCull.push(m); };
+        const lifeCull = [], lifeD = q.lite ? 500 : 900;
+        updaters.push((cam) => { for (const m of lifeCull) { const c = m.boundingSphere.center; m.visible = Math.hypot(c.x - cam.position.x, c.z - cam.position.z) - m.boundingSphere.radius < lifeD; } });
+        const shirts = [[0.85, 0.2, 0.2], [0.15, 0.35, 0.75], [0.95, 0.95, 0.92], [0.2, 0.55, 0.3], [0.95, 0.75, 0.15], [0.55, 0.25, 0.65], [0.12, 0.12, 0.14], [0.9, 0.45, 0.6], [0.3, 0.7, 0.85]];
+        const pants = [[0.12, 0.18, 0.35], [0.2, 0.2, 0.22], [0.45, 0.38, 0.28], [0.08, 0.08, 0.1], [0.6, 0.6, 0.62]];
+        const pk = (a) => a[Math.floor(rnd2() * a.length)];
+        const walker = (x, z, dx, dz, len, speedK = 1) => ({ p: [x, heightAt(x, z), z], d: [dx, dz], w: [len, (1.0 + rnd2() * 0.6) * speedK, rnd2(), 0.9 + rnd2() * 0.2], c1: pk(shirts), c2: pk(pants) });
+        const along = (i0, span, n, latMin, latMax) => { const out = []; for (let k = 0; k < n; k++) { const i = ((i0 + Math.floor((rnd2() * 2 - 1) * span)) % T.N + T.N) % T.N, sd = rnd2() < 0.5 ? -1 : 1, o = sd * (HALF + latMin + rnd2() * (latMax - latMin));
+          const x = T.px[i] - T.tz[i] * o, z = T.pz[i] + T.tx[i] * o, dir = rnd2() < 0.5 ? 1 : -1; if (lakeDepth(x, z) > 0) continue;
+          out.push(rnd2() < 0.12 ? Object.assign(walker(x, z, T.tx[i] * dir, T.tz[i] * dir, 0), { w: [0, 0, rnd2(), 0.9 + rnd2() * 0.2] }) : walker(x, z, T.tx[i] * dir, T.tz[i] * dir, 12 + rnd2() * 40)); } return out; };   // quelques-uns attendent, immobiles
+        const nk = q.lite ? 0.55 : 1;
+        for (const S of sites) {
+          if (S.t === 'village') herd(human, along(S.i, Math.round(150 / T.ds), Math.round(45 * nk), 3.6, 6.4), S.x, S.z, 230);
+          if (S.t === 'festival') { const L2 = []; for (let k = 0; k < Math.round(170 * nk); k++) { const a = rnd2() * 6.283, r = 15 + Math.sqrt(rnd2()) * 85, x = S.x + Math.cos(a) * r, z = S.z + Math.sin(a) * r, h = rnd2() * 6.283;
+              L2.push(walker(x, z, Math.cos(h), Math.sin(h), 8 + rnd2() * 30, 0.8)); } herd(human, L2, S.x, S.z, 140); }
+        }
+        if (REG) { const rg = def.regions.find(r => r.id === 'ville'), i0 = Math.floor(rg.f0 * T.N), len = ((Math.floor(rg.f1 * T.N) - i0) % T.N + T.N) % T.N, seg = Math.round(800 / T.ds);
+          for (let k = 0; k < len; k += seg) { const ic = (i0 + k + seg / 2) % T.N | 0; herd(human, along(ic, seg / 2, Math.round(120 * nk), 3.2, 8.6), T.px[ic], T.pz[ic], 520); } }
+        // troupeaux près des fermes
+        for (const f of pois) if (f.t === 'ferme') { const cows = [], sheeps = [], isSheep = rnd2() < 0.4, n = 12 + Math.floor(rnd2() * 10);
+          const ang = rnd2() * 6.283, fx = f.x + Math.cos(ang) * 50, fz = f.z + Math.sin(ang) * 50;
+          for (let k = 0; k < n; k++) { const x = fx + (rnd2() - 0.5) * 50, z = fz + (rnd2() - 0.5) * 50; if (lakeDepth(x, z) > 0 || distTrack(x, z) < HALF + 10) continue; const h = rnd2() * 6.283, moving = rnd2() < 0.3;
+            const o = { p: [x, heightAt(x, z), z], d: [Math.cos(h), Math.sin(h)], w: [moving ? 3 + rnd2() * 5 : 0, 0.35, rnd2(), isSheep ? 1 : 1.35], c1: isSheep ? [0.92, 0.9, 0.84] : pk([[0.95, 0.94, 0.9], [0.45, 0.28, 0.16], [0.12, 0.1, 0.1], [0.75, 0.55, 0.35]]), c2: isSheep ? [0.15, 0.13, 0.12] : [0.3, 0.25, 0.2] };
+            (isSheep ? sheeps : cows).push(o); }
+          herd(cow, cows, fx, fz, 60); herd(sheep, sheeps, fx, fz, 60); }
+        // oiseaux : vols qui tournent en rond au-dessus des prés, mouettes blanches sur la côte
+        { const bp = [-0.9, 0, -0.1, 0, 0, 0.25, 0, 0, -0.35, 0.9, 0, -0.1, 0, 0, 0.25, 0, 0, -0.35], bw = [1, 0, 0, 1, 0, 0];
+          const bg = new THREE.InstancedBufferGeometry(); bg.setAttribute('position', new THREE.Float32BufferAttribute(bp, 3)); bg.setAttribute('aWing', new THREE.Float32BufferAttribute(bw, 1));
+          const C = [], O = []; const nf = q.lite ? 26 : 50;
+          for (let k = 0; k < nf; k++) { const i = Math.floor(rnd2() * T.N), o = (rnd2() * 2 - 1) * (120 + rnd2() * 600), x = T.px[i] - T.tz[i] * o, z = T.pz[i] + T.tx[i] * o, gull = REG ? REG.at(x, z).cote > 0.5 : false;
+            const y = heightAt(x, z) + 35 + rnd2() * 50, r = 25 + rnd2() * 50, w = (rnd2() < 0.5 ? -1 : 1) * (0.25 + rnd2() * 0.2);
+            for (let b = 0; b < 9; b++) { C.push(x + (rnd2() - 0.5) * 20, y + (rnd2() - 0.5) * 8, z + (rnd2() - 0.5) * 20, gull ? 1 : 0); O.push(r * (0.7 + rnd2() * 0.5), w, rnd2() * 6.283, 0.8 + rnd2() * 0.5); } }
+          bg.setAttribute('aC', new THREE.InstancedBufferAttribute(new Float32Array(C), 4)); bg.setAttribute('aO', new THREE.InstancedBufferAttribute(new Float32Array(O), 4)); bg.instanceCount = C.length / 4;
+          const bm = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { time: { value: 0 }, fogColor: { value: FOG }, fogDensity: { value: th.dens }, sunCol: { value: sunC } },
+            vertexShader: `attribute float aWing; attribute vec4 aC; attribute vec4 aO; uniform float time; varying float vG; varying float vD;
+              void main(){ float a = time*aO.y + aO.z; vec3 c = aC.xyz + vec3(cos(a), 0.0, sin(a))*aO.x; c.y += sin(time*0.7 + aO.z*3.0)*3.0;
+                vec2 f = normalize(vec2(-sin(a), cos(a)) * sign(aO.y)); vec3 p = position * aO.w; p.y += aWing * sin(time*9.0 + aO.z*5.0) * 0.45 * aO.w;
+                vec3 wp = c + vec3(p.x*f.y + p.z*f.x, p.y, -p.x*f.x + p.z*f.y); vG = aC.w; vD = length(cameraPosition - wp);
+                gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0); }`,
+            fragmentShader: `uniform vec3 fogColor; uniform float fogDensity; uniform vec3 sunCol; varying float vG; varying float vD;
+              void main(){ vec3 col = vG > 0.5 ? vec3(0.95)*0.5*(0.6 + 0.4*sunCol) : vec3(0.06, 0.06, 0.07); col = mix(col, fogColor, 1.0 - exp(-fogDensity*fogDensity*vD*vD)); gl_FragColor = vec4(col, 1.0);
+                #include <tonemapping_fragment>
+                #include <colorspace_fragment>
+              }` });
+          const birds = new THREE.Mesh(bg, bm); birds.frustumCulled = false; group.add(birds); timed.push(bm); disposables.push(bg, bm); }
+      }
       if (poles.length) add(mergeGeometries(poles), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.6 }));
       if (lampsG.length) add(mergeGeometries(lampsG), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.0, 0.8, 0.5).multiplyScalar(th.nuit || th.phares ? 4 : 1.2) }));
       const mk = (arr, m) => { if (arr.length) { const me = add(mergeGeometries(arr), m); me.castShadow = false; } };
