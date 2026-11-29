@@ -7,9 +7,11 @@ SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/opt/android-sdk}}"
 BT="$SDK/build-tools/35.0.0"; JAR="$SDK/platforms/android-35/android.jar"
 OUT=build; rm -rf "$OUT"; mkdir -p "$OUT"/{assets,classes,gen,dex}
 # assets : le jeu, avec Three.js embarqué (fonctionne hors connexion)
-sed 's#https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js#three.min.js#' ../index.html > "$OUT/assets/index.html"
+sed -e 's#https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js#three.min.js#' \
+    -e 's#https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/[a-z]*/##' ../index.html > "$OUT/assets/index.html"
 grep -q 'src="three.min.js"' "$OUT/assets/index.html"
-cp assets-static/three.min.js "$OUT/assets/"
+! grep -q 'https://cdn' "$OUT/assets/index.html"
+cp assets-static/*.js "$OUT/assets/"
 "$BT/aapt2" compile --dir res -o "$OUT/res.zip"
 "$BT/aapt2" link -o "$OUT/unsigned.apk" -I "$JAR" --manifest AndroidManifest.xml \
   -A "$OUT/assets" --java "$OUT/gen" "$OUT/res.zip"
