@@ -198,7 +198,9 @@ struct NodeComp { NodeSpawn node; std::shared_ptr<Mesh> mesh; float hits = 0; fl
 
 enum class InterKind : uint8_t { None, Npc, Node, Chest, Pickup, Station, DungeonEntrance, DungeonExit, Waystone, Lever, Plate, Brazier, Bed, Fishing, Mount, Board, Altar, Vehicle, Cellar, Amber };
 // 3.10.0 the Amber (Envers.cpp): a rift in the ground (kind 0) or a memory caught in the amber (kind 1)
-struct AmberSpot { int kind = 0, idx = 0; vec3 pos; };
+struct AmberSpot { int kind = 0, idx = 0; vec3 pos; };   // 3.10.7 kind 2: a Lumi's boulder (Lumi.cpp)
+constexpr int LUMI_TOTAL = 100;
+struct LumiState { vec3 pos, from, to; float moveT = 1.f, popT = 0; int hops = 0; };
 struct AmberEcho {};   // a creature of the Amber (removed when the hero leaves it)
 struct AmberHerald {}; // 3.10.4 the Herald, the Amber's guardian (one per crossing, once three memories are free)
 // 1.11.0 vehicles (Vehicles.cpp)
@@ -600,6 +602,15 @@ public:
     void applyAmberEnvironment();
     void drawAmberHud();
     void onAmberSpot(Entity e);
+    // ---- 3.10.7 the Lumi: little spirits hidden all over the kingdom (Lumi.cpp)
+    std::vector<vec4> lumiSpots;        // x, y, z, kind (0 boulder, 1 wisp, 2 summit)
+    std::vector<LumiState> lumiState;
+    std::vector<Entity> lumiEnts;
+    int lumiFound() const;
+    void planLumi();
+    void findLumi(int i);
+    void updateLumi(float dt);
+    void renderLumi();
     void renderCellarHatch();
     void renderFairBunting();   // 3.9.0
     std::string saveCellar() const;

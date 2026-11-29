@@ -45,6 +45,7 @@ void Game::recomputeStats() {
     {   // 3.2.0 totems of power, ancient orbs, the wind hoof
         TreasureBonus tb = treasureBonus();
         maxHp += tb.hp; stMax += tb.stamina; mpMax += tb.mp; atkPct += tb.atk;
+        stMax += (lumiFound() / 5) * 8.f;   // 3.10.7 every five Lumi
         if (hasPower(KP_SWIFT)) speed += 0.1f;
     }
     c.maxHp = maxHp; c.hp = std::min(maxHp, hpRatio * maxHp);
@@ -541,7 +542,7 @@ void Game::findInteractTarget() {
         else if (NodeComp* n = reg.get<NodeComp>(e)) { p = n->node.pos; if (n->node.type == NodeType::Chest && openedChests.count(n->node.uid)) return; if (n->node.type != NodeType::Chest && n->node.type != NodeType::FishingSpot && !world.nodeAvailable(n->node.uid, gameTime)) return; }
         else if (Pickup* pk = reg.get<Pickup>(e)) p = pk->pos;
         else if (e == cellarEnt) { if (!cellar.owned || dungeon.active) return; p = cellar.hatch; }   // 3.6.0
-        else if (AmberSpot* as = reg.get<AmberSpot>(e)) { if (as->kind == 1 && (!amber || loreFound.count("ambre_" + std::to_string(as->idx + 1)))) return; p = as->pos; }   // 3.10.0
+        else if (AmberSpot* as = reg.get<AmberSpot>(e)) { if (as->kind == 1 && (!amber || loreFound.count("ambre_" + std::to_string(as->idx + 1)))) return; if (as->kind == 2 && (amber || storyFlags.count("lumi_" + std::to_string(as->idx)))) return; p = as->pos; }   // 3.10.0 (+ 3.10.7 Lumi boulders)
         else if (VehicleRef* vr = reg.get<VehicleRef>(e)) { if (driving >= 0 || vr->idx >= (int)vehicles.size() || !vehicleUnlocked(vr->idx)) return; p = vehicles[vr->idx].pos; }
         else return;
         float d = distXZ(p, c.pos);

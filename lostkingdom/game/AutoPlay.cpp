@@ -1579,6 +1579,35 @@ static std::vector<Step> scenario(const std::string& name) {
         }
         return s;
     }
+    if (name == "lumi") {
+        // 3.10.7 the Lumi: one of each kind (lift a boulder, chase a wisp, climb a summit), the stamina reward at five
+        static int res[5]; static int iRock, iWisp, iTop; static float st0;
+        s.push_back({1.f, [](Game& g) { for (int& r : res) r = 0; g.toastHint.clear(); g.updateLumi(0.f);
+            int k[3] = {0, 0, 0}; iRock = iWisp = iTop = -1;
+            for (int i = 0; i < (int)g.lumiSpots.size(); i++) { int t = (int)g.lumiSpots[i].w; k[t]++; if (t == 0 && iRock < 0) iRock = i; if (t == 1 && iWisp < 0) iWisp = i; if (t == 2 && iTop < 0) iTop = i; }
+            res[0] = g.lumiSpots.size() == LUMI_TOTAL && iRock >= 0 && iWisp >= 0 && iTop >= 0;
+            AGR_LOG("LUMI planned %zu: boulders %d wisps %d summits %d", g.lumiSpots.size(), k[0], k[1], k[2]);
+            vec3 r = g.lumiState[iRock].pos; teleport(g, r.x + std::sin(0.8f) * 3.2f + std::cos(0.8f) * 1.2f, r.z + std::cos(0.8f) * 3.2f - std::sin(0.8f) * 1.2f, 0.8f); g.timeOfDay = 9.5f; g.weather = g.weatherNext = Game::W_CLEAR; g.weatherBlend = 1; g.weatherTimer = 999;
+            g.camPitch = 0.35f; g.camDist = g.camDistTarget = 6.f; st0 = g.maxStamina; }, [](Game& g, float) { g.camIdleT = 0; }, "to boulder"});
+        s.push_back({2.f, none, [](Game& g, float) { g.camIdleT = 0; g.camYaw = 0.8f; }, "settle"});
+        s.push_back({0.1f, [](Game& g) { g.requestScreenshot("build/shots/LU0_boulder.png"); }, idle, "shot"});
+        s.push_back({0.2f, [](Game& g) { for (Entity e : g.lumiEnts) { AmberSpot* a = g.reg.get<AmberSpot>(e); if (a && a->idx == iRock) { g.onAmberSpot(e); break; } } res[1] = g.storyFlags.count("lumi_" + std::to_string(iRock)) > 0; }, idle, "lift"});
+        s.push_back({0.6f, none, [](Game& g, float) { g.camIdleT = 0; }, "pop"});
+        s.push_back({0.1f, [](Game& g) { g.requestScreenshot("build/shots/LU1_found.png"); }, idle, "shot"});
+        s.push_back({0.1f, [](Game& g) { vec3 w = g.lumiState[iWisp].pos; teleport(g, w.x + 12.f, w.z, 0.8f); }, idle, "to wisp"});
+        s.push_back({2.f, none, [](Game& g, float) { g.camIdleT = 0; }, "settle"});
+        for (int k = 0; k < 5; k++) s.push_back({0.9f, [](Game& g) { Character& p = g.pc(); vec3 w = g.lumiState[iWisp].pos; vec3 d = normalize(vec3(p.pos.x - w.x + 0.01f, 0, p.pos.z - w.z));
+            p.pos = w + d * (g.lumiState[iWisp].hops >= 3 ? 1.f : 5.f); p.pos.y = g.groundAt(p.pos.x, p.pos.z); }, [](Game& g, float) { g.camIdleT = 0; }, "chase"});
+        s.push_back({0.3f, [](Game& g) { res[2] = g.storyFlags.count("lumi_" + std::to_string(iWisp)) > 0; AGR_LOG("LUMI wisp hops %d caught %d", g.lumiState[iWisp].hops, res[2]);
+            vec3 t = g.lumiState[iTop].pos; teleport(g, t.x + 8.f, t.z, 0.8f); }, idle, "to summit"});
+        s.push_back({1.f, [](Game& g) { Character& p = g.pc(); vec3 t = g.lumiState[iTop].pos; p.pos = t + vec3(0.8f, 0.2f, 0); }, idle, "climb"});
+        s.push_back({0.5f, [](Game& g) { res[3] = g.storyFlags.count("lumi_" + std::to_string(iTop)) > 0;
+            for (int i = 0, n = 0; i < (int)g.lumiSpots.size() && n < 2; i++) if (!g.storyFlags.count("lumi_" + std::to_string(i))) { g.findLumi(i); n++; }
+            res[4] = g.lumiFound() == 5 && g.maxStamina >= st0 + 7.9f;
+            AGR_LOG("LUMI found %d, stamina %.0f -> %.0f, lore %d", g.lumiFound(), st0, g.maxStamina, (int)g.loreFound.count("lumi"));
+            AGR_LOG("LUMI TEST: planned=%d boulder=%d wisp=%d summit=%d reward=%d -> %s", res[0], res[1], res[2], res[3], res[4], (res[0] && res[1] && res[2] && res[3] && res[4]) ? "LUMI TEST PASSED" : "LUMI TEST FAILED"); }, idle, "report"});
+        return s;
+    }
     if (name == "ultimate") {
         // 3.10.6 the three ultimates, each against four foes (look at the pictures) + the angel model of Astra
         static int res[3]; static float hp0[3];

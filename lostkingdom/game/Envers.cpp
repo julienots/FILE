@@ -68,6 +68,7 @@ void Game::initAmber() {
 void Game::onAmberSpot(Entity e) {
     AmberSpot* s = reg.get<AmberSpot>(e);
     if (!s) return;
+    if (s->kind == 2) { findLumi(s->idx); return; }   // 3.10.7 a Lumi under the boulder
     if (s->kind == 0) { if (amber) exitAmber(false); else enterAmber(s->idx); return; }
     std::string id = "ambre_" + std::to_string(s->idx + 1);
     if (loreFound.count(id)) return;

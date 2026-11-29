@@ -393,6 +393,7 @@ void Game::newGame() {
     reg.clear();
     clearBase(); nightHunters.clear();
     amber = false; amberK = 0; amberEternity = 0; amberRifts.clear(); amberMemories.clear(); amberSpots.clear(); worldTint = vec3(1);   // 3.10.0
+    lumiSpots.clear(); lumiState.clear(); lumiEnts.clear();   // 3.10.7
     vehicles.clear(); vehicleEnts.clear(); driving = -1; vehiclesUnlocked.clear();   // 3.4.0 the vehicles are earned
     cellar = CellarState(); cellarEnt = NullEntity; cellarHits.clear();   // 3.6.0
     raceBest.clear(); race = RaceState();
@@ -550,7 +551,7 @@ void Game::drawTitle(float dt) {
     }
     // footer: quiet, right-aligned version, the studio line on the left
     float fa = ease((t - 1.4f) * 1.5f);
-    u.text("Une goutte d'Essence, un monde.  ·  v3.10.6", W_ - 20, H_ - 30, 14, rgba(0xc8bca0, 0.7f * fa), F_SERIF, A_RIGHT, 0, true);
+    u.text("Une goutte d'Essence, un monde.  ·  v3.10.7", W_ - 20, H_ - 30, 14, rgba(0xc8bca0, 0.7f * fa), F_SERIF, A_RIGHT, 0, true);
     (void)dt;
 }
 
@@ -1378,14 +1379,15 @@ void Game::drawMenus(float dt) {
                 }
             }
             if (wp && !can) u.text("Impossible : donjon, combat de boss, monture ou véhicule.", side2.x, side2.y + 250, 14, rgba(0xd0a080), F_BODY, A_LEFT, side2.w);
-            if (!mapPins.empty() && u.fancyButton({side2.x, side2.y + 372, side2.w, 44}, "Effacer les repères", true, "button_dark", 16)) mapPins.clear();
-            u.text("Touchez une pierre violette pour le voyage rapide, ailleurs pour poser un repère (touchez-le pour l'enlever).", side2.x, side2.y + 424, 14, DIM, F_BODY, A_LEFT, side2.w);
+            if (!mapPins.empty() && u.fancyButton({side2.x, side2.y + 398, side2.w, 44}, "Effacer les repères", true, "button_dark", 16)) mapPins.clear();
+            u.text("Touchez une pierre violette pour le voyage rapide, ailleurs pour poser un repère (touchez-le pour l'enlever).", side2.x, side2.y + 450, 14, DIM, F_BODY, A_LEFT, side2.w);
         }
         int found = 0; for (int i = 0; i < 128 * 128; i++) if (fog[i]) found++;
         char b[64]; snprintf(b, sizeof b, "Royaume exploré : %.1f %%", found * 100.f / (128 * 128));
         u.text(b, side2.x, side2.y + 276, 18, PALE, F_BODY, A_LEFT, side2.w);
         u.text(std::string("Région : ") + regionName(world.regionId(pc().pos.x, pc().pos.z)), side2.x, side2.y + 306, 18, GOLDT, F_BODY, A_LEFT, side2.w);
         u.text("Lieux découverts : " + std::to_string(discovered.size()) + "/" + std::to_string(world.pois.size()), side2.x, side2.y + 336, 18, PALE, F_BODY, A_LEFT, side2.w);
+        u.text("Lumi retrouvés : " + std::to_string(lumiFound()) + "/" + std::to_string(std::max((int)lumiSpots.size(), LUMI_TOTAL)), side2.x, side2.y + 366, 18, rgba(0xc8f0a0), F_BODY, A_LEFT, side2.w);   // 3.10.7
         break;
     }
     // ---------------------------------------------------------------- quests

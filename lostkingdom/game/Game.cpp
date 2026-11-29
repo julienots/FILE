@@ -324,6 +324,7 @@ void Game::updatePlaying(float dt) {
     updateVfx(dt);       // 3.0.1
     updateAmber(dt);     // 3.10.0 the Amber (multiverse)
     updateUltimate(dt);  // 3.10.6
+    updateLumi(dt);      // 3.10.7
     // 3.10.5 combo counter and frozen time
     frozenTimeT = std::max(0.f, frozenTimeT - dt);
     comboHitT -= dt; if (comboHitT <= 0.f) comboHits = 0;
@@ -885,6 +886,14 @@ void Game::updateAudioDirector(float dt) {
         int vi = world.nearestPoi(p.pos.xz(), 90.f);
         bool village = vi >= 0 && (world.pois[vi].type == PoiType::Village || world.pois[vi].type == PoiType::Monastery || world.pois[vi].type == PoiType::Mill);
         track = env.night > 0.6f ? "night" : (village ? "village" : names[r]);
+        // 3.10.7 open lands by day: the solo piano speaks, then the land alone for a while (wind, birds), then again
+        bool open = r == R_GREENHAVEN || r == R_STEPPE || r == R_HIGHCROWNS || r == R_TITANS || r == R_AURORA;
+        static float wildT = 0;
+        if (track == names[r] && open && !amber) {
+            wildT += dt;
+            float cyc = std::fmod(wildT, 168.f);
+            track = cyc < 116.f ? "plaines" : "";
+        } else if (track != "night") wildT = 0;
     }
     // 2.3.4 no ping-pong between tracks: combat music holds 6 s after the last enemy gives up, and a new
     // exploration track (region / village / night border) must stay the right one for 3 s before it starts

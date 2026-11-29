@@ -798,11 +798,44 @@ def check(song):
     return len(mel), clashes, worst[:6]
 
 
+
+def song_plaines():
+    """3.10.7 exploration by day, in the spirit of open-air adventure scores: a solo piano that speaks a few notes,
+    then lets the landscape breathe (long rests), open fifths in the left hand, D lydian (the raised G# gives the
+    bright, suspended colour), a string pad far underneath. Original phrases."""
+    s = Song('plaines', 66, 4, seed=37)
+    s.track('pno', PIANO, 0, 96, 60, 105); s.track('pad', SLOWSTR, 1, 70, 70, 115); s.track('cel', CELESTA, 2, 70, 80, 110)
+    LH = "D3+A3:4 | G3+D4:4 | B2+F#3:4 | E3+B3:4 | D3+A3:4 | G3+B3:4 | E3+B3:4 | A2+E3:4"
+    A1 = "r:2 A5:.5 F#5:.5 E5:1 | D5:3 r:1 | r:1 B4:.5 D5:.5 E5:2 | r:4 | r:2 A5:.5 B5:.5 F#5:1 | E5:2 r:2 | r:1 G#5:.5 F#5:.5 E5:1 D5:1 | r:4"
+    A2 = "r:2 F#5:.5 A5:.5 D6:1 | C#6:2 A5:2 | r:1 G#5:.5 A5:.5 B5:2 | r:4 | r:2 E6:.5 D6:.5 A5:1 | B5:3 r:1 | r:1 F#5:.5 E5:.5 D5:2 | r:4"
+    DROPS = "C#6:.5 r:1.5 A5:.5 r:1.5 | F#5:2 r:2 | E6:.5 r:1 D6:.5 r:2 | B5:4 | r:4 | G#5:.5 r:1.5 E5:2 | r:4 | r:4"
+    s.melody('pno', 0, "r:4 | D3+A3:4 | r:4 | G3+D4:4", 46)
+    s.melody('pno', 4, LH, 44); s.melody('pno', 4, A1, 64)
+    s.pads('pad', 4, "D | G | Bm | Em | D | G | Em | A", 30, 50); s.swell('pad', 16, 44, 40, 70)
+    s.melody('pno', 12, "r:4 | r:4 | r:4 | r:4", 1)                                   # the field breathes
+    s.melody('pno', 16, LH, 42); s.melody('pno', 16, A2, 62); s.melody('cel', 16, DROPS, 40)
+    s.pads('pad', 16, "D | G | Bm | Em | D | G | Em | A", 28, 50)
+    s.melody('pno', 24, "r:4 | r:4 | r:4 | r:4", 1)
+    s.melody('pno', 28, "D3+A3:4 | G3+D4:4 | E3+B3:4 | D3+A3:4", 40); s.melody('pno', 28, "r:2 A5:.5 F#5:.5 E5:1 | D5:4 | r:2 G#5:.5 A5:.5 E5:1 | D5:4", 56)
+    s.swell('pad', 28 * 4, 32 * 4, 60, 10)
+    return s
+
+
+def song_secret():
+    """3.10.7 a found secret: a bright little figure on celesta and harp rising to an open D (add9), bells on top."""
+    s = Song('secret', 112, 4, seed=5)
+    s.track('cel', CELESTA, 0, 100, 60, 110); s.track('harp', HARP, 1, 96, 50, 110); s.track('bell', BELLS, 2, 80, 76, 115)
+    s.melody('cel', 0, "D5:.25 F#5:.25 A5:.25 E5:.25 B5:.25 G#5:.25 C#6:.5 | D6:2 r:2", 92)
+    s.melody('harp', 0, "D4:.25 A4:.25 F#5:.25 r:1.25 | D3+A3+E4+F#4:2 r:2", 78)
+    s.melody('bell', 1, "A6:2 r:2", 60)
+    return s
+
 SONGS = {
     'title': lambda: song_title('title', 72), 'credits': lambda: song_title('credits', 70, credits=True), 'greenhaven': song_greenhaven,
     'village': song_village, 'elderwood': song_elderwood, 'frostheim': song_frostheim, 'ashen': song_ashen, 'highcrowns': song_highcrowns,
     'shadows': song_shadows, 'night': song_night, 'dungeon': song_dungeon, 'combat': song_combat, 'boss': song_boss, 'studio': song_studio,
     'sands': song_sands, 'coast': song_coast, 'realm': song_realm, 'steppe': song_steppe, 'jungle': song_jungle,
+    'plaines': song_plaines, 'secret': song_secret,   # 3.10.7
 }
 
 

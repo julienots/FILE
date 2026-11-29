@@ -391,6 +391,7 @@ void Game::renderWorld(float dt) {
     }
     renderFish();   // 3.5.0
     renderFallingTrees();   // 3.6.0
+    renderLumi();   // 3.10.7
     renderCellarHatch();    // 3.6.0
     renderFairBunting();    // 3.9.0
     renderBirds();          // 3.7.0
