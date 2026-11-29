@@ -2,6 +2,26 @@
 
 Jeu de course 3D pour mobile (navigateur ou application Android), jouable au tactile, au clavier ou à la manette.
 
+## Nouveautés de la 3.0
+
+Grande refonte graphique, carte du monde ouvert et compte-tours.
+
+- **Ombres en temps réel** : le soleil projette de vraies ombres (voitures, arbres découpés feuille par feuille, fermes, éoliennes, immeubles, portiques) sur la route, le terrain, l'herbe et les feuillages. La zone couverte suit la voiture et s'avance dans le sens du regard. Elle est recalée sur la grille des texels pour éviter tout scintillement, avec une pénombre douce (12 échantillons tournés à chaque pixel). L'ombre est calculée une seule fois par image, même avec le reflet de la route. Elle est coupée la nuit, sous l'orage, dans le brouillard et dans les tempêtes, quand la lumière n'est pas franche (`src/rendu.js`).
+- **Niveau de graphismes Ultra** : carte d'ombre 4096 sur 150 m autour de la voiture, reflets de la route plus fins, plus d'herbe, environnement 512. Avec Élevés, l'ombre est en 2048. Avec Moyens, en 1024 (seules les voitures projettent), plus un anticrénelage FXAA. Bas : pas d'ombre.
+- **Peinture réaliste** : base moins métallique sous un vernis épais et lisse. Les carrosseries ressemblent à de la vraie peinture, et non plus à du chrome liquide. Les paillettes restent.
+- **Ciel** : nuages en volume (densité déformée, bords bourgeonnants), face éclairée claire, ventre gris bleuté, liseré argenté quand le soleil est derrière.
+- **Image** : netteté adaptative (gravillons, joints, détails des carrosseries, sans halo, atténuée pendant le flou de vitesse). Nouvel étalonnage « cinéma » : vibrance, ombres légèrement froides, hautes lumières chaudes, courbe en S douce.
+- **Compte-tours** : cadran en verre fumé, régime en arc lumineux (bleu, puis ambre, puis rouge en zone rouge), rapport engagé qui clignote au rupteur. Au tactile, il est compact entre les boutons. Au clavier ou à la manette, les boutons tactiles disparaissent et un grand compteur s'affiche dans le coin bas droit.
+- **Carte du monde ouvert** (Vallée Ouverte, bouton CARTE, touche M ou bouton Vue de la manette) : fond de carte dessiné d'après le vrai terrain (relief ombré, courbes de niveau, prés, champs de blé, lacs, bois arbre par arbre, route, fermes, éoliennes, quadrillage kilométrique, limite de la vallée). On zoome à la molette, au pincement ou avec + et −, et on se déplace en glissant, aux flèches ou au stick. Le jeu est en pause pendant qu'on regarde la carte.
+  - **Balise GPS** : touche n'importe quel point de la carte. L'itinéraire suit la route dans le sens le plus court, puis finit en pointillés à travers champs. Il s'affiche sur la carte et sur le radar, avec la distance restante. Une colonne de lumière marque l'arrivée dans le monde.
+  - **Voyage rapide** vers n'importe quel lieu, activité ou balise.
+- **Radar circulaire** : il tourne avec la voiture (l'avant toujours en haut, le nord indiqué) et zoome en arrière avec la vitesse. Il montre la route, l'itinéraire, les activités, la circulation et la balise.
+- **Activités** dans la Vallée Ouverte, chacune avec trois étoiles, un record gardé et des crédits à chaque nouvelle étoile :
+  - **6 radars de vitesse** sur les longues lignes droites (150, 200 et 250 km/h), avec un portique orange « RADAR ».
+  - **4 zones de dérapage** dans les enchaînements de virages (400, 1 000 et 2 000 points), entre deux portiques violets.
+  - Le résultat s'affiche dans un bandeau animé.
+- **APK** : versionCode 26. La clé de signature de la 2.6.1 n'étant plus disponible, l'APK 3.0 est signé avec une nouvelle clé. Pour l'installer, il faut d'abord désinstaller l'ancienne version (les réglages et records locaux repartent de zéro).
+
 ## Nouveautés de la 2.6.1
 
 - **La voiture ne rentre plus dans le terrain** : elle lit maintenant la hauteur des triangles réellement dessinés (écart mesuré : 0,1 mm) au lieu de la formule du relief, qui différait du terrain affiché de plusieurs dizaines de centimètres dans les creux et sur les bosses. L'herbe et la caméra utilisent la même hauteur.
@@ -75,7 +95,7 @@ Au lancement, l'emblème SuperEssence (goutte d'essence dorée) se dessine, puis
 - **Élimination** : toutes les 20 secondes, le dernier est éliminé.
 - **Course à bonus** : des caisses sur la piste donnent l'un des 21 pouvoirs (voir plus bas). Le pictogramme de l'objet tenu s'affiche à l'écran et flotte au-dessus de chaque voiture qui en porte un.
 - **Foot Turbo** : match de foot en voiture, de 1 contre 1 à 3 contre 3, avec boost, saut, double saut et vol.
-- **Balade libre** : Vallée Ouverte (monde ouvert de 7 km sur 5, on roule partout), Route des Prés (6 km avec circulation) ou Ligne Droite (8 km sans aucune voiture).
+- **Balade libre** : Vallée Ouverte (monde ouvert de 11 km sur 8, on roule partout, avec carte, balise GPS, radars de vitesse et zones de dérapage), Route des Prés (6 km avec circulation) ou Ligne Droite (8 km sans aucune voiture).
 - **Atelier** : trois circuits à créer soi-même, entièrement réglés par des nombres.
 - **Garage** : 23 voitures (dont 2 volantes et 6 hypercars suralimentées) et 4 motos à acheter, réglages à améliorer, moteur extrême.
 - **Ligne de trajectoire** : en option (écran de course, Grand Prix, options, bouton LIGNE ou touche L). La meilleure ligne du circuit est dessinée devant la voiture : verte quand on peut accélérer, jaune quand il faut lever le pied, rouge quand il faut freiner. Elle est calculée pour le véhicule choisi (`src/ligne.js`).

@@ -18,6 +18,7 @@ import * as music from './music.js';
 import { CHAMPS, REGLES_BASE, defautCustom, borner, circuitDe } from './custom.js';
 import * as audio from './audio.js';
 import { attachSun, updateSun, shadowize, SH } from './rendu.js';
+import { drawRadar, WorldMap, mapImage } from './carte.js';
 
 const $ = (id) => document.getElementById(id);
 const clamp = THREE.MathUtils.clamp;
@@ -1073,6 +1074,7 @@ function padNav(dx, dy) {
 function pollPad(dt) {
   let g = null;
   try { const gps = navigator.getGamepads ? navigator.getGamepads() : []; for (const x of gps) if (x && x.connected && x.buttons.length >= 10) { g = x; break; } } catch (e) { g = null; }
+  pad.g = g;
   if (!g) { pad.steer = pad.gas = pad.brake = 0; pad.boost = pad.act = pad.drift = false; return; }
   const val = (i) => { const b = g.buttons[i]; return b ? Math.max(b.value || 0, b.pressed ? 1 : 0) : 0; };
   const hit = (i) => val(i) > 0.5 && !pad.prev[i];
@@ -1083,7 +1085,11 @@ function pollPad(dt) {
   pad.steer = steer; pad.gas = Math.max(val(7), actMode ? 0 : val(0)); pad.brake = val(6); pad.drift = val(2) > 0.5; pad.fly = val(4) > 0.5;
   pad.boost = val(1) > 0.5 || val(5) > 0.5; pad.act = actMode && (val(0) > 0.5 || val(4) > 0.5);
   if (!pad.used && (Math.abs(steer) > 0.3 || g.buttons.some(b => b.pressed))) { pad.used = true; app.classList.add('pad'); audio.initAudio(); }
-  if (mode === 'race' || mode === 'count') {
+  if (OW.open) {   // carte : stick pour se déplacer, gâchettes pour zoomer, A pour poser la balise, Y pour le voyage rapide, B ou Vue pour fermer
+    pad.steer = pad.gas = pad.brake = 0; pad.boost = pad.act = pad.drift = false;
+    if (hit(1) || hit(8)) closeMap(); else if (hit(0)) worldMap.tapCenter(); else if (hit(3) && worldMap.sel) travelTo(worldMap.sel.x, worldMap.sel.z);
+  } else if (mode === 'race' || mode === 'count') {
+    if (hit(8) && mode === 'race') openMap();
     if (hit(9) && mode === 'race') togglePause();
     if (hit(3)) toggleView();
     if (hit(12)) radioStation(1); if (hit(13)) radioSkip();
@@ -1262,7 +1268,7 @@ function buildOptions() {
   chips($('o-mus'), [['off', 'Coupée'], ...music.STATIONS.map(s => [s.id, s.nom + (s.freq ? ' ' + s.freq : '')])], () => opts.radio, (v) => { opts.radio = v; store.set('opts', opts); audio.initAudio(); music.setVolume(opts.volMus); if (v === 'off') music.stop(); else music.play(v); radioText(); });
   persoInfo();
   chips($('o-vol'), [[0.25, '25 %'], [0.5, '50 %'], [0.75, '75 %'], [1, '100 %']], () => opts.volMus, (v) => { opts.volMus = v; store.set('opts', opts); music.setVolume(v); });
-  $('o-info').textContent = 'Manette : gâchette droite pour accélérer, gâchette gauche pour freiner, X pour déraper, B pour le boost, A pour sauter ou lancer un objet, Y pour changer de vue, croix haut pour changer de station, croix bas pour le morceau suivant, Start pour la pause. Voiture volante : Espace ou LB pour monter. Clavier : R pour la station, T pour le morceau, flèches ou ZQSD, Maj pour le boost, Ctrl ou V pour déraper (Espace aussi hors Foot et Bonus), Espace pour sauter ou lancer un objet, C pour la vue, L pour la ligne de trajectoire.';
+  $('o-info').textContent = 'Manette : gâchette droite pour accélérer, gâchette gauche pour freiner, X pour déraper, B pour le boost, A pour sauter ou lancer un objet, Y pour changer de vue, croix haut pour changer de station, croix bas pour le morceau suivant, Start pour la pause. Voiture volante : Espace ou LB pour monter. Clavier : R pour la station, T pour le morceau, flèches ou ZQSD, Maj pour le boost, Ctrl ou V pour déraper (Espace aussi hors Foot et Bonus), Espace pour sauter ou lancer un objet, C pour la vue, L pour la ligne de trajectoire. Monde ouvert : M (ou le bouton Vue de la manette) ouvre la carte ; on y pose une balise GPS d\'un toucher, d\'un clic, avec Entrée ou A, et F ou Y lance le voyage rapide.';
 }
 function changeQuality() {
   pickQuality(); setupPost();
@@ -1274,6 +1280,7 @@ function hudFor(type) {
   $('h-posbox').hidden = !race; $('h-lapbox').hidden = type === 'foot' || type === 'elim';
   $('h-laplabel').textContent = type === 'free' ? 'Distance' : 'Tour'; $('h-lapsfx').hidden = type === 'free';
   $('score').hidden = type !== 'foot'; $('mini').hidden = type === 'foot';
+  { const ow = type === 'free' && T && T.def.ouvert; $('bcarte').hidden = !ow; $('mini').classList.toggle('radar', !!ow); $('actban').hidden = true; if (ow) { buildActs(); mapImage(world); } else OW.acts = []; }
   const vole = player && player.fly && type !== 'foot' && type !== 'items';
   $('k-act').hidden = !(type === 'foot' || type === 'items' || vole); $('k-actl').textContent = type === 'foot' ? 'SAUT' : vole ? 'VOL' : 'OBJET'; $('h-icon').hidden = true; $('ink').hidden = true;
   $('k-boost').hidden = type === 'items'; $('boostbar').hidden = type === 'items'; $('bligne').hidden = type === 'foot' || type === 'free';
@@ -1490,7 +1497,7 @@ function startDemo() {
   mode = 'menu'; chaseSnap = true;
 }
 function toMenu() {
-  edApply(); gpEnd();
+  closeMap(); setWaypoint(null); edApply(); gpEnd();
   if (!owned(CARS[selCar])) { selCar = CARS.findIndex(c => c.id === store.get('car', '') && owned(c)); if (selCar < 0) selCar = CARS.findIndex(owned); }
   startDemo(); refreshMenu(); refreshCash(); show('menu'); audio.engine(null); audio.skid(0); audio.scrape(0); music.setDuck(1);
 }
@@ -1517,6 +1524,7 @@ function showGains() {
 // quitter ou recommencer une balade libre : la distance et les dérapages sont payés
 function settleFree() { if (G.type === 'free' && (mode === 'race' || mode === 'pause')) { const g = payout(); if (g && g.tot) toast('Balade : +' + cr(g.tot)); } }
 function startGame(type) {
+  closeMap(); setWaypoint(null);
   if (!gp.on) store.set('setup', setup); store.set('car', CARS[selCar].id);
   show('loading'); $('loadmsg').textContent = type === 'foot' ? 'Foot Turbo' : type === 'free' ? (setup.route === 'ligne' ? ROUTE_LIGNE : setup.route === 'monde' ? ROUTE_MONDE : ROUTE_LIBRE).nom : TRACKS[setup.track].nom;
   setTimeout(() => {
@@ -1641,6 +1649,7 @@ $('r-again').onclick = () => startGame(G.type);
 let backAt = 0;
 window.__nnBack = () => {
   const now = performance.now(); if (now - backAt < 350) return true; backAt = now;
+  if (OW.open) { closeMap(); return true; }
   if (mode === 'race' || mode === 'pause') { togglePause(); return true; }
   if (mode === 'count') return true;
   if (mode === 'finished') { toMenu(); return true; }
@@ -1654,6 +1663,7 @@ window.__nnResume = () => { audio.suspend(false); music.pauseAll(false); };
 // ---------- mini-carte ----------
 const mini = $('mini'), mg = mini.getContext('2d');
 function drawMini() {
+  if (isOpenWorld()) return;   // monde ouvert : radar circulaire dessiné à chaque image
   mg.clearRect(0, 0, 192, 192);
   mg.shadowBlur = 0;
   drawPath(mg, T, 192, 192, 16, 'rgba(0,0,0,0.55)', 14);
@@ -1965,8 +1975,12 @@ function frame(now) {
     if (countT <= 0) { mode = 'race'; raceTime = 0; setTimeout(() => { $('count').hidden = true; }, 700); }
     engineSound(playerInput().gas);
   } else if (mode === 'race' || mode === 'finished') {
+    const pIdx = player.idx;
     if (G.type === 'foot') { if (mode === 'race') simSteps(dt, stepFoot); } else simSteps(dt, simulate);
     syncVisuals(dt);
+    stepActs(dt, pIdx);
+    if (isOpenWorld()) { OW.routeT -= dt; if (OW.wp && OW.routeT <= 0) { OW.routeT = 0.4; computeRoute(); }
+      drawRadar(mg, 192, world, { player, range: 300 + clamp(Math.abs(player.v) * 2.2, 0, 260), route: OW.route, acts: OW.acts, traffic: G.traffic, wp: OW.wp }); }
     if (mode !== 'race') { demoAng += dt * 0.3; orbitCam(player, player.h + Math.PI + Math.sin(demoAng) * 0.8, 7, 2.0, 0); }
     else if (G.type === 'foot') { ballCam(player, dt, chaseSnap); chaseSnap = false; }
     else chaseCam(player, dt, false);
@@ -1997,6 +2011,7 @@ function frame(now) {
     if (mode === 'race') $('h-drift').textContent = G.dr.cur >= 20 ? 'DÉRAPAGE ' + Math.round(G.dr.cur) : '';
     if (flashT > 0) { flashT -= dt; if (flashT <= 0) $('h-msg').textContent = ''; }
   }
+  if (OW.open) stepMapInput(dt, pad.g); if (OW.beacon && OW.beacon.visible) OW.beacon.material.uniforms.time.value = time;
   stepStorm(dt); stepBend(dt);
   audio.offroad(mode === 'race' && player && player.offroad && player.y < 0.05 && Math.abs(player.v) > 3 ? clamp(Math.abs(player.v) / 45, 0.15, 0.8) * (1 + 0.4 * player.wheat) : 0);
   if (pudMat) pudMat.uniforms.time.value = time;
@@ -2040,6 +2055,123 @@ function frame(now) {
   if (window.__shot) { window.__shot = false; window.__ready = true; }
 }
 
+// ---------- monde ouvert : carte, balise GPS, activités ----------
+// Activités posées sur la route de la Vallée Ouverte : radars de vitesse (sur les longues lignes droites) et zones de dérapage
+// (dans les enchaînements de virages). Chacune a trois étoiles à décrocher ; les records sont gardés et rapportent des crédits.
+const OW = { acts: [], wp: null, route: null, routeT: 0, beacon: null, open: false, prevMode: 'race', zone: null, gpsT: 0 };
+const actRec = store.get('acts', {});
+const RADAR_NOMS = ['Radar des Peupliers', 'Radar du Moulin', 'Radar de la Plaine', 'Radar des Granges', 'Radar du Lac', 'Radar des Crêtes'];
+const DERIVE_NOMS = ['Dérapage des Lacets', 'Dérapage du Vallon', 'Dérapage des Vergers', 'Dérapage du Col'];
+const isOpenWorld = () => G.type === 'free' && T && T.def.ouvert;
+function buildActs() {
+  OW.acts = []; OW.zone = null;
+  const N = T.N, win = (i, n) => { let a = 0; for (let k = -n; k <= n; k++) a += Math.abs(T.k[(i + k + N) % N]); return a; };
+  const pickSpots = (count, score, gap) => { const out = []; const cand = []; for (let i = 0; i < N; i += 5) cand.push([score(i), i]); cand.sort((a, b) => b[0] - a[0]);
+    for (const [, i] of cand) { if (out.length >= count) break; if (Math.min(i, N - i) < 60) continue; if (out.every(j => Math.min(Math.abs(i - j), N - Math.abs(i - j)) > gap)) out.push(i); } return out.sort((a, b) => a - b); };
+  const exist = (i) => OW.acts.some(a => Math.min(Math.abs(a.idx - i), N - Math.abs(a.idx - i)) < N / 30);
+  pickSpots(6, i => -win(i, 60), N / 9).forEach((i, n) => { T.point(i, 0, tmp);
+    OW.acts.push({ type: 'radar', id: 'r' + n, idx: i, x: tmp.x, z: tmp.z, nom: RADAR_NOMS[n % 6], desc: 'Radar de vitesse : passe le plus vite possible', paliers: [150, 200, 250], fmt: (v) => Math.round(v) + ' km/h' }); });
+  pickSpots(4, i => win(i, 70), N / 7).filter(i => !exist(i)).forEach((i, n) => { const L = 140; T.point(i, 0, tmp);   // zone de 280 points de route (~840 m)
+    OW.acts.push({ type: 'derive', id: 'd' + n, idx: i, i0: (i - L + N) % N, i1: (i + L) % N, x: tmp.x, z: tmp.z, nom: DERIVE_NOMS[n % 4], desc: 'Zone de dérapage : enchaîne les glisses', paliers: [400, 1000, 2000], fmt: (v) => Math.round(v).toLocaleString('fr-FR') + ' pts' }); });
+  for (const a of OW.acts) { a.best = actRec[a.id] || 0; a.stars = () => a.paliers.filter(p => a.best >= p).length; }
+  // portiques au bord de la route : radar orange, entrée et sortie des zones de dérapage en violet
+  const panel = (txt, col) => { const cv = document.createElement('canvas'); cv.width = 256; cv.height = 64; const g = cv.getContext('2d'); g.fillStyle = '#0b0c12'; g.fillRect(0, 0, 256, 64); g.strokeStyle = col; g.lineWidth = 6; g.strokeRect(3, 3, 250, 58);
+    g.fillStyle = col; g.font = 'italic 700 34px "Chakra Petch", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(txt, 128, 34); const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t; };
+  const gate = (i, txt, col) => { const w = T.half + 2.2, h = T.heading(i), gy = groundAt(T.px[i], T.pz[i], i), grp = new THREE.Group();
+    const post = new THREE.MeshStandardMaterial({ color: 0x2a2c33, metalness: 0.8, roughness: 0.35 });
+    for (const sd of [-1, 1]) { const m = new THREE.Mesh(new THREE.BoxGeometry(0.35, 6.4, 0.35), post); m.position.set(sd * w, 3.2, 0); grp.add(m); }
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(w * 2 + 0.6, 0.5, 0.5), post); bar.position.y = 6.2; grp.add(bar);
+    const pm = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 1.4), new THREE.MeshBasicMaterial({ map: panel(txt, col), color: new THREE.Color(1.6, 1.6, 1.6), side: THREE.DoubleSide })); pm.position.set(0, 7.3, 0); grp.add(pm);
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(w * 2 + 0.6, 0.12, 0.6), new THREE.MeshBasicMaterial({ color: new THREE.Color(col).multiplyScalar(3) })); strip.position.y = 5.92; grp.add(strip);
+    grp.position.set(T.px[i], gy, T.pz[i]); grp.rotation.y = h; objs.add(grp); if (Q.shadow) shadowize(grp, true); };
+  for (const a of OW.acts) { if (a.type === 'radar') gate(a.idx, 'RADAR', '#ff8a1f'); else { gate(a.i0, 'DÉRAPAGE', '#c04bff'); gate(a.i1, 'FIN DE ZONE', '#c04bff'); } }
+}
+// a franchi le point de route i entre deux images (dans un sens ou dans l'autre)
+const crossed = (p0, p1, i) => { const N = T.N, d = ((p1 - p0) % N + N * 1.5) % N - N / 2; if (Math.abs(d) > 40 || d === 0) return false; const a = ((i - p0) % N + N) % N, b = ((i - p1) % N + N) % N; return d > 0 ? (a > 0 && a <= d) : (b > 0 && b <= -d); };
+const inSpan = (i, a, b) => a <= b ? i >= a && i <= b : i >= a || i <= b;
+function actResult(a, v) {
+  const before = a.stars(), rec = v > a.best; if (rec) { a.best = v; actRec[a.id] = v; store.set('acts', actRec); }
+  const st = a.stars(), gain = rec ? Math.max(0, st - before) * 750 + (st ? 150 : 0) : 0;
+  if (gain) { eco.cash += gain; saveEco(); refreshCash(); }
+  showBanner(a, v, st, rec, gain);
+  if (rec && st > before) audio.chime(); else audio.beep(rec ? 880 : 520, 0.15);
+}
+let bannerT = 0;
+function showBanner(a, v, st, rec, gain) {
+  const el = $('actban'); el.className = 'act-' + a.type; el.hidden = false; bannerT = 4.5;
+  el.innerHTML = `<small>${a.nom}</small><b>${a.fmt(v)}</b><span>${[0, 1, 2].map(k => k < st ? '★' : '☆').join('')}</span><em>${rec ? 'Nouveau record' + (gain ? ' · +' + cr(gain) : '') : 'Record : ' + a.fmt(a.best)}</em>`;
+}
+function stepActs(dt, prevIdx) {
+  if (bannerT > 0) { bannerT -= dt; if (bannerT <= 0) $('actban').hidden = true; }
+  if (!isOpenWorld() || mode !== 'race' || !player) return;
+  const p = player, lat = Math.abs(T.lateral(p.x, p.z, p.idx));
+  for (const a of OW.acts) {
+    if (a.type === 'radar' && lat < T.half + 8 && crossed(prevIdx, p.idx, a.idx)) actResult(a, Math.abs(p.v) * 3.6);
+    if (a.type === 'derive') {
+      const inside = inSpan(p.idx, a.i0, a.i1) && lat < T.half + 14;
+      if (inside && OW.zone !== a) { OW.zone = a; a.start = G.dr.total + G.dr.cur; a.cnt = 0; flash(a.nom + ' : dérape !'); }
+      if (OW.zone === a) { a.cnt = Math.max(a.cnt, G.dr.total + G.dr.cur - a.start); $('h-drift').textContent = 'ZONE ' + Math.round(a.cnt);
+        if (!inside) { OW.zone = null; if (a.cnt > 20) actResult(a, a.cnt); } }
+    }
+  }
+}
+// balise GPS : itinéraire par la route (dans le sens le plus court), puis tout droit jusqu'au point s'il est dans les champs
+function nearestRoad(x, z) { let bi = 0, bd = 1e18; for (let i = 0; i < T.N; i += 2) { const dx = x - T.px[i], dz = z - T.pz[i], d = dx * dx + dz * dz; if (d < bd) { bd = d; bi = i; } } return [bi, Math.sqrt(bd)]; }
+function setWaypoint(x, z) {
+  if (x === null || x === undefined) { OW.wp = null; OW.route = null; if (OW.beacon) OW.beacon.visible = false; $('h-gps').hidden = true; if (OW.open) worldMap.draw(); return; }
+  const [j, d] = nearestRoad(x, z); OW.wp = [x, z, j, d]; computeRoute();
+  if (!OW.beacon) {
+    OW.beacon = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.4, 260, 16, 1, true), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
+      uniforms: { time: { value: 0 } }, vertexShader: 'varying vec2 vU; void main(){ vU = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+      fragmentShader: 'uniform float time; varying vec2 vU; void main(){ float a = (1.0 - vU.y) * (0.55 + 0.45*sin(vU.y*40.0 - time*6.0)) * (0.6 + 0.4*abs(sin(vU.x*3.1416))); gl_FragColor = vec4(vec3(0.1, 0.9, 1.0)*1.8*a, a); }' }));
+    OW.beacon.layers.set(1); OW.beacon.frustumCulled = false; OW.beacon.userData.keep = true; scene.add(OW.beacon);
+  }
+  OW.beacon.position.set(x, groundAt(x, z, j) + 130, z); OW.beacon.visible = true;
+  if (OW.open) worldMap.draw();
+}
+function computeRoute() {
+  if (!OW.wp || !player) return;
+  const N = T.N, i0 = player.idx, j = OW.wp[2], fwd = ((j - i0) % N + N) % N, dir = fwd <= N / 2 ? 1 : -1, n = dir > 0 ? fwd : N - fwd, idx = [];
+  for (let k = 0; k <= n; k += 3) idx.push(((i0 + dir * k) % N + N) % N); idx.push(j);
+  OW.route = { idx, end: OW.wp[3] > T.half + 6 ? [OW.wp[0], OW.wp[1]] : null, len: n * T.ds + (OW.wp[3] > T.half + 6 ? OW.wp[3] : 0) };
+  const g = $('h-gps'); g.hidden = false;
+  const left = Math.hypot(OW.wp[0] - player.x, OW.wp[1] - player.z) < 25 ? 0 : OW.route.len;
+  g.textContent = left ? '◆ ' + (left / 1000).toLocaleString('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' km' : '◆ Arrivé';
+  if (!left) { flash('Destination atteinte'); setWaypoint(null); audio.chime(); }
+}
+function travelTo(x, z) {
+  const [j] = nearestRoad(x, z); T.point(j, 2.3, tmp);
+  Object.assign(player, { x: tmp.x, z: tmp.z, h: T.heading(j), idx: j, v: 0, u: 0, y: 0, vy: 0, driftA: 0, spinT: 0 }); player.total = j;
+  trail.length = 0; skids.clear(); fx.clear(); chaseSnap = true; OW.zone = null;
+  closeMap(); flash('Voyage rapide'); computeRoute();
+}
+const worldMap = new WorldMap($('carte'), {
+  state: () => ({ world, player, traffic: G.traffic, acts: OW.acts, route: OW.route, wp: OW.wp }),
+  waypoint: (x, z) => setWaypoint(x, z), travel: (x, z) => travelTo(x, z), close: () => closeMap(),
+});
+function openMap() {
+  if (!isOpenWorld() || OW.open || !(mode === 'race' || mode === 'pause')) return;
+  if (mode === 'pause') togglePause();
+  OW.open = true; OW.prevMode = mode; mode = 'map'; audio.engine(null); audio.skid(0); audio.scrape(0); audio.offroad(0);
+  $('cm-title').textContent = T.def.nom; worldMap.cross = app.classList.contains('pad') || app.classList.contains('kb'); worldMap.open();
+}
+function closeMap() { if (!OW.open) return; OW.open = false; $('carte').hidden = true; mode = OW.prevMode === 'map' ? 'race' : OW.prevMode; last = performance.now(); }
+$('bcarte').onclick = openMap;
+addEventListener('keydown', (e) => {
+  if (e.code === 'KeyM' && e.target.tagName !== 'INPUT') { if (OW.open) closeMap(); else openMap(); return; }
+  if (!OW.open) return;
+  if (e.code === 'Escape') { closeMap(); e.stopImmediatePropagation(); }
+  else if (e.code === 'Enter' || e.code === 'Space') worldMap.tapCenter();
+  else if (e.code === 'KeyF' && worldMap.sel) travelTo(worldMap.sel.x, worldMap.sel.z);
+}, true);
+const mapKeys = {}; addEventListener('keydown', (e) => { mapKeys[e.code] = true; }); addEventListener('keyup', (e) => { mapKeys[e.code] = false; });
+function stepMapInput(dt, g) {
+  let dx = (mapKeys.ArrowRight || mapKeys.KeyD ? 1 : 0) - (mapKeys.ArrowLeft || mapKeys.KeyA || mapKeys.KeyQ ? 1 : 0), dy = (mapKeys.ArrowDown || mapKeys.KeyS ? 1 : 0) - (mapKeys.ArrowUp || mapKeys.KeyW || mapKeys.KeyZ ? 1 : 0);
+  let dz = (mapKeys.Equal || mapKeys.NumpadAdd ? 1 : 0) - (mapKeys.Minus || mapKeys.NumpadSubtract || mapKeys.Digit6 ? 1 : 0);
+  if (g) { const ax = g.axes[0] || 0, ay = g.axes[1] || 0; if (Math.abs(ax) > 0.15) dx += ax; if (Math.abs(ay) > 0.15) dy += ay; const b = (i) => g.buttons[i] ? g.buttons[i].value || (g.buttons[i].pressed ? 1 : 0) : 0; dz += b(7) - b(6); }
+  if (dx || dy || dz) worldMap.nudge(dx, dy, dz, dt);
+}
+
 // ---------- compte-tours ----------
 // arc de 240° (de 7 h à 5 h) ; régime simulé d'après le rapport : il grimpe dans chaque rapport et retombe au passage du suivant
 const TACHO = { A0: 150, SWEEP: 240, R: 82, L: 0, rpm: 0.1, gearTxt: '', red: false };
@@ -2069,7 +2201,7 @@ function tachoUpdate(c, dt) {
 
 // ---------- démarrage ----------
 window.__nn = {
-  SH, get mode() { return mode; }, get cars() { return cars; }, get T() { return T; }, get world() { return world; }, setup, opts, G, ball, scene, camera, renderer,
+  SH, OW, openMap() { openMap(); }, travel(x, z) { travelTo(x, z); }, setWaypoint(x, z) { setWaypoint(x, z); }, get mode() { return mode; }, get cars() { return cars; }, get T() { return T; }, get world() { return world; }, setup, opts, G, ball, scene, camera, renderer,
   // avance la simulation sans rendu (tests)
   run(seconds, step = 1 / 60) {
     for (let t = 0; t < seconds; t += step) simSteps(step, G.type === 'foot' ? stepFoot : simulate);

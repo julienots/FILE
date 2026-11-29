@@ -311,6 +311,7 @@ function distanceField(T, cx, cz, half, cell) {
 
 export function buildWorld(def, renderer, q) {
   let sunLight = null;   // soleil qui projette les ombres (jour seulement)
+  const pois = [];       // monde ouvert : lieux affichés sur la carte (fermes, éoliennes)
   let ground = null, lakeDepth = () => 0, lakeList = []; const solids = []; const setGround = (f) => { ground = f; };   // monde ouvert : hauteur du sol (x, z, distance à la route) et obstacles fixes [x, z, rayon]
   seed = 1337 + def.id.length * 7919 + def.pts.length * 104729;
   const th = def.theme, city = th.env !== 'nature';
@@ -935,7 +936,7 @@ export function buildWorld(def, renderer, q) {
       };
       // fermes : un corps de logis, une grange, un hangar, des bottes de foin dans le pré voisin
       for (const f of [0.03, 0.12, 0.2, 0.3, 0.39, 0.5, 0.58, 0.67, 0.76, 0.86, 0.94]) {
-        const sp = spotNear(f, 45, 280, 30); if (!sp) continue; const [x, z, a] = sp, ca = Math.cos(a), sa = Math.sin(a);
+        const sp = spotNear(f, 45, 280, 30); if (!sp) continue; const [x, z, a] = sp, ca = Math.cos(a), sa = Math.sin(a); pois.push({ t: 'ferme', x, z, a });
         house(x, z, a, 11 + rnd2() * 4, 7.5, 5.6, false);
         house(x + ca * 18 + sa * 6, z - sa * 18 + ca * 6, a + Math.PI / 2, 16, 10, 6.5, true);
         if (rnd2() < 0.7) house(x - ca * 15 + sa * 10, z + sa * 15 + ca * 10, a, 8, 6.5, 3.6, false);
@@ -956,7 +957,7 @@ export function buildWorld(def, renderer, q) {
         gs.push(new THREE.SphereGeometry(1.4, 12, 8).scale(1, 1, 1.6)); return mergeGeometries(gs.map(g => g.toNonIndexed())); })();
       disposables.push(bladeGeo, white2);
       for (const f of [0.05, 0.15, 0.26, 0.35, 0.47, 0.56, 0.66, 0.74, 0.85, 0.95]) {
-        const sp = spotNear(f, 380, 760, 12); if (!sp) continue; const [x, z] = sp, y = heightAt(x, z) - 1;
+        const sp = spotNear(f, 380, 760, 12); if (!sp) continue; const [x, z] = sp, y = heightAt(x, z) - 1; pois.push({ t: 'eolienne', x, z });
         towers.push(new THREE.CylinderGeometry(1.0, 1.9, 72, 14).translate(x, y + 36, z), new THREE.BoxGeometry(2.6, 3, 7).translate(x, y + 73, z + 0.5));
         const rot = new THREE.Mesh(bladeGeo, white2); rot.position.set(x, y + 73, z - 3.4); rot.rotation.z = rnd2() * 6; group.add(rot); rotors.push([rot, 0.55 + rnd2() * 0.3]);
         solids.push([x, z, 2.2]); placed.push([x, z, 14]);
@@ -1206,6 +1207,6 @@ export function buildWorld(def, renderer, q) {
   };
   const update = (cam, dt, time, hint) => { sky.position.set(cam.position.x, 0, cam.position.z); for (const u of updaters) u(cam, dt, time, hint); };   // le ciel suit la caméra (sinon il disparaît loin du centre)
   const dispose = () => { for (const d of disposables) d.dispose && d.dispose(); road.dispose && road.dispose(); if (env) env.dispose(); };
-  return { sunLight, ground, solids, lakeDepth: (x, z) => lakeDepth(x, z), lakes: lakeList, T, group, fog, road, rain, updateRain, update, captureEnv: capture, dispose, theme: th, bend, fieldAt, day: (!city && !th.nuit) || !!th.jourVille, lights: th.phares ?? city, sun: th.sun ? [th.sun.dir[0], th.sun.dir[2]] : null,
+  return { sunLight, pois, bounds: { cx, cz, R }, heightAt: (x, z) => ground ? ground(x, z, 999) : 0, ground, solids, lakeDepth: (x, z) => lakeDepth(x, z), lakes: lakeList, T, group, fog, road, rain, updateRain, update, captureEnv: capture, dispose, theme: th, bend, fieldAt, day: (!city && !th.nuit) || !!th.jourVille, lights: th.phares ?? city, sun: th.sun ? [th.sun.dir[0], th.sun.dir[2]] : null,
     sunDir: th.sun ? new THREE.Vector3().fromArray(th.sun.dir).normalize() : null, sunCol: th.sun ? new THREE.Color().fromArray(th.sun.col) : null };
 }

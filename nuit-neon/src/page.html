@@ -143,6 +143,34 @@ h1, h2 { margin: 0; font-weight: 700; font-style: italic; text-wrap: balance; }
 .tc small { display: block; font-size: 11px; color: var(--warn); min-height: 14px; }
 .tr { top: max(10px, env(safe-area-inset-top, 0px)); right: max(16px, env(safe-area-inset-right, 0px)); display: flex; gap: 8px; align-items: flex-start; }
 #mini { width: 96px; height: 96px; }
+#radarbox { position: relative; }
+/* résultat d'une activité (radar, zone de dérapage) */
+#actban { position: absolute; top: 17%; left: 50%; transform: translateX(-50%) skewX(-8deg); min-width: 240px; padding: 8px 26px 10px; text-align: center; background: linear-gradient(90deg, rgba(10,10,18,0), rgba(10,10,18,0.88) 18%, rgba(10,10,18,0.88) 82%, rgba(10,10,18,0)); border-top: 3px solid #ff8a1f; animation: banIn 0.35s cubic-bezier(.2,1.4,.4,1); }
+#actban.act-derive { border-color: #c04bff; }
+#actban > * { display: block; transform: skewX(8deg); } #actban small { font-size: 11px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--dim); }
+#actban b { font-size: clamp(28px, 6vh, 44px); font-style: italic; line-height: 1.05; } #actban span { color: var(--warn); font-size: 22px; letter-spacing: 4px; } #actban em { font-style: normal; font-size: 12px; color: var(--cyan); font-weight: 700; }
+@keyframes banIn { from { opacity: 0; transform: translateX(-50%) skewX(-8deg) scale(1.4); } }
+#mini.radar { width: clamp(118px, 24vh, 170px); height: auto; aspect-ratio: 1; border-radius: 50%; filter: drop-shadow(0 4px 14px rgba(0,0,0,0.6)); }
+#h-gps { position: absolute; left: 50%; bottom: -8px; transform: translateX(-50%); white-space: nowrap; font-weight: 700; font-size: 12px; color: #021; background: var(--cyan); padding: 1px 8px; border-radius: 9px; font-variant-numeric: tabular-nums; box-shadow: 0 2px 10px rgba(0,0,0,0.5); }
+#bcarte { pointer-events: auto; padding: 0 8px; height: 40px; font-size: 11px; letter-spacing: 0.04em; border: 1px solid var(--cyan); background: var(--panel); font-weight: 700; color: var(--cyan); }
+/* grande carte */
+#carte { position: absolute; inset: 0; z-index: 30; background: #10160f; pointer-events: auto; }
+#carte .cm-map { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+#carte .cm-top { position: absolute; top: 0; left: 0; right: 0; display: flex; gap: 14px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: max(10px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) 10px max(16px, env(safe-area-inset-left, 0px)); background: linear-gradient(180deg, rgba(6,8,14,0.92), rgba(6,8,14,0)); pointer-events: none; }
+#carte .cm-top small { display: block; font-size: 10px; letter-spacing: 0.25em; text-transform: uppercase; color: var(--cyan); }
+#carte .cm-top b { font-size: clamp(20px, 3.6vh, 30px); font-style: italic; letter-spacing: 0.02em; text-shadow: 0 2px 10px #000; }
+#carte .cm-legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 11px; color: var(--dim); }
+#carte .cm-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; border: 1px solid rgba(255,255,255,0.6); }
+#carte .cm-btns { display: flex; gap: 8px; pointer-events: auto; }
+#carte .cm-btns button { height: 38px; min-width: 38px; padding: 0 12px; font-weight: 700; border: 1px solid var(--line); background: var(--panel); font-size: 14px; }
+#carte .cm-btns .cm-close { border-color: var(--cyan); color: var(--cyan); }
+#carte .cm-info { position: absolute; left: 50%; transform: translateX(-50%); bottom: max(14px, env(safe-area-inset-bottom, 0px)); width: min(560px, calc(100% - 32px)); background: rgba(8,10,18,0.88); border: 1px solid var(--line); border-left: 3px solid var(--cyan); padding: 10px 14px; display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; backdrop-filter: blur(6px); }
+#carte .cm-hint { margin: 0; font-size: 13px; color: var(--dim); }
+#carte .cm-sel b { font-size: 17px; font-style: italic; } #carte .cm-sel small { display: block; color: var(--dim); font-size: 12px; margin-top: 2px; }
+#carte .cm-stars { color: var(--warn); margin-left: 8px; letter-spacing: 2px; }
+#carte .cm-act { display: flex; gap: 8px; } #carte .cm-act button { height: 36px; padding: 0 12px; font-weight: 700; border: 1px solid var(--line); background: rgba(255,255,255,0.06); }
+#carte .cm-act .cm-go { background: var(--cyan); color: #021; border-color: var(--cyan); }
+@media (max-width: 720px) { #carte .cm-legend { display: none; } }
 #bpause, #bvue, #bligne { pointer-events: auto; padding: 0 6px; min-width: 40px; height: 40px; font-size: 11px; letter-spacing: 0.04em; border: 1px solid var(--line); background: var(--panel); font-weight: 700; }
 .speed { bottom: max(12px, env(safe-area-inset-bottom, 0px)); left: 50%; transform: translateX(-50%); text-align: center; text-shadow: 0 2px 10px #000; }
 .speed b { font-size: 44px; font-style: italic; line-height: 0.9; font-variant-numeric: tabular-nums; display: block; }
@@ -391,13 +419,21 @@ tr.me td { color: var(--cyan); font-weight: 700; }
     </div>
   </div>
 
+  <div class="screen" id="carte" hidden>
+    <canvas class="cm-map"></canvas>
+    <div class="cm-top"><div><small>Monde ouvert</small><b id="cm-title">Vallée Ouverte</b></div>
+      <div class="cm-legend"><span><i style="background:#ff8a1f"></i>Radar de vitesse</span><span><i style="background:#c04bff"></i>Zone de dérapage</span><span><i style="background:#7a5a3a"></i>Ferme</span><span><i style="background:#19e6ff"></i>Balise GPS</span></div>
+      <div class="cm-btns"><button class="cm-zin" aria-label="Zoomer">+</button><button class="cm-zout" aria-label="Dézoomer">−</button><button class="cm-center">Ma voiture</button><button class="cm-close">Fermer</button></div></div>
+    <div class="cm-info"></div>
+  </div>
   <div class="screen" id="hud" hidden>
     <div class="tl">
       <div id="h-posbox"><div class="label">Position</div><div class="big"><span id="h-pos">1</span><small>/<span id="h-tot">6</span></small></div></div>
       <div id="h-lapbox"><div class="label" id="h-laplabel">Tour</div><div class="big"><span id="h-lap">1</span><small id="h-lapsfx">/<span id="h-laps">3</span></small></div></div>
     </div>
     <div class="tc"><div id="score" hidden><span class="b" id="sc-b">0</span> – <span class="o" id="sc-o">0</span></div><span id="h-time">0:00.0</span><small id="h-msg"></small></div>
-    <div class="tr"><canvas id="mini" width="192" height="192"></canvas><button id="bligne" aria-label="Ligne de trajectoire">LIGNE</button><button id="bvue" aria-label="Changer de vue">VUE</button><button id="bpause" aria-label="Pause">II</button></div>
+    <div id="actban" hidden></div>
+    <div class="tr"><div id="radarbox"><canvas id="mini" width="192" height="192"></canvas><div id="h-gps" hidden></div></div><button id="bcarte" aria-label="Carte" hidden>CARTE</button><button id="bligne" aria-label="Ligne de trajectoire">LIGNE</button><button id="bvue" aria-label="Changer de vue">VUE</button><button id="bpause" aria-label="Pause">II</button></div>
     <div id="wrong" hidden>MAUVAIS SENS</div>
     <div id="banner" hidden></div>
     <div class="speed"><div id="h-drift"></div><canvas id="h-icon" width="96" height="96" hidden></canvas><div id="h-item"></div><div id="tacho"><svg viewBox="0 0 200 200" aria-hidden="true"><defs><radialGradient id="t-glass" cx="50%" cy="38%" r="62%"><stop offset="0" stop-color="#2a2f44" stop-opacity="0.78"/><stop offset="0.7" stop-color="#0b0d16" stop-opacity="0.82"/><stop offset="1" stop-color="#05060b" stop-opacity="0.9"/></radialGradient></defs><circle cx="100" cy="100" r="97" fill="url(#t-glass)" stroke="rgba(255,255,255,0.14)" stroke-width="1.5"/><g id="t-ticks"></g><path id="t-bg" d="" fill="none" stroke="rgba(255,255,255,0.10)" stroke-width="9" stroke-linecap="butt"/><path id="t-red" d="" fill="none" stroke="#ff2a3a" stroke-opacity="0.55" stroke-width="9"/><path id="t-rpm" d="" fill="none" stroke="#19e6ff" stroke-width="9" stroke-linecap="butt" stroke-dasharray="0 999"/></svg><div id="t-mid"><b id="h-kmh">0</b><span class="label">km/h</span></div><div id="h-gear">N</div></div><div id="boostbar"><i id="h-boost"></i></div></div>
