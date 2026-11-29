@@ -435,18 +435,31 @@ function makeBeacon(color) {
 
 // ---------------- Géants qui mangent avec les couverts ----------------
 const toolMetal = mat(0xdfe3e8, { metalness: 0.6, roughness: 0.25 });
+const toolMetal2 = mat(0xdfe3e8, { metalness: 0.6, roughness: 0.25, side: THREE.DoubleSide });
+// manche plat qui s'élargit vers le haut (comme de vrais couverts)
+function addHandle(g) {
+  const handle = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 1.0, 36, 18), toolMetal); handle.scale.z = 0.32; handle.position.y = -12; g.add(handle);
+  const end = new THREE.Mesh(new THREE.SphereGeometry(2.5, 18, 10), toolMetal); end.scale.set(1, 1.3, 0.32); end.position.y = 6; g.add(end);
+}
 function makeFork() {
-  const g = new THREE.Group();
-  const handle = new THREE.Mesh(new THREE.BoxGeometry(3.2, 40, 1.4), toolMetal); handle.position.y = -14; g.add(handle);
-  const neck = new THREE.Mesh(new THREE.BoxGeometry(6.6, 6, 1.4), toolMetal); neck.position.y = -37; g.add(neck);
-  for (let i = 0; i < 4; i++) { const t = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.3, 16, 6), toolMetal); t.position.set(-2.6 + i * 1.75, -48, 0); g.add(t); }
-  g.traverse(m => m.castShadow = true); g.userData.len = 56; return g;
+  const g = new THREE.Group(); addHandle(g);
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 1.0, 7, 18), toolMetal); neck.scale.z = 0.3; neck.position.y = -33.5; g.add(neck);
+  for (let i = 0; i < 4; i++) {
+    const t = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.22, 17, 8), toolMetal); t.position.set(-2.55 + i * 1.7, -45.5, 0); g.add(t);
+  }
+  g.traverse(m => m.castShadow = true); g.userData.len = 54; return g;
 }
 function makeSpoon() {
-  const g = new THREE.Group();
-  const handle = new THREE.Mesh(new THREE.BoxGeometry(3.2, 40, 1.4), toolMetal); handle.position.y = -14; g.add(handle);
-  const bowl = new THREE.Mesh(new THREE.SphereGeometry(7, 20, 12), toolMetal); bowl.scale.set(1, 0.3, 1.35); bowl.position.y = -41; g.add(bowl);
-  g.traverse(m => m.castShadow = true); g.userData.len = 43; return g;
+  const g = new THREE.Group(); addHandle(g);
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.4, 5, 12), toolMetal); neck.scale.z = 0.45; neck.position.y = -32; g.add(neck);
+  // cuilleron creux et ovale, ouverture vers l'avant
+  const cup = new THREE.Mesh(new THREE.SphereGeometry(6.5, 32, 16, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), toolMetal2);
+  cup.scale.set(1, 0.4, 1.5);
+  const lip = new THREE.Mesh(new THREE.TorusGeometry(6.5, 0.35, 8, 48), toolMetal); lip.rotation.x = Math.PI / 2; lip.scale.set(1, 1.5, 1);
+  const heap = new THREE.Mesh(new THREE.SphereGeometry(5.6, 18, 8, 0, Math.PI * 2, 0, Math.PI / 2), mat(0xe6c065, { flatShading: true, roughness: 0.9 }));
+  heap.scale.set(1, 0.45, 1.45); heap.visible = false; g.userData.heap = heap;
+  const bowl = new THREE.Group(); bowl.add(cup); bowl.add(lip); bowl.add(heap); bowl.rotation.x = Math.PI / 2; bowl.position.y = -43.5; g.add(bowl);
+  g.traverse(m => m.castShadow = true); g.userData.len = 43.5; return g;
 }
 const GIANT_DEFS = [
   { name: 'Tonton', x: -45, z: -(TD + 30), shirt: 0x2f6db5, skin: 0xe0ac84, hair: 0x2a1a10, beard: true },
@@ -505,9 +518,9 @@ function makeGiant(d) {
     const upper = new THREE.Mesh(new THREE.CylinderGeometry(12, 10.5, 1, 14), shirt); upper.castShadow = true; scene.add(upper);
     const fore = new THREE.Mesh(new THREE.CylinderGeometry(10, 8.5, 1, 14), skin); fore.castShadow = true; scene.add(fore);
     const elbow = new THREE.Mesh(new THREE.SphereGeometry(10.5, 12, 10), shirt); scene.add(elbow);
-    const rest = new V3(s * 42, 72, 52);
+    const rest = new V3(s * 42, 72, 52), restTilt = key === 'L' ? -0.35 : 0;
     const pos = g.localToWorld(rest.clone());
-    G.hands[key] = { s, hand, pivot, tool, len: tool.userData.len, upper, fore, elbow, rest, pos, shoulder: new V3(s * 46, 86, 0) };
+    G.hands[key] = { s, hand, pivot, tool, len: tool.userData.len, upper, fore, elbow, rest, restTilt, pos, shoulder: new V3(s * 46, 86, 0) };
   }
   const ring = new THREE.Mesh(new THREE.RingGeometry(0.86, 1, 48), new THREE.MeshBasicMaterial({ color: 0xff2a1a, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }));
   ring.rotation.x = -Math.PI / 2; ring.visible = false; scene.add(ring);
@@ -545,11 +558,17 @@ function giantStart(G) {
   G.side = Math.random() < 0.5 ? 'R' : 'L';
   G.target.set(x, heightAt(x, z), z);
   G.state = 'aim'; G.st = 0; G.dur = G.side === 'R' ? 1.15 : 1.35;
+  G.aimTilt = G.side === 'L' ? -0.8 : 0; G.tilt = G.hands[G.side].restTilt; G.tiltA = G.tilt;
   G.from.copy(G.hands[G.side].pos);
   const rad = G.side === 'R' ? 3.2 : 4.2;
   G.rad = rad;
   G.ring.position.set(x, G.target.y + 0.12, z); G.fill.position.set(x, G.target.y + 0.1, z);
   G.ring.scale.setScalar(rad); G.fill.scale.setScalar(0.01); G.ring.visible = G.fill.visible = true;
+}
+// décalage main -> bout du couvert (monde) pour une inclinaison donnée
+function tipOffset(G, h, a) {
+  const oz = -h.len * Math.sin(a), y = -h.len * Math.cos(a), yaw = G.g.rotation.y;
+  return new V3(oz * Math.sin(yaw), y, oz * Math.cos(yaw));
 }
 function toolTip(h) { return h.tool.localToWorld(new V3(0, -h.len, 0)); }
 function giantImpact(G) {
@@ -605,31 +624,31 @@ function updateGiant(G, dt) {
     G.cool -= dt;
     if (G.cool <= 0) giantStart(G);
   } else if (G.state === 'aim') {
-    active = _v3.copy(G.target); active.y += H.len + 22;
-    H.pos.lerpVectors(G.from, active, ease(k));
+    active = _v3.copy(G.target).sub(tipOffset(G, H, G.aimTilt)); active.y += 22;
+    H.pos.lerpVectors(G.from, active, ease(k)); G.tilt = G.tiltA + (G.aimTilt - G.tiltA) * ease(k);
     G.ring.material.opacity = 0.5 + 0.5 * Math.abs(Math.sin(G.st * 10));
     G.fill.scale.setScalar(Math.max(0.01, G.rad * k));
     if (k >= 1) { G.state = 'strike'; G.st = 0; G.dur = 0.13; G.from.copy(H.pos); }
   } else if (G.state === 'strike') {
-    active = _v3.copy(G.target); active.y += H.len - 0.3;
+    active = _v3.copy(G.target).sub(tipOffset(G, H, G.aimTilt)); active.y += G.side === 'L' ? 0.6 : -0.3;
     H.pos.lerpVectors(G.from, active, k * k);
-    if (k >= 1) { G.caught = giantImpact(G); G.state = 'hold'; G.st = 0; G.dur = 0.35; }
+    if (k >= 1) { G.caught = giantImpact(G); if (H.tool.userData.heap && !G.carrying && Math.hypot(G.target.x, G.target.z) < R) H.tool.userData.heap.visible = true; G.state = 'hold'; G.st = 0; G.dur = 0.35; }
   } else if (G.state === 'hold') {
     if (k >= 1) {
       const inPlate = Math.hypot(G.target.x, G.target.z) < R;
       if (G.carrying || (inPlate && !G.hunted)) { G.state = 'lift'; G.st = 0; G.dur = 1.0; G.from.copy(H.pos); }
-      else { if (G.hunted && !G.caught && chapter === 2 && Math.random() < 0.5) say(G, 'Raté !! Il est rapide !'); G.state = 'back'; G.st = 0; G.dur = 0.8; G.from.copy(H.pos); }
+      else { G.tilt0 = G.tilt; if (G.hunted && !G.caught && chapter === 2 && Math.random() < 0.5) say(G, 'Raté !! Il est rapide !'); G.state = 'back'; G.st = 0; G.dur = 0.8; G.from.copy(H.pos); }
     }
   } else if (G.state === 'lift') {
     active = g.localToWorld(_v3.set(H.s * 4, 114, 30 + H.len));
-    H.pos.lerpVectors(G.from, active, ease(k)); G.tilt = (Math.PI / 2) * ease(k);
+    H.pos.lerpVectors(G.from, active, ease(k)); G.tilt = G.aimTilt + (Math.PI / 2 - G.aimTilt) * ease(k);
     if (k >= 1) { G.state = 'chew'; G.st = 0; G.dur = 1.1; if (G.carrying) { pG.visible = false; say(G, 'Hmm… ça croque ?!', 1.2); } else if (Math.random() < 0.45) say(G, LINES_EAT[Math.floor(rand(0, LINES_EAT.length))]); }
   } else if (G.state === 'chew') {
     G.mouth.scale.y = 1 + Math.abs(Math.sin(G.st * 14)) * 2.4;
-    if (k >= 1) { G.mouth.scale.y = 1; if (G.carrying) spitPlayer(G); G.state = 'back'; G.st = 0; G.dur = 0.9; G.from.copy(H.pos); G.tilt0 = G.tilt; }
+    if (k >= 1) { G.mouth.scale.y = 1; if (H.tool.userData.heap) H.tool.userData.heap.visible = false; if (G.carrying) spitPlayer(G); G.state = 'back'; G.st = 0; G.dur = 0.9; G.from.copy(H.pos); G.tilt0 = G.tilt; }
   } else if (G.state === 'back') {
     active = g.localToWorld(_v3.copy(H.rest));
-    H.pos.lerpVectors(G.from, active, ease(k)); G.tilt = (G.tilt0 || 0) * (1 - ease(k));
+    H.pos.lerpVectors(G.from, active, ease(k)); G.tilt = (G.tilt0 || 0) + (H.restTilt - (G.tilt0 || 0)) * ease(k);
     if (k >= 1) { G.state = 'idle'; G.tilt = 0; G.tilt0 = 0; G.cool = giantCool(); }
   }
   for (const key of ['L', 'R']) {
@@ -647,7 +666,7 @@ function updateGiant(G, dt) {
     const E = S.clone().addScaledVector(dir, a).addScaledVector(hint, hh);
     setLimb(h.upper, S, E); setLimb(h.fore, E, h.pos); h.elbow.position.copy(E);
     h.hand.position.copy(h.pos); h.hand.rotation.y = g.rotation.y;
-    h.pivot.rotation.x = key === G.side ? G.tilt : 0;
+    h.pivot.rotation.x = key === G.side && G.state !== 'idle' ? G.tilt : h.restTilt;
   }
   if (G.bubbleT > 0) {
     G.bubbleT -= dt;
