@@ -10,4 +10,5 @@ cpSync('fonts', 'dist/fonts', { recursive: true });
 writeFileSync('dist/index.html', `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>body{margin:0}[hidden]{display:none!important}</style></head><body>${page}</body></html>`);
 for (const f of ['draco_wasm_wrapper.js', 'draco_decoder.wasm', 'draco_decoder.js']) cpSync(`node_modules/three/examples/jsm/libs/draco/gltf/${f}`, `dist/draco/${f}`);
 if (existsSync('models')) cpSync('models', 'dist/models', { recursive: true });
+if (existsSync('voix')) cpSync('voix', 'dist/voix', { recursive: true });
 console.log('ok');

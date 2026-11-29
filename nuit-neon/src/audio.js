@@ -337,6 +337,7 @@ export function beep(freq, dur) {
   o.connect(g); g.connect(master); o.start(t); o.stop(t + dur + 0.2);
 }
 export const getCtx = () => ctx;
+export const voiceOut = () => master;
 export const soundOn = () => on;
 let noiseBuf = null, brownBuf = null;
 export function noise() {

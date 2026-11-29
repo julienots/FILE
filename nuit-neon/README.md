@@ -2,6 +2,35 @@
 
 Jeu de course 3D pour mobile (navigateur ou application Android), jouable au tactile, au clavier ou à la manette.
 
+## Nouveautés de la 4.0
+
+- **Monde ouvert trois fois plus grand : Terres de Néon**, un grand tour de 62 km (Balade libre → Monde ouvert) qui traverse six régions, chacune avec son relief, son sol, sa végétation et son décor :
+  - **Prairies du Festival** : le Festival Néon, des fermes, des champs, des lacs.
+  - **Forêt des Ombres** : forêt dense de sapins et de feuillus jusqu'au bord de la route, sous-bois de mousse et d'aiguilles.
+  - **Pic Blanc** : montagnes deux à trois fois plus hautes, sommets enneigés qui scintillent, roche dans les pentes, sapins.
+  - **Désert Rouge** : sable rouge ridé par le vent, terre craquelée, falaises de grès, cactus et gros rochers.
+  - **Côte d'Azurine** : la mer, une plage de sable clair, des dunes et des palmiers le long de la route.
+  - **Néon City** : plus de 1 500 immeubles aux fenêtres éclairées, enseignes et bandeaux au néon, trottoirs, lampadaires.
+  - Huit villages répartis dans les régions. Un grand titre s'affiche quand on entre dans une région, et la carte montre les régions avec leurs couleurs et leurs noms.
+- **Épreuves contre des concurrents** : huit courses sur route (de 3 à 16 km) contre sept pilotes nommés.
+  - On les lance depuis la carte, ou en passant devant leur portique jaune (bouton LANCER, touche E, ou X de la manette à l'arrêt).
+  - Grille de départ, compte à rebours, place en direct, distance jusqu'à l'arrivée.
+  - À l'arrivée : classement et temps, crédits selon la place, record gardé, étoiles sur la carte.
+  - Le nom des pilotes (et leur place pendant une épreuve) flotte au-dessus de leur voiture.
+- **De la vie** :
+  - Des passants marchent, bras et jambes animés, dans les villages, sur les trottoirs de Néon City et sur l'esplanade du festival.
+  - Des vaches et des moutons broutent près des fermes.
+  - Des vols d'oiseaux tournent au-dessus des prés, et des mouettes au-dessus de la côte.
+  - Tout est animé par la carte graphique, sans coût pour le processeur.
+- **Voix françaises** (27 répliques générées par synthèse vocale) :
+  - un présentateur pour l'accueil au festival, les départs (« Partez ! »), les victoires et podiums, les records au radar, les zones de dérapage et le mur du son ;
+  - une voix d'annonce pour l'entrée dans les régions et les villages, le GPS (« Itinéraire calculé », « Vous êtes arrivé à destination ») et le voyage rapide.
+  - La musique baisse pendant qu'on parle. Les voix se coupent dans les options.
+- **Lag corrigé sur téléphone** :
+  - En qualité Moyenne (celle choisie automatiquement), le post-traitement est allégé, le reflet de la route n'est recalculé qu'une image sur deux, le sol est simplifié et le radar est dessiné moins souvent à partir d'une image réduite.
+  - La définition de départ est plus basse, et la résolution s'adapte deux fois plus vite.
+  - Les arbres et les gens trop loin ne sont pas dessinés.
+
 ## Nouveautés de la 3.2
 
 - **Sol des prairies refait** (monde ouvert et circuits de campagne) :

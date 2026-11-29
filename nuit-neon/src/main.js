@@ -19,6 +19,8 @@ import { CHAMPS, REGLES_BASE, defautCustom, borner, circuitDe } from './custom.j
 import * as audio from './audio.js';
 import { attachSun, updateSun, shadowize, SH } from './rendu.js';
 import { drawRadar, WorldMap, mapImage } from './carte.js';
+import { voix, setVoix } from './voix.js';
+window.__voix = (id) => voix(id, 3);
 
 const $ = (id) => document.getElementById(id);
 const clamp = THREE.MathUtils.clamp;
@@ -33,7 +35,7 @@ const params = new URLSearchParams(location.search);
 // essai rapide d'un modèle sans toucher à la liste : ?modele=models/fichier.glb (et &rotY=3.14 si besoin)
 if (params.get('modele')) CARS.unshift({ id: 'essai', nom: 'Essai', modele: params.get('modele'), rotY: params.has('rotY') ? +params.get('rotY') : undefined, couleur: 0xb9bec9, stats: { vmax: 7, accel: 7, mania: 6, adher: 6 } });
 const tuning = store.get('tuning', {});
-const opts = Object.assign({ qual: 'auto', autoGas: false, son: true, vue: 'ext', musique: 'alea', volMus: 0.5, ligne: false }, store.get('opts', {}));
+const opts = Object.assign({ voix: true, qual: 'auto', autoGas: false, son: true, vue: 'ext', musique: 'alea', volMus: 0.5, ligne: false }, store.get('opts', {}));
 if (opts.v !== 2) { opts.autoGas = false; opts.v = 2; }
 if (!opts.radio) opts.radio = opts.musique === 'off' ? 'off' : 'neon';
 const setup = Object.assign({ track: 0, diff: 1, laps: 3, bots: 7, team: 2, dur: 180, route: 'libre', obst: 1, amb: 'def' }, store.get('setup', {}));
@@ -1296,6 +1298,7 @@ function buildOptions() {
   chips($('o-ligne'), [[false, 'Masquée'], [true, 'Affichée']], () => opts.ligne, (v) => { opts.ligne = v; store.set('opts', opts); });
   chips($('o-gas'), [[false, 'Manuel'], [true, 'Automatique']], () => opts.autoGas, (v) => { opts.autoGas = v; store.set('opts', opts); });
   chips($('o-snd'), [[true, 'Activé'], [false, 'Coupé']], () => opts.son, (v) => { opts.son = v; store.set('opts', opts); audio.setSound(v); });
+  chips($('o-voix'), [[true, 'Activées'], [false, 'Coupées']], () => opts.voix, (v) => { opts.voix = v; store.set('opts', opts); setVoix(v); });
   chips($('o-mus'), [['off', 'Coupée'], ...music.STATIONS.map(s => [s.id, s.nom + (s.freq ? ' ' + s.freq : '')])], () => opts.radio, (v) => { opts.radio = v; store.set('opts', opts); audio.initAudio(); music.setVolume(opts.volMus); if (v === 'off') music.stop(); else music.play(v); radioText(); });
   persoInfo();
   chips($('o-vol'), [[0.25, '25 %'], [0.5, '50 %'], [0.75, '75 %'], [1, '100 %']], () => opts.volMus, (v) => { opts.volMus = v; store.set('opts', opts); music.setVolume(v); });
@@ -1585,6 +1588,7 @@ function startGame(type) {
       T.point(i0, 2.3, tmp); Object.assign(player, { x: tmp.x, z: tmp.z, h: T.heading(i0), idx: i0, total: i0 });
       if (fest) Object.assign(player, { x: fest.x - fest.ux * 55, z: fest.z - fest.uz * 55, h: Math.atan2(fest.ux, fest.uz), idx: fest.i, total: fest.i });   // sur l'esplanade, face à l'arche et à la route
       if (route === 'libre') spawnTraffic(22); else if (route === 'monde') { spawnTraffic(Q.lite ? 7 : 10); spawnRacers(Q.lite ? 8 : 12); showcase(fest); }
+      if (route === 'monde') { OW.welcomed = false; setTimeout(() => { if (isOpenWorld()) { voix('bienvenue', 1); OW.welcomed = true; } }, 3800); }
       if (route !== 'monde') { const pc = obstaclePreset(setup.obst, T.L); spawnObstacles(pc.obstacles, pc.tremplins, pc.turbos); }   // monde ouvert : aucun obstacle sur la route
       raceTime = 0;
     } else {
@@ -1842,7 +1846,7 @@ function driftScore(p, dt) {
   if (p.onWall && D.cur > 0) { if (D.cur >= 50) flash('Dérapage perdu'); D.cur = 0; }
   // mur du son
   const sp = Math.abs(p.v);
-  if (sp > 343 && !G.sonic) { G.sonic = true; flash('Mur du son franchi !'); audio.boom(1.2); fx.burst(p.x, 1, p.z, 3, 3, 3.4, 90, 40); p.bump = 1; } else if (sp < 300) G.sonic = false;
+  if (sp > 343 && !G.sonic) { G.sonic = true; flash('Mur du son franchi !'); voix('son', 30); audio.boom(1.2); fx.burst(p.x, 1, p.z, 3, 3, 3.4, 90, 40); p.bump = 1; } else if (sp < 300) G.sonic = false;
 }
 // moteur du joueur et de l'adversaire le plus proche
 const sonDe = (def) => def.son || (def.moto ? 'moto' : 'v12');
@@ -2001,7 +2005,7 @@ function frame(now) {
   } else if (mode === 'count') {
     countT -= dt;
     const n = Math.ceil(countT);
-    if (n !== countN && n >= 0) { countN = n; $('count').textContent = n > 0 ? n : 'GO !'; audio.beep(n > 0 ? 440 : 880, n > 0 ? 0.12 : 0.4); }
+    if (n !== countN && n >= 0) { countN = n; $('count').textContent = n > 0 ? n : 'GO !'; if (n === 0 && G.ev) voix('go', 2); audio.beep(n > 0 ? 440 : 880, n > 0 ? 0.12 : 0.4); }
     if (n > 3) $('count').textContent = '';
     syncVisuals(dt);
     if (G.type === 'foot') { syncBall(dt); ballCam(player, dt, chaseSnap); } else chaseCam(player, dt, chaseSnap);
@@ -2015,7 +2019,7 @@ function frame(now) {
     stepActs(dt, pIdx);
     if (isOpenWorld()) { stepEvent(dt); stepTags(); OW.routeT -= dt;
       { let near = null; if (!G.ev) for (const a of OW.acts) if (a.type === 'course' && Math.hypot(a.x - player.x, a.z - player.z) < 45) { near = a; break; }
-        if (near !== OW.evNear) { OW.evNear = near; const b = $('bevent'); b.hidden = !near; if (near) b.innerHTML = 'LANCER<small>' + near.nom + '</small>'; } } if (OW.wp && OW.routeT <= 0) { OW.routeT = 0.4; computeRoute(); }
+        if (near !== OW.evNear) { OW.evNear = near; const b = $('bevent'); b.hidden = !near; if (near) { b.innerHTML = 'LANCER<small>' + near.nom + '</small>'; voix('epreuve', 45); } } } if (OW.wp && OW.routeT <= 0) { OW.routeT = 0.4; computeRoute(); }
       stepFestival(dt);
       OW.radT = (OW.radT || 0) - dt; if (OW.radT <= 0) { OW.radT = Q.lite ? 1 / 15 : 1 / 30; drawRadar(mg, 192, world, { player, range: 300 + clamp(Math.abs(player.v) * 2.2, 0, 260), route: OW.route, acts: OW.acts, traffic: G.traffic, wp: OW.wp }); } }
     if (mode !== 'race') { demoAng += dt * 0.3; orbitCam(player, player.h + Math.PI + Math.sin(demoAng) * 0.8, 7, 2.0, 0); }
@@ -2140,6 +2144,7 @@ function actResult(a, v) {
   if (gain) { eco.cash += gain; saveEco(); refreshCash(); }
   showBanner(a, v, st, rec, gain);
   if (rec && st > before) audio.chime(); else audio.beep(rec ? 880 : 520, 0.15);
+  if (rec && a.type === 'radar') voix('record', 5);
 }
 let bannerT = 0;
 function showBanner(a, v, st, rec, gain) {
@@ -2153,8 +2158,8 @@ function stepFestival(dt) {
   for (const sw of G.show || []) sw.vis.root.rotation.y += sw.sp * dt;
   if (!world.sites || !player) return;
   let here = null; for (const st of world.sites) if (Math.hypot(player.x - st.x, player.z - st.z) < st.r) { here = st; break; }
-  if (here !== OW.here) { OW.here = here; if (here) flash(here.t === 'festival' ? 'Bienvenue au ' + here.nom : here.nom); }
-  if (world.regionOf) { const rg = world.regionOf(player.idx); if (rg !== OW.reg) { const first = !OW.reg; OW.reg = rg; if (!first) { flash(rg.nom); showRegion(rg); } } }
+  if (here !== OW.here) { OW.here = here; if (here) { flash(here.t === 'festival' ? 'Bienvenue au ' + here.nom : here.nom); if (here.t === 'village') voix('v' + world.sites.filter(st => st.t === 'village').indexOf(here), 60); else if (OW.welcomed) voix('bienvenue', 180); } }
+  if (world.regionOf) { const rg = world.regionOf(player.idx); if (rg !== OW.reg) { const first = !OW.reg; OW.reg = rg; if (!first) { flash(rg.nom); showRegion(rg); voix('r_' + rg.id, 30); } } }
   const fest = world.sites.find(st => st.t === 'festival'); if (!fest) return;
   const dist = Math.hypot(player.x - fest.x, player.z - fest.z);
   OW.rockets = OW.rockets || [];
@@ -2175,7 +2180,7 @@ function stepActs(dt, prevIdx) {
     if (a.type === 'radar' && lat < T.half + 8 && crossed(prevIdx, p.idx, a.idx)) actResult(a, Math.abs(p.v) * 3.6);
     if (a.type === 'derive') {
       const inside = inSpan(p.idx, a.i0, a.i1) && lat < T.half + 14;
-      if (inside && OW.zone !== a) { OW.zone = a; a.start = G.dr.total + G.dr.cur; a.cnt = 0; flash(a.nom + ' : dérape !'); }
+      if (inside && OW.zone !== a) { OW.zone = a; a.start = G.dr.total + G.dr.cur; a.cnt = 0; flash(a.nom + ' : dérape !'); voix('derive', 40); }
       if (OW.zone === a) { a.cnt = Math.max(a.cnt, G.dr.total + G.dr.cur - a.start); $('h-drift').textContent = 'ZONE ' + Math.round(a.cnt);
         if (!inside) { OW.zone = null; if (a.cnt > 20) actResult(a, a.cnt); } }
     }
@@ -2185,7 +2190,7 @@ function stepActs(dt, prevIdx) {
 function nearestRoad(x, z) { let bi = 0, bd = 1e18; for (let i = 0; i < T.N; i += 2) { const dx = x - T.px[i], dz = z - T.pz[i], d = dx * dx + dz * dz; if (d < bd) { bd = d; bi = i; } } return [bi, Math.sqrt(bd)]; }
 function setWaypoint(x, z) {
   if (x === null || x === undefined) { OW.wp = null; OW.route = null; if (OW.beacon) OW.beacon.visible = false; $('h-gps').hidden = true; if (OW.open) worldMap.draw(); return; }
-  const [j, d] = nearestRoad(x, z); OW.wp = [x, z, j, d]; computeRoute();
+  const [j, d] = nearestRoad(x, z); OW.wp = [x, z, j, d]; computeRoute(); voix('gps', 6);
   if (!OW.beacon) {
     OW.beacon = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.4, 260, 16, 1, true), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
       uniforms: { time: { value: 0 } }, vertexShader: 'varying vec2 vU; void main(){ vU = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
@@ -2203,14 +2208,14 @@ function computeRoute() {
   const g = $('h-gps'); g.hidden = false;
   const left = Math.hypot(OW.wp[0] - player.x, OW.wp[1] - player.z) < 25 ? 0 : OW.route.len;
   g.textContent = left ? '◆ ' + (left / 1000).toLocaleString('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' km' : '◆ Arrivé';
-  if (!left) { flash('Destination atteinte'); setWaypoint(null); audio.chime(); }
+  if (!left) { flash('Destination atteinte'); setWaypoint(null); audio.chime(); voix('arrive', 5); }
 }
 function travelTo(x, z) {
   endEvent(true);
   const [j] = nearestRoad(x, z); T.point(j, 2.3, tmp);
   Object.assign(player, { x: tmp.x, z: tmp.z, h: T.heading(j), idx: j, v: 0, u: 0, y: 0, vy: 0, driftA: 0, spinT: 0 }); player.total = j;
   trail.length = 0; skids.clear(); fx.clear(); chaseSnap = true; OW.zone = null;
-  closeMap(); flash('Voyage rapide'); computeRoute();
+  closeMap(); flash('Voyage rapide'); computeRoute(); voix('voyage', 3);
 }
 const worldMap = new WorldMap($('carte'), {
   state: () => ({ world, player, traffic: G.traffic, acts: OW.acts, route: OW.route, wp: OW.wp }),
@@ -2358,7 +2363,7 @@ window.__nn = {
     await resolveModels();
     await new Promise(r => setTimeout(r, 30));
     await music.loadPerso(); music.setVolume(opts.volMus);
-    buildOptions(); audio.setSound(opts.son); radioText(); tachoInit();
+    buildOptions(); audio.setSound(opts.son); setVoix(opts.voix); radioText(); tachoInit();
     toMenu();
     requestAnimationFrame(frame);
     window.__booted = true;
