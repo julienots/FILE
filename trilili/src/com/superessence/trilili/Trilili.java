@@ -5,18 +5,23 @@ import java.math.BigInteger;
 import java.math.RoundingMode;
 
 /**
- * Système de numération "trilili" : onze chiffres.
- *   0 1 2 3 4 Ŧ 5 6 7 8 9
- * Le chiffre trilili (Ŧ) se place entre 4 et 5. Après 9 on passe aux "dizaines trilili" :
- * "10" vaut onze, "1Ŧ" vaut seize, "99" vaut cent vingt, "100" vaut cent vingt et un.
+ * Système de numération "trilili" : douze chiffres.
+ *   0 1 2 3 4 Ŧ 5 6 7 Ψ 8 9
+ * Le trilili (Ŧ) se place entre 4 et 5, le psilili (Ψ) entre 7 et 8.
+ * Après 9 on passe aux "dizaines trilili" : "10" vaut douze (une douzaine),
+ * "100" vaut cent quarante-quatre (une grosse), "1000" vaut 1728 (une grande grosse).
  */
 public final class Trilili {
     public static final char TRILILI = 'Ŧ'; // Ŧ
     public static final String T = String.valueOf(TRILILI);
+    public static final char PSILILI = '\u03A8'; // Ψ
+    public static final String P = String.valueOf(PSILILI);
     public static final char MINUS = '−';
-    public static final int BASE = 11;
+    public static final int BASE = 12;
+    /** Noms (en décimal) de la base et de ses puissances. */
+    public static final String BASE_WORD = "douze";
     /** Chiffres dans l'ordre de leur valeur (index = valeur). */
-    public static final char[] DIGITS = {'0', '1', '2', '3', '4', TRILILI, '5', '6', '7', '8', '9'};
+    public static final char[] DIGITS = {'0', '1', '2', '3', '4', TRILILI, '5', '6', '7', PSILILI, '8', '9'};
     public static final int FRACTION_DIGITS = 8;
 
     private Trilili() {}
@@ -25,11 +30,13 @@ public final class Trilili {
         return valueOf(c) >= 0;
     }
 
-    /** Valeur d'un chiffre trilili, ou -1. (T accepté comme raccourci clavier de Ŧ.) */
+    /** Valeur d'un chiffre trilili, ou -1. (T et P acceptés comme raccourcis clavier de Ŧ et Ψ.) */
     public static int valueOf(char c) {
-        if (c == TRILILI || c == 'T' || c == 't' || c == 'ŧ') return 5;
+        if (c == TRILILI || c == 'T' || c == 't' || c == '\u0167') return 5;
+        if (c == PSILILI || c == 'P' || c == 'p' || c == '\u03C8') return 9;
         if (c >= '0' && c <= '4') return c - '0';
-        if (c >= '5' && c <= '9') return c - '0' + 1;
+        if (c >= '5' && c <= '7') return c - '0' + 1;
+        if (c == '8' || c == '9') return c - '0' + 2;
         return -1;
     }
 
@@ -145,7 +152,7 @@ public final class Trilili {
 
     /** Nom en français de la valeur d'un chiffre (pour les explications). */
     public static String digitName(int value) {
-        String[] n = {"zéro", "un", "deux", "trois", "quatre", "trilili", "cinq", "six", "sept", "huit", "neuf"};
+        String[] n = {"zéro", "un", "deux", "trois", "quatre", "trilili", "cinq", "six", "sept", "psilili", "huit", "neuf"};
         return n[value];
     }
 }

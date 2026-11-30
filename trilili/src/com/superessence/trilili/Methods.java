@@ -12,6 +12,8 @@ public final class Methods {
 
     private static final int MAX_DIGITS = 16;
     private static final String T = Trilili.T;
+    private static final String P = Trilili.P;
+    private static final int B = Trilili.BASE;
 
     // ------------------------------------------------------------------ nombres à chiffres
 
@@ -93,11 +95,11 @@ public final class Methods {
             ex.append("<li><b>").append(cap(colName(k))).append("</b> : ").append(dg(da)).append(" + ").append(dg(db));
             if (carry > 0) ex.append(" + ").append(carry).append(" (retenue)");
             ex.append(" = <b>").append(tri(sum)).append("</b>");
-            if (sum >= Trilili.BASE) ex.append(" → on pose <b>").append(dg(sum - 11)).append("</b> et on retient 1");
+            if (sum >= Trilili.BASE) ex.append(" → on pose <b>").append(dg(sum - B)).append("</b> et on retient 1");
             else ex.append(" → on pose <b>").append(dg(sum)).append("</b>");
             ex.append("</li>");
-            res[i] = sum % 11;
-            carry = sum / 11;
+            res[i] = sum % B;
+            carry = sum / B;
             carryInto[i + 1] = carry;
         }
         if (carry > 0) {
@@ -119,7 +121,7 @@ public final class Methods {
         if (F > 0) rows[4][width - F - 1] = ".";
         String html = grid(rows, new String[]{"ret", "num", "num", "line", "res"}, F > 0 ? width - F - 1 : -1);
         return "<h3>Addition posée</h3><p class='hint'>On aligne les virgules, puis on additionne colonne par colonne en partant de la droite. "
-                + "Dès qu'une colonne atteint 10 (onze), on pose le chiffre des unités et on retient 1.</p>" + html + ex;
+                + "Dès qu'une colonne atteint 10 (une douzaine), on pose le chiffre des unités et on retient 1.</p>" + html + ex;
     }
 
     /** colonne d'affichage du rang k. */
@@ -175,9 +177,9 @@ public final class Methods {
                 borrow = 0;
             } else {
                 ex.append("on ne peut pas enlever ").append(bottom).append(" à ").append(dg(da))
-                        .append(" : on prend une dizaine trilili → ").append(tri(da + 11)).append(" − ").append(tri(db))
-                        .append(" = <b>").append(dg(da + 11 - db)).append("</b>, et on retient 1 pour la colonne suivante");
-                res[i] = da + 11 - db;
+                        .append(" : on prend une dizaine trilili → ").append(tri(da + B)).append(" − ").append(tri(db))
+                        .append(" = <b>").append(dg(da + B - db)).append("</b>, et on retient 1 pour la colonne suivante");
+                res[i] = da + B - db;
                 borrow = 1;
                 borrowAt[i + 1] = 1;
             }
@@ -200,7 +202,7 @@ public final class Methods {
         }
         String html = grid(rows, new String[]{"ret", "num", "num", "line", "res"}, F > 0 ? width - F - 1 : -1);
         return "<h3>Soustraction posée</h3><p class='hint'>On aligne les virgules et on soustrait de droite à gauche. "
-                + "Si le chiffre du haut est trop petit, on lui ajoute une dizaine trilili (10 = onze) "
+                + "Si le chiffre du haut est trop petit, on lui ajoute une dizaine trilili (10 = douze) "
                 + "et on rend 1 au chiffre du bas de la colonne suivante.</p>" + html + ex;
     }
 
@@ -237,14 +239,14 @@ public final class Methods {
                     ex.append("<li>").append(dg(m)).append(" × ").append(dg(da));
                     if (carry > 0) ex.append(" + ").append(tri(carry)).append(" (retenue)");
                     ex.append(" = ").append(tri(p));
-                    if (p >= 11) ex.append(" → on pose ").append(dg(p % 11)).append(", on retient ").append(tri(p / 11));
+                    if (p >= Trilili.BASE) ex.append(" → on pose ").append(dg(p % Trilili.BASE)).append(", on retient ").append(tri(p / Trilili.BASE));
                     else ex.append(" → on pose ").append(dg(p));
                     ex.append("</li>");
                 }
-                carry = p / 11;
+                carry = p / Trilili.BASE;
             }
             if (carry > 0 && lines < 60) ex.append("<li>on écrit la retenue ").append(tri(carry)).append(" devant</li>");
-            BigInteger part = A.multiply(BigInteger.valueOf(m)).multiply(BigInteger.valueOf(11).pow(shift));
+            BigInteger part = A.multiply(BigInteger.valueOf(m)).multiply(BigInteger.valueOf(Trilili.BASE).pow(shift));
             partials[shift] = Trilili.toBase(part);
             total = total.add(part);
             ex.append("</ul>= <b>").append(partials[shift]).append("</b></li>");
@@ -290,7 +292,7 @@ public final class Methods {
     }
 
     private static BigInteger toInt(Fx f) {
-        BigInteger v = BigInteger.ZERO, b = BigInteger.valueOf(11);
+        BigInteger v = BigInteger.ZERO, b = BigInteger.valueOf(B);
         for (int d : f.d) v = v.multiply(b).add(BigInteger.valueOf(d));
         return v;
     }
@@ -314,7 +316,7 @@ public final class Methods {
             ex.append("<p class='hint'>Le diviseur a ").append(shift).append(" chiffre").append(shift > 1 ? "s" : "")
                     .append(" après la virgule : on multiplie les deux nombres par 1").append(repeat('0', shift))
                     .append(" (on décale les virgules de ").append(shift).append(" rang").append(shift > 1 ? "s" : "").append(") → on divise ")
-                    .append(Trilili.show(Math.abs(x) * Math.pow(11, shift))).append(" par ").append(Trilili.toBase(B)).append(".</p>");
+                    .append(Trilili.show(Math.abs(x) * Math.pow(Trilili.BASE, shift))).append(" par ").append(Trilili.toBase(B)).append(".</p>");
         }
         while (aDigits.length() < aInt) aDigits += "0";
         // table du diviseur
@@ -323,7 +325,7 @@ public final class Methods {
         table.append("</div>");
 
         StringBuilder quotient = new StringBuilder();
-        BigInteger rem = BigInteger.ZERO, eleven = BigInteger.valueOf(11);
+        BigInteger rem = BigInteger.ZERO, eleven = BigInteger.valueOf(Trilili.BASE);
         ex.append("<ol>");
         int maxFrac = 6, fracDone = 0, i = 0, lines = 0;
         boolean started = false, pointPlaced = false, periodic = false;
@@ -401,15 +403,97 @@ public final class Methods {
 
     // ------------------------------------------------------------------ autres opérations
 
+    // ------------------------------------------------------------------ théorème de trilili
+
+    /** Énoncé du théorème de trilili (HTML). */
+    public static final String THEOREM = "<div class='theorem'><div class='th-title'>Théorème de trilili</div>"
+            + "Le carré de tout nombre entier qui finit par <b>1</b>, <b>" + Trilili.T + "</b>, <b>6</b> ou <b>9</b> finit par <b>1</b>.<br>"
+            + "<span class='dim'>Corollaire : un carré finit toujours par 0, 1, 4 ou " + Trilili.P + ".</span></div>";
+
+    /** Petit encadré quand le théorème s'applique à un carré. */
+    public static String theoremNote(double a) {
+        if (a != Math.floor(a) || Math.abs(a) > 1e12) return "";
+        long n = Math.abs((long) a), r = n % B;
+        String last = dg((int) r), sq = Trilili.toBase(BigInteger.valueOf(n).multiply(BigInteger.valueOf(n)));
+        if (r == 1 || r == 5 || r == 7 || r == 11) {
+            return "<div class='tip'><b>Théorème de trilili \u2714</b> : " + Trilili.toBase(n) + " finit par " + last
+                    + ", donc son carré finit forcément par 1 → " + sq + ".</div>";
+        }
+        return "<div class='tip'><b>Corollaire du théorème \u2714</b> : " + Trilili.toBase(n) + " finit par " + last
+                + " ; son carré finit par " + sq.charAt(sq.length() - 1) + ", qui est bien l'un des chiffres 0, 1, 4 ou " + P + ".</div>";
+    }
+
+    /** Démonstration complète du théorème (pour la fiche). */
+    public static String theoremProof() {
+        StringBuilder sb = new StringBuilder(THEOREM);
+        sb.append("<h3>Démonstration</h3><ol>");
+        sb.append("<li>Un nombre qui finit par le chiffre c s'écrit <b>10 × k + c</b> (k = les autres chiffres). Exemple : 3").append(T).append(" = 10 × 3 + ").append(T).append(".</li>");
+        sb.append("<li>On développe : (10k + c)² = 100k² + 20kc + c². Or 100k² et 20kc finissent par 0 (ce sont des multiples de 10). "
+                + "Donc <b>le dernier chiffre du carré est celui de c²</b>.</li>");
+        sb.append("<li>On vérifie les quatre cas : ");
+        int[] cs = {1, 5, 7, 11};
+        for (int i = 0; i < cs.length; i++) {
+            int c = cs[i];
+            sb.append(i > 0 ? " ; " : "").append(dg(c)).append(" \u00D7 ").append(dg(c)).append(" = <b>").append(tri((long) c * c)).append("</b>");
+        }
+        sb.append(". Les quatre finissent par 1. \u220E</li></ol>");
+        sb.append("<p class='hint'>Pourquoi ces quatre chiffres ? Ce sont ceux qui ne partagent aucun diviseur avec 10 (douze) : "
+                + "ni 2, ni 3. Les autres chiffres donnent des carrés qui finissent par 0, 4 ou ").append(P).append(" :</p>");
+        sb.append("<div class='scroll'><table class='grid'><tr><th>chiffre</th>");
+        for (int c = 0; c < B; c++) sb.append("<th>").append(dg(c)).append("</th>");
+        sb.append("</tr><tr><th>carré finit par</th>");
+        for (int c = 0; c < B; c++) {
+            String q = tri((long) c * c);
+            sb.append("<td class='").append(q.endsWith("1") ? "gold" : "").append("'>").append(q.charAt(q.length() - 1)).append("</td>");
+        }
+        sb.append("</tr></table></div><p class='dim'>Utilité : pour vérifier un carré d'un coup d'œil. Si un résultat de carré finit par 2, 3, ")
+                .append(T).append(", 5, 6, 7, 8 ou 9, il y a une erreur !</p>");
+        return sb.toString();
+    }
+
+    // ------------------------------------------------------------------ l'escalier ◢
+
+    public static String stairs(double a, double b) {
+        if (a != Math.floor(a) || b != Math.floor(b)) return null;
+        long lo = (long) Math.min(a, b), hi = (long) Math.max(a, b), n = hi - lo + 1;
+        double res = Expr.stairs(a, b);
+        StringBuilder sb = new StringBuilder("<h3>L'escalier \u25E2</h3><p class='hint'><b>a \u25E2 b</b> additionne tous les nombres entiers de a jusqu'à b : "
+                + "chaque nombre est une marche. Méthode des deux escaliers : on écrit l'escalier à l'endroit, puis à l'envers juste en dessous. "
+                + "Chaque colonne fait la même somme (a + b). Deux escaliers font donc « nombre de marches × (a + b) », et un seul escalier la moitié.</p>");
+        if (n <= 12) {
+            sb.append("<div class='scroll'><table class='grid'><tr><th>endroit</th>");
+            for (long k = lo; k <= hi; k++) sb.append("<td>").append(tri(k)).append("</td>");
+            sb.append("</tr><tr><th>envers</th>");
+            for (long k = hi; k >= lo; k--) sb.append("<td>").append(tri(k)).append("</td>");
+            sb.append("</tr><tr><th>somme</th>");
+            for (long k = lo; k <= hi; k++) sb.append("<td class='t'>").append(tri(lo + hi)).append("</td>");
+            sb.append("</tr></table></div>");
+        }
+        if (lo >= 1 && hi <= 9 && lo == 1) {
+            sb.append("<pre class='stairs'>");
+            for (long k = 1; k <= hi; k++) { for (long j = 0; j < k; j++) sb.append("\u25A0"); sb.append("  ").append(tri(k)).append('\n'); }
+            sb.append("</pre><p class='dim'>Les marches forment un triangle : 1 \u25E2 n est un « nombre triangulaire ».</p>");
+        }
+        sb.append("<ol><li>Nombre de marches : ").append(tri(hi)).append(" \u2212 ").append(tri(lo)).append(" + 1 = <b>").append(tri(n)).append("</b></li>");
+        sb.append("<li>Une colonne : ").append(Trilili.show(lo)).append(" + ").append(Trilili.show(hi)).append(" = <b>").append(Trilili.show(lo + hi)).append("</b></li>");
+        sb.append("<li>Deux escaliers : ").append(tri(n)).append(" \u00D7 ").append(Trilili.show(lo + hi)).append(" = <b>").append(Trilili.show((double) n * (lo + hi))).append("</b></li>");
+        sb.append("<li>Un escalier : ").append(Trilili.show((double) n * (lo + hi))).append(" \u00F7 2 = <b class='gold'>").append(Trilili.show(res)).append("</b></li></ol>");
+        sb.append("<p class='dim'>Formule : a \u25E2 b = (nombre de marches) \u00D7 (a + b) \u00F7 2. Exemples : 1 \u25E2 10 = ")
+                .append(Trilili.show(Expr.stairs(1, B))).append(", 3 \u25E2 3 = 3, 5 \u25E2 2 = 2 \u25E2 5 (l'escalier se monte dans les deux sens).</p>");
+        return sb.toString();
+    }
+
     public static String other(Expr.Step st) {
         switch (st.op) {
+            case 'e':
+                return stairs(st.a, st.b);
             case 's':
-                return multiplication(st.a, st.a);
+                return multiplication(st.a, st.a) + theoremNote(st.a);
             case '%':
-                return "<h3>Pour-cent trilili</h3><p class='hint'>« Pour cent » veut dire « sur 100 ». En trilili, 100 vaut cent vingt et un "
+                return "<h3>Pour-cent trilili</h3><p class='hint'>« Pour cent » veut dire « sur 100 ». En trilili, 100 vaut une grosse (cent quarante-quatre) "
                         + "(10 × 10 = 100). Donc " + Trilili.show(st.a) + " % = " + Trilili.show(st.a) + " ÷ 100 = <b>"
-                        + Trilili.show(st.result) + "</b>. Ainsi 100 % = 1 (le tout) et 10 % = un onzième.</p>"
-                        + (Math.abs(st.a) < 1e12 ? division(st.a, 121) : "");
+                        + Trilili.show(st.result) + "</b>. Ainsi 100 % = 1 (le tout), 10 % = 0.1 (un douzième) et 50 % = 0.5, la moitié !</p>"
+                        + (Math.abs(st.a) < 1e12 ? division(st.a, 144) : "");
             case '!': {
                 if (st.a > 20) return null;
                 StringBuilder sb = new StringBuilder("<h3>Factorielle</h3><p class='hint'>n! = 1 × 2 × … × n</p><ol>");
@@ -444,7 +528,7 @@ public final class Methods {
                         sb.append("<li>").append(k == 1 ? "" : Trilili.show(acc) + " × ").append(Trilili.show(st.a)).append(" = <b>").append(Trilili.show(nv)).append("</b></li>");
                         acc = nv;
                     }
-                    if (st.a == 11) sb.append("<li class='tip'>Astuce : 10 ^ n s'écrit 1 suivi de n zéros.</li>");
+                    if (st.a == B) sb.append("<li class='tip'>Astuce : 10 ^ n s'écrit 1 suivi de n zéros.</li>");
                     return sb.append("</ol>").toString();
                 }
                 return null;
@@ -457,7 +541,7 @@ public final class Methods {
     /** Explication HTML d'une étape (opération posée si possible). */
     public static String explain(Expr.Step st) {
         String html = null;
-        if ("+-*/".indexOf(st.op) >= 0 && (!Trilili.isExact(st.a) || !Trilili.isExact(st.b))) {
+        if ("+-*/e".indexOf(st.op) >= 0 && (!Trilili.isExact(st.a) || !Trilili.isExact(st.b))) {
             return "<p class='dim'>Un des nombres a une écriture trilili qui ne s'arrête pas (« … ») : on ne peut pas le poser en entier, "
                     + "le calcul est fait directement.</p>";
         }
@@ -475,6 +559,7 @@ public final class Methods {
                     break;
                 case '*':
                     html = multiplication(st.a, st.b);
+                    if (html != null && st.a == st.b) html += theoremNote(st.a);
                     break;
                 case '/':
                     html = division(st.a, st.b);
@@ -518,16 +603,16 @@ public final class Methods {
 
     // ------------------------------------------------------------------ conversions
 
-    /** Décimal (entier positif) → trilili par divisions successives par onze. */
+    /** Décimal (entier positif) → trilili par divisions successives par douze. */
     public static String decToTri(long n) {
-        StringBuilder sb = new StringBuilder("<h3>Décimal → trilili</h3><p class='hint'>On divise par onze (la base trilili) encore et encore. "
+        StringBuilder sb = new StringBuilder("<h3>Décimal → trilili</h3><p class='hint'>On divise par douze (la base trilili) encore et encore. "
                 + "Chaque reste donne un chiffre trilili ; on lit les restes de bas en haut. "
-                + "Attention : un reste de cinq s'écrit Ŧ, six s'écrit 5, … dix s'écrit 9.</p><table class='conv'><tr><th>division (en décimal)</th><th>reste</th><th>chiffre</th></tr>");
+                + "Attention : un reste de cinq s'écrit Ŧ, six → 5, sept → 6, huit → 7, neuf → Ψ, dix → 8, onze → 9.</p><table class='conv'><tr><th>division (en décimal)</th><th>reste</th><th>chiffre</th></tr>");
         if (n == 0) return sb.append("<tr><td>0</td><td>0</td><td>0</td></tr></table>").toString();
         long m = Math.abs(n);
         while (m > 0) {
-            long q = m / 11, r = m % 11;
-            sb.append("<tr><td>").append(m).append(" ÷ 11 = ").append(q).append("</td><td>").append(r).append("</td><td class='gold'>").append(dg((int) r)).append("</td></tr>");
+            long q = m / B, r = m % B;
+            sb.append("<tr><td>").append(m).append(" ÷ 12 = ").append(q).append("</td><td>").append(r).append("</td><td class='gold'>").append(dg((int) r)).append("</td></tr>");
             m = q;
         }
         return sb.append("</table><p>Lu de bas en haut : <b class='gold'>").append(Trilili.toBase(n)).append("</b></p>").toString();
@@ -539,14 +624,14 @@ public final class Methods {
         int p = s.indexOf('.');
         String ip = p < 0 ? s : s.substring(0, p);
         String fp = p < 0 ? "" : s.substring(p + 1);
-        StringBuilder sb = new StringBuilder("<h3>Trilili → décimal</h3><p class='hint'>Chaque rang vaut onze fois plus que celui de droite : "
-                + "unités = 1, dizaines trilili = 11, centaines trilili = 121, milliers trilili = 1331… "
+        StringBuilder sb = new StringBuilder("<h3>Trilili → décimal</h3><p class='hint'>Chaque rang vaut douze fois plus que celui de droite : "
+                + "unités = 1, dizaines trilili = 12 (une douzaine), centaines trilili = 144 (une grosse), milliers trilili = 1728 (une grande grosse)… "
                 + "On multiplie chaque chiffre par la valeur de son rang (en décimal) et on additionne.</p><p>");
         StringBuilder terms = new StringBuilder(), nums = new StringBuilder();
         double total = 0;
         for (int i = 0; i < ip.length(); i++) {
             int v = Trilili.valueOf(ip.charAt(i));
-            long w = (long) Math.pow(11, ip.length() - 1 - i);
+            long w = (long) Math.pow(B, ip.length() - 1 - i);
             if (terms.length() > 0) { terms.append(" + "); nums.append(" + "); }
             terms.append(ip.charAt(i)).append(v >= 5 ? "<sub>(" + v + ")</sub>" : "").append(" × ").append(w);
             nums.append(v * w);
@@ -554,14 +639,14 @@ public final class Methods {
         }
         for (int i = 0; i < fp.length() && i < 4; i++) {
             int v = Trilili.valueOf(fp.charAt(i));
-            long w = (long) Math.pow(11, i + 1);
+            long w = (long) Math.pow(B, i + 1);
             terms.append(" + ").append(fp.charAt(i)).append(" ÷ ").append(w);
             nums.append(" + ").append(Trilili.formatDecimal(v / (double) w));
             total += v / (double) w;
         }
         sb.append(terms).append("<br>= ").append(nums).append("<br>= <b class='gold'>").append(Trilili.formatDecimal(total)).append("</b>");
         if (fp.length() > 4) sb.append(" (environ)");
-        return sb.append("</p><p class='dim'>Le petit nombre entre parenthèses est la valeur du chiffre quand il diffère de son dessin : Ŧ vaut cinq, 5 vaut six … 9 vaut dix.</p>").toString();
+        return sb.append("</p><p class='dim'>Le petit nombre entre parenthèses est la valeur du chiffre quand il diffère de son dessin : Ŧ vaut cinq, 5 six, 6 sept, 7 huit, Ψ neuf, 8 dix, 9 onze.</p>").toString();
     }
 
     static String esc(String s) {

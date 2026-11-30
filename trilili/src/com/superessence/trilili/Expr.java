@@ -7,12 +7,16 @@ import java.util.List;
  * Analyse et évalue une expression écrite en trilili, en notant chaque étape
  * (dans l'ordre des priorités) pour pouvoir l'expliquer ensuite.
  *
- * Opérateurs : + − × ÷ ^ ( ) √ ² ! %   constantes : π, Rép (dernier résultat).
- * Le pourcent est un "pour-cent trilili" : x % = x ÷ 100 (trilili), soit x ÷ 121 en décimal.
+ * Opérateurs : + − × ÷ ^ ( ) √ ² ! %  et l'escalier ◢   constantes : π, Rép (dernier résultat).
+ * Le pourcent est un "pour-cent trilili" : x % = x ÷ 100 (trilili), soit x ÷ 144 (une grosse).
+ * L'escalier : a ◢ b = a + (a+1) + … + b (somme de tous les nombres entiers de a à b).
  */
 public final class Expr {
 
-    /** Une étape du calcul. op : '+', '-', '*', '/', '^', 'r' (racine), 's' (carré), '!', '%', 'n' (opposé). */
+    /** Symbole de l'escalier. */
+    public static final char STAIRS = '\u25E2'; // ◢
+
+    /** Une étape du calcul. op : '+', '-', '*', '/', '^', 'r' (racine), 's' (carré), '!', '%', 'e' (escalier). */
     public static final class Step {
         public final char op;
         public final double a, b, result;
@@ -36,7 +40,7 @@ public final class Expr {
                 case 's': return A + "² = " + A + " × " + A + " = " + R;
                 case '!': return A + "! = " + R;
                 case '%': return A + " % = " + A + " ÷ 100 = " + R;
-                case 'n': return "−(" + A + ") = " + R;
+                case 'e': return A + " \u25E2 " + B + " = " + R;
                 default: return R;
             }
         }
@@ -108,6 +112,9 @@ public final class Expr {
                 double d = parseUnary();
                 if (d == 0) throw new ArithmeticException("Division par zéro");
                 v = record('/', v, d, v / d);
+            } else if (eat(STAIRS)) {
+                double b = parseUnary();
+                v = record('e', v, b, stairs(v, b));
             } else if (startsImplicitFactor()) {
                 double b = parseUnary(); // 2(3) , 2π , 2√9
                 v = record('*', v, b, v * b);
@@ -146,7 +153,7 @@ public final class Expr {
         double v = parsePrimary();
         while (true) {
             if (eat('²')) v = record('s', v, 0, v * v);
-            else if (eat('%')) v = record('%', v, 0, v / 121.0); // 100 trilili = 121
+            else if (eat('%')) v = record('%', v, 0, v / 144.0); // 100 trilili = une grosse = 144
             else if (eat('!')) v = record('!', v, 0, factorial(v));
             else return v;
         }
@@ -179,6 +186,13 @@ public final class Expr {
             return Trilili.parse(num);
         }
         throw new IllegalArgumentException("Symbole inattendu");
+    }
+
+    /** a ◢ b : somme des entiers de a à b (dans un sens ou dans l'autre). Formule : nombre de marches × (a + b) ÷ 2. */
+    public static double stairs(double a, double b) {
+        if (a != Math.floor(a) || b != Math.floor(b)) throw new ArithmeticException("\u25E2 demande des nombres entiers");
+        double steps = Math.abs(b - a) + 1;
+        return steps * (a + b) / 2;
     }
 
     static double factorial(double v) {

@@ -42,12 +42,16 @@ public class MainActivity extends Activity {
     static final int KEY_OP = 0xFF6C4BF4;
     static final int KEY_EQ = 0xFFFF7A59;
     static final int KEY_TRI = 0xFFE3B341;
+    static final int KEY_PSI = 0xFF5EEAD4;
+    static final int KEY_STAIRS = 0xFFB04BF4;
     static final int TEXT = 0xFFF2EEFF;
     static final int TEXT_DIM = 0xFF9C93C4;
     static final int GOOD = 0xFF4ADE80;
     static final int BAD = 0xFFFF6B6B;
 
     private final String T = Trilili.T;
+    private final String P = Trilili.P;
+    private final String ST = String.valueOf(Expr.STAIRS);
     private static final String MINUS = String.valueOf(Trilili.MINUS);
 
     private FrameLayout content;
@@ -261,6 +265,13 @@ public class MainActivity extends Activity {
             public void onClick(View v) { showHistory(); }
         });
         hist.setTextSize(12);
+        TextView th = pill("Théorème", KEY_NUM, KEY_TRI, new View.OnClickListener() {
+            public void onClick(View v) { showHtml("Théorème de trilili", Methods.theoremProof()); }
+        });
+        th.setTextSize(12);
+        LinearLayout.LayoutParams lpTh = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpTh.rightMargin = dp(6);
+        header.addView(th, lpTh);
         header.addView(hist);
         root.addView(header);
 
@@ -312,14 +323,14 @@ public class MainActivity extends Activity {
         lpScreen.bottomMargin = dp(8);
         root.addView(screen, lpScreen);
 
+        // Chiffres dans l'ordre 0 1 2 3 4 Ŧ 5 6 7 Ψ 8 9 (lecture de bas en haut)
         String[][] rows = {
-                {"x!", "%", "π", "Rép"},
-                {"C", "(", ")", "⌫"},
-                {"√", "x²", "^", "÷"},
-                {"7", "8", "9", "×"},
-                {T, "5", "6", MINUS},
-                {"2", "3", "4", "+"},
-                {"0", "1", ".", "="},
+                {"C", "(", ")", "⌫", "÷"},
+                {"√", "x²", "^", "x!", "×"},
+                {P, "8", "9", "%", MINUS},
+                {"5", "6", "7", "π", "+"},
+                {"3", "4", T, ST, "Rép"},
+                {"0", "1", "2", ".", "="},
         };
         LinearLayout pad = new LinearLayout(this);
         pad.setOrientation(LinearLayout.VERTICAL);
@@ -328,7 +339,7 @@ public class MainActivity extends Activity {
             for (String k : row) r.addView(calcKey(k), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
             pad.addView(r, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         }
-        root.addView(pad, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 2.7f));
+        root.addView(pad, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 2.5f));
         return root;
     }
 
@@ -345,7 +356,7 @@ public class MainActivity extends Activity {
         t.setIncludeFontPadding(false);
         btn.addView(t);
         if (sub != null) {
-            TextView s = label(sub, 9, 0xFF3A2A00);
+            TextView s = label(sub, 9, textColor == TEXT ? 0xCCF2EEFF : 0xFF2A2A10);
             s.setGravity(Gravity.CENTER);
             btn.addView(s);
         }
@@ -358,11 +369,14 @@ public class MainActivity extends Activity {
         int color, textColor = TEXT;
         if (k.equals("=")) color = KEY_EQ;
         else if (k.equals(T)) { color = KEY_TRI; textColor = 0xFF1A1200; }
+        else if (k.equals(P)) { color = KEY_PSI; textColor = 0xFF042A26; }
+        else if (k.equals(ST)) color = KEY_STAIRS;
         else if ("+−×÷".contains(k)) color = KEY_OP;
         else if (k.length() == 1 && (Trilili.isDigit(k.charAt(0)) || k.equals("."))) color = KEY_NUM;
         else color = KEY_FN;
-        boolean digit = color == KEY_NUM || k.equals(T);
-        View v = key(k, color, textColor, digit ? 28 : 20, k.equals(T) ? "trilili" : null, new View.OnClickListener() {
+        boolean digit = color == KEY_NUM || k.equals(T) || k.equals(P);
+        String sub = k.equals(T) ? "trilili" : k.equals(P) ? "psilili" : k.equals(ST) ? "escalier" : null;
+        View v = key(k, color, textColor, digit ? 26 : 19, sub, new View.OnClickListener() {
             public void onClick(View v) {
                 v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
                 onKey(k);
@@ -380,6 +394,20 @@ public class MainActivity extends Activity {
                     return true;
                 }
             });
+        } else if (k.equals(P)) {
+            btn.setOnLongClickListener(new View.OnLongClickListener() {
+                public boolean onLongClick(View x) {
+                    Toast.makeText(MainActivity.this, P + " = psilili, le chiffre entre 7 et 8 (7 + 1 = " + P + ")", Toast.LENGTH_SHORT).show();
+                    return true;
+                }
+            });
+        } else if (k.equals(ST)) {
+            btn.setOnLongClickListener(new View.OnLongClickListener() {
+                public boolean onLongClick(View x) {
+                    Toast.makeText(MainActivity.this, "a " + ST + " b = a + (a+1) + … + b   ex. 1 " + ST + " 4 = " + Trilili.show(10), Toast.LENGTH_LONG).show();
+                    return true;
+                }
+            });
         }
         return v;
     }
@@ -391,7 +419,7 @@ public class MainActivity extends Activity {
     }
 
     private static boolean isBinaryOp(char c) {
-        return "+−×÷^".indexOf(c) >= 0;
+        return "+−×÷^◢".indexOf(c) >= 0;
     }
 
     private void onKey(String k) {
@@ -476,7 +504,7 @@ public class MainActivity extends Activity {
         });
         if (expr.length() == 0) {
             resultView.setText("");
-            decimalView.setText("0 1 2 3 4 " + T + " 5 6 7 8 9   (touche pour " + (showDecimal ? "masquer" : "voir") + " le décimal)");
+            decimalView.setText("0 1 2 3 4 " + T + " 5 6 7 " + P + " 8 9   (touche pour " + (showDecimal ? "masquer" : "voir") + " le décimal)");
             return;
         }
         try {
@@ -495,7 +523,7 @@ public class MainActivity extends Activity {
             if (lastExpr == null) {
                 showHtml("Explication", "<p>Tape un calcul (par exemple <b>4" + T + "7 + 368</b>), puis touche « Explication » : "
                         + "tu verras le calcul posé pas à pas, avec les retenues, comme à l'école — mais en trilili.</p>"
-                        + "<p class='dim'>Fonctionne avec + − × ÷, les carrés, puissances, racines, factorielles et le pour-cent trilili.</p>");
+                        + "<p class='dim'>Fonctionne avec + − × ÷, l'escalier " + ST + ", les carrés (avec le théorème de trilili), puissances, racines, factorielles et le pour-cent trilili.</p>");
                 return;
             }
             e = lastExpr;
@@ -586,10 +614,10 @@ public class MainActivity extends Activity {
         root.addView(card, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1.15f));
 
         String[][] rows = {
-                {"7", "8", "9", "⌫"},
-                {T, "5", "6", MINUS},
-                {"2", "3", "4", "."},
-                {"0", "1", "OK"},
+                {P, "8", "9", "⌫"},
+                {"5", "6", "7", MINUS},
+                {"3", "4", T, "."},
+                {"0", "1", "2", "OK"},
         };
         LinearLayout pad = new LinearLayout(this);
         pad.setOrientation(LinearLayout.VERTICAL);
@@ -597,15 +625,15 @@ public class MainActivity extends Activity {
         for (String[] row : rows) {
             LinearLayout r = new LinearLayout(this);
             for (final String k : row) {
-                int color = k.equals("OK") ? GOOD : k.equals(T) ? KEY_TRI : (k.length() == 1 && Trilili.isDigit(k.charAt(0))) ? KEY_NUM : KEY_FN;
-                int fg = k.equals("OK") ? 0xFF06210F : k.equals(T) ? 0xFF1A1200 : TEXT;
-                View kv = key(k, color, fg, k.equals("OK") ? 20 : 26, k.equals(T) ? "trilili" : null, new View.OnClickListener() {
+                int color = k.equals("OK") ? GOOD : k.equals(T) ? KEY_TRI : k.equals(P) ? KEY_PSI : (k.length() == 1 && Trilili.isDigit(k.charAt(0))) ? KEY_NUM : KEY_FN;
+                int fg = k.equals("OK") ? 0xFF06210F : k.equals(T) ? 0xFF1A1200 : k.equals(P) ? 0xFF042A26 : TEXT;
+                View kv = key(k, color, fg, k.equals("OK") ? 20 : 26, k.equals(T) ? "trilili" : k.equals(P) ? "psilili" : null, new View.OnClickListener() {
                     public void onClick(View v) {
                         v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
                         onQuizKey(k);
                     }
                 });
-                r.addView(kv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, k.equals("OK") ? 2 : 1));
+                r.addView(kv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
             }
             pad.addView(r, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         }
@@ -692,10 +720,10 @@ public class MainActivity extends Activity {
         dec.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL | InputType.TYPE_NUMBER_FLAG_SIGNED);
         root.addView(dec, matchWrap());
 
-        TextView l2 = label("Nombre en trilili (tape T pour " + T + ")", 13, TEXT_DIM);
+        TextView l2 = label("Nombre en trilili (tape T pour " + T + " et P pour " + P + ")", 13, TEXT_DIM);
         l2.setPadding(0, dp(10), 0, 0);
         root.addView(l2, matchWrap());
-        final EditText tri = field("ex. 1" + T + "72");
+        final EditText tri = field("ex. 1" + T + P + "2");
         tri.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
         root.addView(tri, matchWrap());
 
@@ -735,9 +763,9 @@ public class MainActivity extends Activity {
                 if (guard[0]) return;
                 String txt = s.toString().trim();
                 // remplacer T par Ŧ pendant la frappe
-                if (txt.indexOf('T') >= 0 || txt.indexOf('t') >= 0) {
+                if (txt.indexOf('T') >= 0 || txt.indexOf('t') >= 0 || txt.indexOf('P') >= 0 || txt.indexOf('p') >= 0) {
                     guard[0] = true;
-                    String fixed = txt.replace('T', Trilili.TRILILI).replace('t', Trilili.TRILILI);
+                    String fixed = txt.replace('T', Trilili.TRILILI).replace('t', Trilili.TRILILI).replace('P', Trilili.PSILILI).replace('p', Trilili.PSILILI);
                     tri.setText(fixed);
                     tri.setSelection(fixed.length());
                     guard[0] = false;
@@ -754,7 +782,7 @@ public class MainActivity extends Activity {
                     loadHtml(w, Fiche.page(html));
                 } catch (RuntimeException e) {
                     value[0] = Double.NaN;
-                    if (txt.length() > 0) loadHtml(w, Fiche.page("<p class='dim'>Chiffres trilili autorisés : 0 1 2 3 4 " + T + " 5 6 7 8 9 (et un point pour la virgule).</p>"));
+                    if (txt.length() > 0) loadHtml(w, Fiche.page("<p class='dim'>Chiffres trilili autorisés : 0 1 2 3 4 " + T + " 5 6 7 " + P + " 8 9 (et un point pour la virgule).</p>"));
                 }
             }
         });
@@ -782,8 +810,8 @@ public class MainActivity extends Activity {
     private String convIntro() {
         StringBuilder sb = new StringBuilder("<p class='hint'>Écris un nombre dans une des deux cases : l'autre se remplit, et la méthode s'affiche ici.</p>");
         sb.append("<table class='conv'><tr><th>décimal</th><th>trilili</th><th>décimal</th><th>trilili</th></tr>");
-        int[] a = {5, 6, 10, 11, 12, 16, 22, 50, 55, 100};
-        int[] b = {120, 121, 132, 200, 365, 500, 1000, 1331, 2026, 10000};
+        int[] a = {5, 6, 9, 10, 11, 12, 13, 24, 60, 100};
+        int[] b = {143, 144, 288, 365, 500, 1000, 1728, 2026, 2500, 10000};
         for (int i = 0; i < a.length; i++) {
             sb.append("<tr><td>").append(a[i]).append("</td><td class='gold'>").append(Trilili.toBase(a[i])).append("</td><td>")
                     .append(b[i]).append("</td><td class='gold'>").append(Trilili.toBase(b[i])).append("</td></tr>");
@@ -794,12 +822,12 @@ public class MainActivity extends Activity {
     private String fracExplain(double v) {
         double f = Math.abs(v) - Math.floor(Math.abs(v));
         StringBuilder sb = new StringBuilder("<h3>Partie après la virgule</h3><p class='hint'>Partie entière : "
-                + Trilili.toBase((long) Math.floor(Math.abs(v))) + ". Pour la partie après la virgule, on la multiplie par onze : la partie entière du résultat donne le chiffre suivant.</p><ol>");
+                + Trilili.toBase((long) Math.floor(Math.abs(v))) + ". Pour la partie après la virgule, on la multiplie par douze : la partie entière du résultat donne le chiffre suivant.</p><ol>");
         for (int i = 0; i < 8 && f > 1e-12; i++) {
-            double m = f * 11;
+            double m = f * Trilili.BASE;
             int d = (int) Math.floor(m + 1e-9);
-            if (d > 10) d = 10;
-            sb.append("<li>").append(Trilili.formatDecimal(f)).append(" × 11 = ").append(Trilili.formatDecimal(m)).append(" → chiffre <b class='gold'>")
+            if (d > Trilili.BASE - 1) d = Trilili.BASE - 1;
+            sb.append("<li>").append(Trilili.formatDecimal(f)).append(" × 12 = ").append(Trilili.formatDecimal(m)).append(" → chiffre <b class='gold'>")
                     .append(Trilili.digit(d)).append("</b></li>");
             f = m - d;
         }
