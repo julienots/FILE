@@ -120,7 +120,7 @@ func _tv_live() -> void:
 		return
 	tv_vp = SubViewport.new()
 	tv_vp.size = Vector2i(640, 360)
-	tv_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	tv_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 	var bg := TextureRect.new()
 	bg.texture = load("res://assets/ui/tv_show.png")
 	bg.size = Vector2(640, 360)
@@ -146,6 +146,7 @@ func _on_action(t: String, text: String) -> void:
 	if tv_ticker and phase >= 2:
 		tv_ticker.text = "EN DIRECT · %s · %s" % [t, text]
 		tv_ticker.add_theme_color_override("font_color", Color(1.0, 0.85, 0.3))
+		tv_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 	_evaluate()
 
 # ---------------------------------------------------------------- la caméra du lampadaire

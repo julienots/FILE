@@ -35,11 +35,13 @@ func _ready() -> void:
 		[Color(0.95, 0.93, 0.88), Color(0.3, 0.32, 0.36), Color(0.2, 0.2, 0.22)],
 	]
 	var i := 0
-	for x in [-LOT, LOT, -LOT * 2, LOT * 2]:
+	var ours := [-LOT, LOT] if Geo.is_mobile() else [-LOT, LOT, -LOT * 2, LOT * 2]
+	for x in ours:
 		var v: Array = variants[i % variants.size()]
 		StaticBatcher.merge(_lot(Transform3D(Basis.IDENTITY, Vector3(x, 0, 0)), v[0], v[1], v[2], false, "full" if i % 2 == 0 else "canopy").get_parent(), PackedStringArray(KEEP))
 		i += 1
-	for x in [-LOT * 1.5, -LOT * 0.5, LOT * 0.5, LOT * 1.5, LOT * 2.5]:
+	var theirs := [-LOT * 0.5, LOT * 0.5, LOT * 1.5] if Geo.is_mobile() else [-LOT * 1.5, -LOT * 0.5, LOT * 0.5, LOT * 1.5, LOT * 2.5]
+	for x in theirs:
 		var v: Array = variants[i % variants.size()]
 		var t := Transform3D(Basis(Vector3.UP, PI), Vector3(x + 16.0 + 2.0, 0, 52.6))
 		StaticBatcher.merge(_lot(t, v[0], v[1], v[2], false, "full" if i % 2 == 1 else "canopy").get_parent(), PackedStringArray(KEEP))
@@ -208,9 +210,9 @@ func _lot(t: Transform3D, siding: Color, roof: Color, door: Color, interior: boo
 	var front_z := 12.8 if porch == "canopy" else 14.85
 	if porch == "full":
 		Geo.box(root, Vector3(10.6, 0.06, 1.1), Vector3(11.0, 0.0, front_z), mulch, 0.01)
-	for k in 8:
+	for k in (4 if Geo.is_mobile() else 8):
 		Geo.prop(root, shrubs[k % shrubs.size()], Vector3(8.3 + k * 1.0, 0.03, front_z - 0.05 + (k % 2) * 0.25), k * 47.0, 0.0, 0.75 + (k % 3) * 0.2)
-		Geo.prop(root, "flower_gazania", Vector3(8.8 + k * 1.0, 0.03, front_z + 0.45), k * 61.0, 0.0, 0.0)
+		if not Geo.is_mobile(): Geo.prop(root, "flower_gazania", Vector3(8.8 + k * 1.0, 0.03, front_z + 0.45), k * 61.0, 0.0, 0.0)
 	for z in [13.2, 14.2]:
 		Geo.prop(root, "shrub_04", Vector3(4.9, 0.03, z), z * 40.0, 0.0, 0.8)
 	Geo.prop(root, "planter_box_01", Vector3(5.3, 0.18, 13.1), 0)
@@ -266,18 +268,19 @@ func _cars() -> void:
 	Geo.prop(self, "res://assets/drive/white_sports_car.glb", Vector3(-20.0, 0.0, 29.0), 0, 4.5)
 
 func _horizon_trees() -> void:
-	var names := ["island_tree_01", "jacaranda_tree", "tree_small_02"]
+	var names := ["island_tree_01", "tree_small_02", "island_tree_01"]
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
-	for k in 16:
-		var x := -80.0 + k * 10.5 + rng.randf_range(-2.0, 2.0)
+	var count := 6 if Geo.is_mobile() else 16
+	for k in count:
+		var x := -80.0 + k * (168.0 / count) + rng.randf_range(-2.0, 2.0)
 		for z in [-24.0 - rng.randf() * 6.0, 66.0 + rng.randf() * 6.0]:
 			var name: String = names[k % names.size()]
 			var t := Geo.prop(self, name, Vector3(x, 0, z), rng.randf() * 360.0, 0.0, rng.randf_range(8.0, 12.0))
 			Geo.far_settings(t, 260.0, false)
 	# fin de rue : rideaux d'arbres (le quartier semble continuer… ou pas)
 	for side in [-1.0, 1.0]:
-		for k in 9:
-			var z := -12.0 + k * 9.0 + rng.randf_range(-2.0, 2.0)
+		for k in (4 if Geo.is_mobile() else 9):
+			var z := -12.0 + k * (81.0 / (4 if Geo.is_mobile() else 9)) + rng.randf_range(-2.0, 2.0)
 			var t2 := Geo.prop(self, names[k % 2], Vector3(side * (86.0 + rng.randf() * 6.0), 0, z), rng.randf() * 360.0, 0.0, rng.randf_range(9.0, 13.0))
 			Geo.far_settings(t2, 260.0, false)

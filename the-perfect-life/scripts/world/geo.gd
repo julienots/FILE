@@ -185,8 +185,17 @@ static func prop(parent: Node3D, path_or_name: String, pos: Vector3, rot_y_deg :
 	m.position = Vector3(-c.x * s, -b.position.y * s, -c.z * s)
 	pivot.position = pos
 	pivot.rotation_degrees.y = rot_y_deg
+	pivot.add_to_group("prop")
+	# petits objets : pas d'ombre portée (gain énorme sur mobile, invisible à l'œil)
+	if maxf(b.size.x, maxf(b.size.y, b.size.z)) * s < 1.0:
+		for gi in pivot.find_children("*", "GeometryInstance3D", true, false):
+			(gi as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(pivot)
 	return pivot
+
+## Rendu Mobile (téléphones) : budgets de scène réduits.
+static func is_mobile() -> bool:
+	return RenderingServer.get_current_rendering_method() != "forward_plus"
 
 ## Distance d'affichage maximale (+ ombres coupées) pour les objets lointains.
 static func far_settings(n: Node, vis_end: float, shadows := true) -> void:
