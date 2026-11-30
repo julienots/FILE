@@ -52,7 +52,7 @@ int baseBuildIndex(const std::string& id) { auto& d = baseBuildings(); for (int 
 int Game::baseCount(const std::string& id) const { int i = baseBuildIndex(id), n = 0; for (auto& b : base.built) if (b.def == i) n++; return n; }
 int Game::baseHousing() const { int n = 0; for (auto& b : base.built) n += baseBuildings()[b.def].housing; return n; }
 int Game::baseGuardCap() const { int n = 0; for (auto& b : base.built) n += baseBuildings()[b.def].guards; return n + 4 * conqueredForts(); }   // 3.0.0 + 4 per conquered fortress
-bool Game::baseCanAfford(const BaseBuildDef& d) const { for (auto& c : d.cost) if (countItem(c.first) < c.second) return false; return true; }
+bool Game::baseCanAfford(const BaseBuildDef& d) const { if (creativeMode) return true; for (auto& c : d.cost) if (countItem(c.first) < c.second) return false; return true; }
 
 // ------------------------------------------------------------------------------------------ founding
 bool Game::canFoundBase(std::string& why) {
@@ -168,7 +168,7 @@ void Game::updateBuildMode() {
     vec2 fwd(std::sin(c.yaw), std::cos(c.yaw));
     buildPos = c.pos.xz() + fwd * (d.radius + 2.2f);
     buildOk = true; buildWhy.clear();
-    if (length(buildPos - base.center) + d.radius > baseBuildRadius()) { buildOk = false; buildWhy = "Hors du domaine (approchez de l'étendard)."; }
+    if (!creativeMode && length(buildPos - base.center) + d.radius > baseBuildRadius()) { buildOk = false; buildWhy = "Hors du domaine (approchez de l'étendard)."; }   // 3.10.8 creative: anywhere
     else if (length(buildPos - base.center) < d.radius + 2.2f) { buildOk = false; buildWhy = "Trop près de l'étendard."; }
     for (const BaseBuilt& b : base.built) {
         const BaseBuildDef& o = baseBuildings()[b.def];
@@ -177,7 +177,7 @@ void Game::updateBuildMode() {
         if (length(b.pos - buildPos) < d.radius + o.radius - overlap) { buildOk = false; buildWhy = "Trop près : " + o.name + "."; break; }
     }
     if (buildOk && d.unique && baseCount(d.id) > 0) { buildOk = false; buildWhy = "Déjà construit."; }
-    if (buildOk && d.id == "keep" && base.level < 1) { buildOk = false; buildWhy = "Agrandissez d'abord le domaine (bourg)."; }
+    if (buildOk && d.id == "keep" && base.level < 1 && !creativeMode) { buildOk = false; buildWhy = "Agrandissez d'abord le domaine (bourg)."; }
     if (buildOk && !baseCanAfford(d)) { buildOk = false; buildWhy = "Ressources insuffisantes."; }
 }
 
@@ -185,7 +185,7 @@ bool Game::placeBuilding() {
     updateBuildMode();
     if (!buildMode || !buildOk) { if (!buildWhy.empty()) notify(buildWhy, vec3(1.f, 0.6f, 0.5f), "i_lock"); return false; }
     const BaseBuildDef& d = baseBuildings()[buildDef];
-    for (auto& c : d.cost) removeItem(c.first, c.second);
+    if (!creativeMode) for (auto& c : d.cost) removeItem(c.first, c.second);
     BaseBuilt b{buildDef, buildPos, buildRot, buildVariant};
     base.built.push_back(b);
     Structure t; t.kind = d.kind; t.pos = b.pos; t.rot = b.rot; t.variant = b.variant; t.region = world.pois[base.poi].region; t.poi = base.poi;

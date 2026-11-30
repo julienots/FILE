@@ -197,8 +197,8 @@ void Game::updateHeroAbilities(float dt) {
     if (c.grounded) usedDoubleJump = false;
     // flight: holds an altitude above the ground, drains stamina, lands when it runs out
     if (flying) {
-        if (c.dead || riding || c.swimming || !hero().canFly) flying = false;
-        stamina -= dt * 3.5f; staminaRegenDelay = 0.4f;
+        if (c.dead || riding || c.swimming || !canFlyNow()) flying = false;
+        if (!godMode && !creativeMode) { stamina -= dt * 3.5f; staminaRegenDelay = 0.4f; }   // 3.10.8 unlimited in god / creative
         if (stamina <= 0) { flying = false; floatText(c.pos + vec3(0, 2.2f, 0), "Épuisée", vec3(0.9f, 0.8f, 0.3f), 18); }
         c.airTime = 0.5f;          // "in the air" for the animation (the flight pose), below the fall-damage threshold
         fallSafeT = 3.f;           // and no fall damage for a moment after the flight ends
@@ -262,7 +262,8 @@ void Game::updateHeroAbilities(float dt) {
 bool Game::heroJump() {
     Character& c = pc();
     const HeroDef& h = hero();
-    if (h.canFly) {
+    if (canFlyNow()) {
+        if (flying && (godMode || creativeMode)) return true;                                     // 3.10.8 free flight: jump climbs (held), the shield comes down
         if (flying) { flying = false; play("jump", 0.5f, 0.8f); return true; }                     // land
         if (!c.grounded && !c.swimming && stamina > 10) {                                         // take off
             flying = true; flightAlt = clampf(c.pos.y - groundAt(c.pos.x, c.pos.z) + 4.f, 5.f, 9.f);
@@ -288,6 +289,10 @@ void Game::heroFlightPhysics(Character& c, float dt) {
     float gy = groundAt(c.pos.x, c.pos.z);
     float wl = waterAt(c.pos.x, c.pos.z);
     float base = std::max(gy, wl > -1e8f ? wl : gy);
+    if (godMode || creativeMode) {   // 3.10.8 free flight: hold jump to climb, hold the shield to come down (and land)
+        if (input.jumpHeld) flightAlt = std::min(150.f, flightAlt + dt * 12.f);
+        if (input.block) { flightAlt -= dt * 12.f; if (flightAlt < 1.2f) { flying = false; flightAlt = 1.2f; return; } }
+    }
     float targetY = base + flightAlt;
     c.vel.y = clampf((targetY - c.pos.y) * 3.f, -8.f, 8.f) + 20.f * dt;   // + gravity compensation
     c.grounded = false;

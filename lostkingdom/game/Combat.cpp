@@ -59,6 +59,7 @@ float Game::dealDamage(Entity src, Entity dst, float amount, Element elem, vec3 
     Character* t = reg.get<Character>(dst);
     Character* s = reg.valid(src) ? reg.get<Character>(src) : nullptr;
     if (!t || t->dead || t->invuln > 0) return 0;
+    if (dst == player && creativeMode) return 0;   // 3.10.8
     if (t->team == Team::Neutral || t->team == Team::Mount) return 0;
     // 1.13.0 co-op: on the guest the host's creatures only take our hero's blows (sent to the host); on the host,
     // blows on the partner's hero go to the guest, who takes them
@@ -136,6 +137,7 @@ float Game::dealDamage(Entity src, Entity dst, float amount, Element elem, vec3 
     if (partnerHit) coopOnPartnerDamaged(dmg, elem, dir);                                              // its health comes back in its state
     else if (remoteEnemy) { coopOnLocalHit(dst, dmg, elem, dir, poiseDmg); t->hp = std::max(1.f, t->hp - dmg); }   // the host decides
     else t->hp -= dmg;
+    if (src == player && dst != player && godMode && !godBlastGuard) godBlast(t->pos, 3.2f, dmg * 0.6f);   // 3.10.8 every god blow shatters the ground
     t->vis.flash = 0.35f;
     t->lastHitBy = (float)realTime;
     // poise / stagger

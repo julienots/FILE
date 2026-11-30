@@ -200,6 +200,7 @@ enum class InterKind : uint8_t { None, Npc, Node, Chest, Pickup, Station, Dungeo
 // 3.10.0 the Amber (Envers.cpp): a rift in the ground (kind 0) or a memory caught in the amber (kind 1)
 struct AmberSpot { int kind = 0, idx = 0; vec3 pos; };   // 3.10.7 kind 2: a Lumi's boulder (Lumi.cpp)
 constexpr int LUMI_TOTAL = 100;
+struct Debris { vec3 p, v, axis, col; float rot = 0, spin = 0, size = 0.2f, life = 2.f; bool bounced = false; };   // 3.10.8 clods thrown by god blasts
 struct LumiState { vec3 pos, from, to; float moveT = 1.f, popT = 0; int hops = 0; };
 struct AmberEcho {};   // a creature of the Amber (removed when the hero leaves it)
 struct AmberHerald {}; // 3.10.4 the Herald, the Amber's guardian (one per crossing, once three memories are free)
@@ -611,6 +612,16 @@ public:
     void findLumi(int i);
     void updateLumi(float dt);
     void renderLumi();
+    // ---- 3.10.8 God mode and Creative mode (Modes.cpp)
+    bool godMode = false, creativeMode = false, godBlastGuard = false, godPendingSlam = false;
+    float lastCraterT = -10.f, godAirT = 0;
+    std::vector<Debris> debris;
+    bool canFlyNow() const;
+    void setGodMode(bool on);
+    void setCreativeMode(bool on);
+    void godBlast(vec3 at, float radius, float power);
+    void updateModes(float dt);
+    void renderDebris();
     void renderCellarHatch();
     void renderFairBunting();   // 3.9.0
     std::string saveCellar() const;

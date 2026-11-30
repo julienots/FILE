@@ -1579,6 +1579,42 @@ static std::vector<Step> scenario(const std::string& name) {
         }
         return s;
     }
+    if (name == "modes") {
+        // 3.10.8 God mode (real tap in the pause menu): blows shatter the ground, unlimited flight, landing slam;
+        // Creative: every item, free building anywhere, cannot be hurt
+        static int res[8]; static float hp0, g0; static Entity foe; static vec3 at;
+        s.push_back({1.5f, [](Game& g) { for (int& r : res) r = 0; g.ui.recordWidgets = true; g.toastHint.clear();
+            const Poi* p = g.world.poiById("brindlemere"); vec2 b = p ? p->pos + vec2(110, 160) : vec2(1590, 1780);
+            teleport(g, b.x, b.y, 0.8f); g.timeOfDay = 15.f; g.weather = g.weatherNext = Game::W_CLEAR; g.weatherBlend = 1; g.weatherTimer = 999;
+            hp0 = g.pc().maxHp; g.menu = Menu::Pause; g.camPitch = 0.35f; g.camDist = g.camDistTarget = 12.f; }, idle, "pause"});
+        s.push_back({0.2f, [](Game& g) { const Rect* r = g.ui.findWidget("Mode dieu"); res[0] = r != nullptr; if (r) { float k = g.ui.scale; g.touch(TouchEvent{TouchEvent::Down, 740, (r->x + r->w / 2) * k, (r->y + r->h / 2) * k}); } }, idle, "press god"});
+        s.push_back({0.2f, [](Game& g) { for (auto& f : g.ui.fingers) if (f.id == 740) { float k = g.ui.scale; g.touch(TouchEvent{TouchEvent::Up, 740, f.x * k, f.y * k}); } }, idle, "release"});
+        s.push_back({0.5f, [](Game& g) { res[1] = g.godMode && g.pc().maxHp > hp0 * 20.f; AGR_LOG("MODES god %d hp %.0f -> %.0f atk %.0f", g.godMode, hp0, g.pc().maxHp, g.pc().atk);
+            Character& p = g.pc(); foe = g.spawnEnemy(enemyIndex("goblin"), p.pos + vec3(std::sin(p.yaw) * 3.f, 0, std::cos(p.yaw) * 3.f)); }, idle, "foe"});
+        s.push_back({0.3f, [](Game& g) { Character* f = g.reg.get<Character>(foe); if (!f) return; at = f->pos; g0 = g.groundAt(at.x, at.z);
+            g.dealDamage(g.player, foe, 30.f, Element::Physical, vec3(0, 0, 1), 10, false, false); }, idle, "hit"});
+        s.push_back({0.25f, none, [](Game& g, float) { g.camIdleT = 0; }, "debris fly"});
+        s.push_back({0.0001f, [](Game& g) { g.requestScreenshot("build/shots/GM0_blast.png"); }, idle, "shot"});
+        s.push_back({1.2f, [](Game& g) { float g1 = g.groundAt(at.x, at.z); res[2] = !g.debris.empty(); res[3] = g1 < g0 - 0.3f;
+            AGR_LOG("MODES blast: debris %zu, ground %.2f -> %.2f", g.debris.size(), g0, g1); }, [](Game& g, float) { g.camIdleT = 0; }, "crater"});
+        s.push_back({0.1f, [](Game& g) { g.requestScreenshot("build/shots/GM1_crater.png"); Character& p = g.pc(); p.vel.y = 6.f; p.grounded = false; }, idle, "jump"});
+        s.push_back({0.25f, [](Game& g) { g.heroJump(); }, idle, "take off"});
+        s.push_back({0.05f, [](Game& g) { Rect r = ctlRect(g, CTL_JUMP); float k = g.ui.scale; g.touch(TouchEvent{TouchEvent::Down, 741, (r.x + r.w / 2) * k, (r.y + r.h / 2) * k}); }, idle, "hold jump"});
+        s.push_back({1.6f, none, [](Game& g, float) { g.camIdleT = 0; }, "climb"});
+        s.push_back({0.05f, [](Game& g) { for (auto& f : g.ui.fingers) if (f.id == 741) { float k = g.ui.scale; g.touch(TouchEvent{TouchEvent::Up, 741, f.x * k, f.y * k}); } }, idle, "release jump"});
+        s.push_back({0.1f, [](Game& g) { Character& p = g.pc(); float alt = p.pos.y - g.groundAt(p.pos.x, p.pos.z); res[4] = g.flying && alt > 12.f; AGR_LOG("MODES flight alt %.1f flying %d", alt, g.flying);
+            g.camDist = g.camDistTarget = 14.f; g.camPitch = 0.3f; g.requestScreenshot("build/shots/GM2_flight.png"); }, idle, "shot"});
+        s.push_back({0.05f, [](Game& g) { Rect r = ctlRect(g, CTL_BLOCK); float k = g.ui.scale; g.touch(TouchEvent{TouchEvent::Down, 742, (r.x + r.w / 2) * k, (r.y + r.h / 2) * k}); }, idle, "hold shield"});
+        s.push_back({4.f, none, [](Game& g, float) { g.camIdleT = 0; if (!g.flying && !g.debris.empty()) res[5] = 1; if (!g.flying) for (auto& f : g.ui.fingers) if (f.id == 742 && f.down) { float k = g.ui.scale; g.touch(TouchEvent{TouchEvent::Up, 742, f.x * k, f.y * k}); } }, "dive + slam"});
+        s.push_back({0.1f, [](Game& g) { for (auto& f : g.ui.fingers) if (f.id == 742 && f.down) { float k = g.ui.scale; g.touch(TouchEvent{TouchEvent::Up, 742, f.x * k, f.y * k}); }
+            AGR_LOG("MODES landed flying=%d slam seen %d", g.flying, res[5]); }, idle, "landed"});
+        s.push_back({0.3f, [](Game& g) { int inv0 = (int)g.inventory.size(); g.setCreativeMode(true); res[6] = (int)g.inventory.size() > inv0 + 50 && g.base.founded && g.baseCanAfford(baseBuildings()[0]);
+            AGR_LOG("MODES creative: items %d -> %zu, base %d", inv0, g.inventory.size(), g.base.founded); }, idle, "creative"});
+        s.push_back({0.2f, [](Game& g) { Character& p = g.pc(); float h = p.hp; p.invuln = 0; g.dealDamage(foe, g.player, 500.f, Element::Physical, vec3(1, 0, 0), 0, false, false); res[7] = p.hp >= h;
+            AGR_LOG("MODES TEST: pauseButton=%d god=%d debris=%d crater=%d flight=%d slam=%d creative=%d unhurt=%d -> %s", res[0], res[1], res[2], res[3], res[4], res[5], res[6], res[7],
+                (res[0] && res[1] && res[2] && res[3] && res[4] && res[5] && res[6] && res[7]) ? "MODES TEST PASSED" : "MODES TEST FAILED"); }, idle, "report"});
+        return s;
+    }
     if (name == "lumi") {
         // 3.10.7 the Lumi: one of each kind (lift a boulder, chase a wisp, climb a summit), the stamina reward at five
         static int res[5]; static int iRock, iWisp, iTop; static float st0;

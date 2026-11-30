@@ -48,6 +48,7 @@ void Game::recomputeStats() {
         stMax += (lumiFound() / 5) * 8.f;   // 3.10.7 every five Lumi
         if (hasPower(KP_SWIFT)) speed += 0.1f;
     }
+    if (storyFlags.count("mode_god")) { maxHp *= 25.f; atk *= 8.f; def *= 4.f; speed += 0.5f; }   // 3.10.8 god mode
     c.maxHp = maxHp; c.hp = std::min(maxHp, hpRatio * maxHp);
     c.atk = atk * (1 + atkPct); c.def = def; c.element = elem; c.elemDmg = elemDmg;
     maxMp = mpMax; mp = std::min(mp, maxMp); maxStamina = stMax; stamina = std::min(stamina, maxStamina);

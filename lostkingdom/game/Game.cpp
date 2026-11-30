@@ -325,6 +325,7 @@ void Game::updatePlaying(float dt) {
     updateAmber(dt);     // 3.10.0 the Amber (multiverse)
     updateUltimate(dt);  // 3.10.6
     updateLumi(dt);      // 3.10.7
+    updateModes(dt);     // 3.10.8
     // 3.10.5 combo counter and frozen time
     frozenTimeT = std::max(0.f, frozenTimeT - dt);
     comboHitT -= dt; if (comboHitT <= 0.f) comboHits = 0;

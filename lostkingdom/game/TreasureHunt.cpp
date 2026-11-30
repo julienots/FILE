@@ -45,6 +45,7 @@ int Game::treasureTotal(int type) const { int n = 0; for (const World::Special& 
 
 // the bag: the bought / found slots + the orb milestones
 int Game::bagCapacity() const {
+    if (creativeMode) return 2000;   // 3.10.8
     int orbs = orbsTaken();
     return std::min(200, invCap + (orbs >= 5 ? 10 : 0) + (orbs >= 15 ? 10 : 0));
 }

@@ -551,7 +551,7 @@ void Game::drawTitle(float dt) {
     }
     // footer: quiet, right-aligned version, the studio line on the left
     float fa = ease((t - 1.4f) * 1.5f);
-    u.text("Une goutte d'Essence, un monde.  ·  v3.10.7", W_ - 20, H_ - 30, 14, rgba(0xc8bca0, 0.7f * fa), F_SERIF, A_RIGHT, 0, true);
+    u.text("Une goutte d'Essence, un monde.  ·  v3.10.8", W_ - 20, H_ - 30, 14, rgba(0xc8bca0, 0.7f * fa), F_SERIF, A_RIGHT, 0, true);
     (void)dt;
 }
 
@@ -710,7 +710,7 @@ void Game::drawMenus(float dt) {
         u.text("Pause", p.x + p.w / 2, p.y + 40, 40, GOLDT, F_TITLE, A_CENTER, 0, true);
         u.sprite("divider", {p.x + p.w / 2 - 170, p.y + 92, 340, 16}, vec4(1, 1, 1, 0.85f));
         float y = p.y + 122;
-        float bh = std::min(64.f, (p.y + p.h - 52 - y) / 7.f - 8.f);
+        float bh = std::min(64.f, (p.y + p.h - 52 - y) / 8.f - 8.f);
         auto b = [&](const char* l, const char* icon) {
             Rect r{p.x + 62, y, p.w - 124, bh};
             u.tag(r, l);
@@ -733,6 +733,21 @@ void Game::drawMenus(float dt) {
             menu = Menu::None;
             if (dungeon.active) { pc().pos = dungeon.entrance; pc().vel = vec3(0); notify("Retour à l'entrée du donjon.", vec3(0.8f, 0.9f, 1.f), "i_waypoint"); }
             else startDustTeleport(respawnPos, "Retour au point de réapparition.");
+        }
+        {   // 3.10.8 God mode / Creative mode: two switches side by side
+            float hw = (p.w - 124 - 10) / 2;
+            auto tog = [&](float x, const char* l, bool on, vec3 col) {
+                Rect r{x, y, hw, bh};
+                u.tag(r, l);
+                bool h = u.held(r);
+                Rect rr{r.x, r.y + (h ? 2.f : 0.f), r.w, r.h};
+                u.nine(h || on ? "plaque_hi" : "plaque", rr, on ? vec4(col, 1) : vec4(1, 1, 1, 1), std::min(1.f, bh / 84.f));
+                u.text(std::string(l) + (on ? " : ON" : " : OFF"), rr.x + rr.w / 2, rr.y + rr.h / 2 - 13, 21, on ? rgba(0xffe9a0) : rgba(0xfff1d0), F_SERIF, A_CENTER, 0, true);
+                return u.button(r);
+            };
+            if (tog(p.x + 62, "Mode dieu", godMode, vec3(1.f, 0.85f, 0.5f))) { setGodMode(!godMode); menu = Menu::None; }
+            if (tog(p.x + 62 + hw + 10, "Créatif", creativeMode, vec3(0.7f, 1.f, 0.8f))) { setCreativeMode(!creativeMode); menu = Menu::None; }
+            y += bh + 8;
         }
         if (b("Journal", "i_quest")) { menu = Menu::Inventory; }
         if (b("Sauvegarder", "i_save")) { menu = Menu::Saves; }
