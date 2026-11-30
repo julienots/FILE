@@ -97,7 +97,7 @@ public final class Fiche {
                 + "<a href='#addition'>Addition</a><a href='#soustraction'>Soustraction</a><a href='#multiplication'>Multiplication</a>"
                 + "<a href='#division'>Division</a><a href='#theoreme'>Théorème</a><a href='#escalier'>Escalier " + ST + "</a>"
                 + "<a href='#conversion'>Conversions</a><a href='#virgule'>Virgules</a>"
-                + "<a href='#pourcent'>Pour-cent</a><a href='#astuces'>Astuces</a><a href='#pieges'>Pièges</a></nav>");
+                + "<a href='#pourcent'>Pour-cent</a><a href='#casio'>fx-12</a><a href='#astuces'>Astuces</a><a href='#pieges'>Pièges</a></nav>");
 
         // 1
         b.append("<h2 id='chiffres'>1. Les deux nouveaux chiffres</h2>");
@@ -218,6 +218,23 @@ public final class Fiche {
         b.append("<li><b>Divisible par 11</b> (treize) : somme alternée des chiffres (+ − + …) divisible par 11.</li>");
         b.append("<li><b>Carrés</b> : voir le théorème de trilili — un carré finit par 0, 1, 4 ou ").append(P).append(".</li>");
         b.append("<li><b>Priorités</b> : parenthèses, puis puissances et racines, puis × ÷ ").append(ST).append(", puis + −.</li>");
+        b.append("</ul>");
+
+        // 15 bis : calculatrice scientifique
+        b.append("<h2 id='casio'>La calculatrice scientifique fx-12</h2>");
+        b.append("<p>Elle marche comme une Casio, mais tout est en trilili :</p><ul>");
+        b.append("<li><b>SHIFT</b> (doré) puis une touche : la fonction écrite en doré au-dessus (x!, nPr, d/dx, \u03A3, \u221B, x\u00B3, %, 10^, e^, Abs, Ran#, sin\u207B\u00B9…).</li>");
+        b.append("<li><b>ALPHA</b> (rose) puis une touche : une variable A, B, C, D, X, Y ou M. <b>STO</b> puis une variable range le résultat dedans ; <b>RCL</b> la rappelle.</li>");
+        b.append("<li><b>M+ / M\u2212</b> : ajoute ou enlève le résultat de la mémoire M. <b>Rép</b> : le dernier résultat.</li>");
+        b.append("<li><b>\u25C0 \u25B6</b> déplacent le curseur pour corriger ; <b>\u25B2 \u25BC</b> rappellent les anciens calculs.</li>");
+        b.append("<li><b>S\u21D4D</b> : passe le résultat en fraction. ⅓ s'affiche 0.4 ou 1/3.</li>");
+        b.append("<li><b>log</b> est en base 10, donc en base douze : log(100) = 2, log(1000) = 3. C'est logique : log compte les zéros !</li>");
+        b.append("<li><b>\u00D710\u02E3</b> (affiché E) : 2E3 = 2 \u00D7 10^3 = 2000. Les très grands nombres s'affichent ainsi, avec l'exposant en trilili.</li>");
+        b.append("<li><b>Angles</b> (SHIFT puis MODE, c'est-à-dire SETUP) : en degrés, un tour = ").append(tri(360)).append(", un angle droit = ").append(tri(90))
+                .append(", et sin(").append(tri(30)).append(") = 0.5.</li>");
+        b.append("<li><b>MODE</b> : STAT (moyenne, écart-type, quartiles, régression), EQN (équations du 2e et du 3e degré, systèmes), "
+                + "TABLE (tableau de valeurs et courbe), BASE-N (bases 2, 8, 10, 12, 16).</li>");
+        b.append("<li><b>\u222B(f(X), a, b)</b> : aire sous la courbe ; <b>d/dx(f(X), a)</b> : pente ; <b>\u03A3(f(X), a, b)</b> : somme. La virgule s'obtient avec SHIFT ).</li>");
         b.append("</ul>");
 
         // 15 : pièges

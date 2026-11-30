@@ -103,17 +103,65 @@ public final class Trilili {
      */
     public static String show(double x) {
         if (Double.isNaN(x) || Double.isInfinite(x)) return "Erreur";
+        double ax = Math.abs(x);
+        if (ax >= Math.pow(BASE, 12) || (ax > 0 && ax < Math.pow(BASE, -6))) return sci(x, 8);
         String exact = format(x, FRACTION_DIGITS + 4);
         int p = exact.indexOf('.');
         if (p < 0 || exact.length() - p - 1 <= FRACTION_DIGITS) return format(x);
         // tronquer (sans arrondir) à FRACTION_DIGITS chiffres
-        double ax = Math.abs(x);
+        ax = Math.abs(x);
         double scale = Math.pow(BASE, FRACTION_DIGITS);
         double tr = Math.floor(ax * scale + 1e-7) / scale;
         String out = format(tr);
         if (out.indexOf('.') < 0) out += ".";
         while (out.length() - out.indexOf('.') - 1 < FRACTION_DIGITS) out += "0";
         return (x < 0 ? String.valueOf(MINUS) : "") + out + "\u2026";
+    }
+
+    /** Lettre de la notation scientifique trilili : 1.5E3 = 1.5 × 10^3 (10 = douze). */
+    public static final String EXP = "E";
+
+    /** Notation scientifique trilili : mantisse entre 1 et 10 (douze), puis E et l'exposant en trilili. */
+    public static String sci(double x, int digits) {
+        if (Double.isNaN(x) || Double.isInfinite(x)) return "Erreur";
+        if (x == 0) return format(0, digits) + EXP + "0";
+        double ax = Math.abs(x);
+        int e = (int) Math.floor(Math.log(ax) / Math.log(BASE));
+        double m = ax / Math.pow(BASE, e);
+        String ms = format(m, digits);
+        if (ms.startsWith("10")) { e++; ms = format(ax / Math.pow(BASE, e), digits); }
+        if (m < 1) { e--; ms = format(ax / Math.pow(BASE, e), digits); }
+        return (x < 0 ? String.valueOf(MINUS) : "") + ms + EXP + toBase(e);
+    }
+
+    /** Mode FIX : exactement n chiffres après la virgule (arrondi). */
+    public static String fix(double x, int n) {
+        if (Double.isNaN(x) || Double.isInfinite(x)) return "Erreur";
+        if (Math.abs(x) >= Math.pow(BASE, 12)) return sci(x, n);
+        String s = format(x, n);
+        if (n == 0) return s;
+        if (s.indexOf('.') < 0) s += ".";
+        while (s.length() - s.indexOf('.') - 1 < n) s += "0";
+        return s;
+    }
+
+    /** Fraction p/q (en trilili) égale à x, ou null si x n'est pas une fraction simple. */
+    public static String fraction(double x) {
+        if (Double.isNaN(x) || Double.isInfinite(x) || x == Math.rint(x) || Math.abs(x) > 1e12) return null;
+        double ax = Math.abs(x), h0 = 0, h1 = 1, k0 = 1, k1 = 0, v = ax;
+        for (int i = 0; i < 40; i++) {
+            double a = Math.floor(v);
+            double h2 = a * h1 + h0, k2 = a * k1 + k0;
+            h0 = h1; h1 = h2; k0 = k1; k1 = k2;
+            if (k1 > 20736 || h1 > 1e12) return null; // dénominateur ≤ 10000 (trilili), comme une Casio
+            if (Math.abs(h1 / k1 - ax) <= 1e-12 * Math.max(1, ax)) {
+                return (x < 0 ? String.valueOf(MINUS) : "") + toBase((long) h1) + "/" + toBase((long) k1);
+            }
+            double f = v - a;
+            if (f < 1e-15) break;
+            v = 1 / f;
+        }
+        return null;
     }
 
     /** Vrai si x s'écrit exactement (à 1e-9 près) avec au plus FRACTION_DIGITS chiffres trilili. */
@@ -144,6 +192,7 @@ public final class Trilili {
     /** Équivalent en décimal classique, pour vérifier. */
     public static String formatDecimal(double x) {
         if (Double.isNaN(x) || Double.isInfinite(x)) return "Erreur";
+        if (x != 0 && Math.abs(x) < 1e-6) return String.format(java.util.Locale.FRANCE, "%.6e", x).replace('-', MINUS);
         BigDecimal bd = new BigDecimal(x).setScale(10, RoundingMode.HALF_EVEN).stripTrailingZeros();
         if (bd.compareTo(BigDecimal.ZERO) == 0) return "0";
         String s = bd.abs().compareTo(new BigDecimal("1e15")) >= 0 ? bd.toString() : bd.toPlainString();

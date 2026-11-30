@@ -483,8 +483,58 @@ public final class Methods {
         return sb.toString();
     }
 
+    /** Explication des fonctions scientifiques. */
+    static String function(Expr.Step st) {
+        String n = st.name, A = Trilili.show(st.a), R = Trilili.show(st.result);
+        if (n.equals("log")) {
+            StringBuilder sb = new StringBuilder("<h3>Logarithme trilili</h3><p class='hint'>Sur une calculatrice trilili, <b>log</b> est en base 10, "
+                    + "et 10 vaut douze. log(x) répond à la question : « 10 à quelle puissance donne x ? »</p><ul>");
+            sb.append("<li>log(10) = 1, log(100) = 2, log(1000) = 3 : c'est le nombre de zéros !</li>");
+            sb.append("<li>log(").append(A).append(") = <b>").append(R).append("</b> car 10^").append(R).append(" = ").append(A).append("</li>");
+            if (st.a >= 1 && st.a < 1e15)
+                sb.append("<li>Astuce : ").append(Trilili.show(Math.floor(st.a))).append(" a ").append(Trilili.toBase(Trilili.toBase((long) Math.floor(st.a)).length()))
+                        .append(" chiffre(s), donc son log est entre ").append(Trilili.toBase(Trilili.toBase((long) Math.floor(st.a)).length() - 1)).append(" et ")
+                        .append(Trilili.toBase(Trilili.toBase((long) Math.floor(st.a)).length())).append(".</li>");
+            return sb.append("</ul>").toString();
+        }
+        if (n.equals("ln")) return "<h3>Logarithme népérien</h3><p class='hint'>ln est le logarithme de base e (\u2248 " + Trilili.show(Math.E) + " en trilili). "
+                + "Il ne dépend pas des chiffres : ln(" + A + ") = <b>" + R + "</b> car e^" + R + " = " + A + ".</p>";
+        if (n.startsWith("sin") || n.startsWith("cos") || n.startsWith("tan")) {
+            return "<h3>Trigonométrie</h3><p class='hint'>Les angles s'écrivent aussi en trilili. Un tour complet = 360 degrés = <b>"
+                    + Trilili.toBase(360) + "</b> en trilili ; un angle droit = 90° = <b>" + Trilili.toBase(90) + "</b>. "
+                    + "Exemples : sin(" + Trilili.toBase(30) + ") = 0.5 (la moitié), cos(" + Trilili.toBase(60) + ") = 0.5, tan(" + Trilili.toBase(45) + ") = 1.</p>"
+                    + "<p>" + n + "(" + A + ") = <b>" + R + "</b></p><p class='dim'>Le mode d'angle (DEG / RAD / GRA) se règle avec SHIFT puis MODE (SETUP).</p>";
+        }
+        if (n.equals("\u222B")) return "<h3>Intégrale</h3><p class='hint'>\u222B(f(X), a, b) calcule l'aire sous la courbe de f entre a et b. "
+                + "La calculatrice découpe l'aire en petits morceaux en forme d'arcs (méthode de Simpson) et les additionne.</p><p>Bornes : " + A + " à "
+                + Trilili.show(st.b) + " → aire = <b>" + R + "</b></p>";
+        if (n.equals("d/dx")) return "<h3>Dérivée</h3><p class='hint'>d/dx(f(X), a) donne la pente de la courbe au point X = a : "
+                + "on regarde de combien f monte quand X avance d'un tout petit pas.</p><p>Pente en X = " + A + " : <b>" + R + "</b></p>";
+        if (n.equals("\u03A3")) return "<h3>Somme \u03A3</h3><p class='hint'>\u03A3(f(X), a, b) additionne f(a) + f(a+1) + … + f(b). "
+                + "L'escalier est un cas particulier : a \u25E2 b = \u03A3(X, a, b).</p><p>De X = " + A + " à " + Trilili.show(st.b) + " : <b>" + R + "</b></p>";
+        if (n.equals("Abs")) return "<h3>Valeur absolue</h3><p class='hint'>Abs enlève le signe \u2212 : c'est la distance à 0.</p><p>Abs(" + A + ") = <b>" + R + "</b></p>";
+        if (n.equals("\u221B")) return "<h3>Racine cubique</h3><p class='hint'>On cherche le nombre qui, multiplié 3 fois par lui-même, donne " + A
+                + ". Ex. : \u221B(" + Trilili.toBase(27) + ") = 3 et \u221B(1000) = 10.</p><p>\u221B(" + A + ") = <b>" + R + "</b></p>";
+        return null;
+    }
+
     public static String other(Expr.Step st) {
         switch (st.op) {
+            case 'f':
+                return function(st);
+            case 'i':
+                return "<h3>Inverse</h3><p class='hint'>x\u207B\u00B9 veut dire 1 \u00F7 x.</p>" + (division(1, st.a) != null ? division(1, st.a) : "");
+            case 'c': {
+                String m1 = multiplication(st.a, st.a), m2 = multiplication(st.a * st.a, st.a);
+                return "<h3>Cube</h3><p class='hint'>x\u00B3 = x \u00D7 x \u00D7 x : on multiplie deux fois.</p>" + (m1 != null ? m1 : "") + (m2 != null ? m2 : "");
+            }
+            case 'P':
+                return "<h3>Arrangements nPr</h3><p class='hint'>Nombre de façons de ranger r objets choisis parmi n, dans l'ordre : "
+                        + "n \u00D7 (n\u22121) \u00D7 … (r facteurs).</p><p>" + Trilili.show(st.a) + "P" + Trilili.show(st.b) + " = <b>" + Trilili.show(st.result) + "</b></p>";
+            case 'C':
+                return "<h3>Combinaisons nCr</h3><p class='hint'>Nombre de façons de choisir r objets parmi n, sans tenir compte de l'ordre : "
+                        + "nCr = nPr \u00F7 r!</p><p>" + Trilili.show(st.a) + "C" + Trilili.show(st.b) + " = " + Trilili.show(Expr.perm(st.a, st.b)) + " \u00F7 "
+                        + Trilili.show(Expr.factorial(st.b)) + " = <b>" + Trilili.show(st.result) + "</b></p>";
             case 'e':
                 return stairs(st.a, st.b);
             case 's':

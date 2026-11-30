@@ -60,14 +60,7 @@ public class MainActivity extends Activity {
     private int currentTab = 0;
 
     // calculatrice
-    private TextView exprView, resultView, decimalView;
-    private HorizontalScrollView exprScroll;
-    private final StringBuilder expr = new StringBuilder();
-    private double ans = 0;
-    private boolean justEvaluated = false;
-    private String lastExpr = null;
-    private boolean showDecimal = true;
-    private final List<String> history = new ArrayList<String>();
+    private CalcPanel calc;
 
     // exercices
     private Quiz quiz;
@@ -87,19 +80,14 @@ public class MainActivity extends Activity {
         getWindow().setNavigationBarColor(BG);
         loadPrefs();
         quiz = new Quiz(System.nanoTime());
-        if (savedInstanceState != null) {
-            expr.append(savedInstanceState.getString("expr", ""));
-            currentTab = savedInstanceState.getInt("tab", 0);
-        }
+        if (savedInstanceState != null) currentTab = savedInstanceState.getInt("tab", 0);
         setContentView(buildRoot());
         selectTab(currentTab);
-        refresh();
     }
 
     @Override
     protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
-        out.putString("expr", expr.toString());
         out.putInt("tab", currentTab);
     }
 
@@ -251,96 +239,8 @@ public class MainActivity extends Activity {
     // ================================================================== CALCULATRICE
 
     private View buildCalculator() {
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(12), dp(10), dp(12), dp(6));
-
-        LinearLayout header = new LinearLayout(this);
-        header.setGravity(Gravity.CENTER_VERTICAL);
-        TextView title = label("TRILILI CALC", 15, KEY_TRI);
-        title.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-        title.setLetterSpacing(0.15f);
-        header.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        TextView hist = pill("Historique", KEY_NUM, TEXT_DIM, new View.OnClickListener() {
-            public void onClick(View v) { showHistory(); }
-        });
-        hist.setTextSize(12);
-        TextView th = pill("Théorème", KEY_NUM, KEY_TRI, new View.OnClickListener() {
-            public void onClick(View v) { showHtml("Théorème de trilili", Methods.theoremProof()); }
-        });
-        th.setTextSize(12);
-        LinearLayout.LayoutParams lpTh = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lpTh.rightMargin = dp(6);
-        header.addView(th, lpTh);
-        header.addView(hist);
-        root.addView(header);
-
-        LinearLayout screen = new LinearLayout(this);
-        screen.setOrientation(LinearLayout.VERTICAL);
-        screen.setGravity(Gravity.BOTTOM | Gravity.END);
-        screen.setPadding(dp(18), dp(12), dp(18), dp(12));
-        screen.setBackground(rounded(PANEL, dp(24)));
-
-        exprScroll = new HorizontalScrollView(this);
-        exprScroll.setHorizontalScrollBarEnabled(false);
-        exprView = label("0", 36, TEXT);
-        exprView.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
-        exprView.setSingleLine(true);
-        exprScroll.addView(exprView);
-        LinearLayout.LayoutParams lpScroll = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lpScroll.gravity = Gravity.END;
-        screen.addView(exprScroll, lpScroll);
-
-        resultView = label("", 26, KEY_TRI);
-        resultView.setGravity(Gravity.END);
-        resultView.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        screen.addView(resultView, matchWrap());
-
-        decimalView = label("", 13, TEXT_DIM);
-        decimalView.setGravity(Gravity.END);
-        decimalView.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) {
-                showDecimal = !showDecimal;
-                prefs().edit().putBoolean("dec", showDecimal).apply();
-                Toast.makeText(MainActivity.this, showDecimal ? "Équivalent décimal affiché" : "Équivalent décimal masqué : 100 % trilili", Toast.LENGTH_SHORT).show();
-                refresh();
-            }
-        });
-        screen.addView(decimalView, matchWrap());
-
-        LinearLayout actions = new LinearLayout(this);
-        actions.setGravity(Gravity.END);
-        actions.setPadding(0, dp(6), 0, 0);
-        TextView explainBtn = pill("📖 Explication", KEY_FN, KEY_TRI, new View.OnClickListener() {
-            public void onClick(View v) { explainCurrent(); }
-        });
-        explainBtn.setTextSize(13);
-        actions.addView(explainBtn);
-        screen.addView(actions, matchWrap());
-
-        LinearLayout.LayoutParams lpScreen = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
-        lpScreen.topMargin = dp(8);
-        lpScreen.bottomMargin = dp(8);
-        root.addView(screen, lpScreen);
-
-        // Chiffres dans l'ordre 0 1 2 3 4 Ŧ 5 6 7 Ψ 8 9 (lecture de bas en haut)
-        String[][] rows = {
-                {"C", "(", ")", "⌫", "÷"},
-                {"√", "x²", "^", "x!", "×"},
-                {P, "8", "9", "%", MINUS},
-                {"5", "6", "7", "π", "+"},
-                {"3", "4", T, ST, "Rép"},
-                {"0", "1", "2", ".", "="},
-        };
-        LinearLayout pad = new LinearLayout(this);
-        pad.setOrientation(LinearLayout.VERTICAL);
-        for (String[] row : rows) {
-            LinearLayout r = new LinearLayout(this);
-            for (String k : row) r.addView(calcKey(k), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
-            pad.addView(r, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
-        }
-        root.addView(pad, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 2.5f));
-        return root;
+        calc = new CalcPanel(this);
+        return calc.view();
     }
 
     private View key(String label, int color, int textColor, float textSize, String sub, View.OnClickListener click) {
@@ -363,177 +263,6 @@ public class MainActivity extends Activity {
         btn.setOnClickListener(click);
         box.addView(btn, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         return box;
-    }
-
-    private View calcKey(final String k) {
-        int color, textColor = TEXT;
-        if (k.equals("=")) color = KEY_EQ;
-        else if (k.equals(T)) { color = KEY_TRI; textColor = 0xFF1A1200; }
-        else if (k.equals(P)) { color = KEY_PSI; textColor = 0xFF042A26; }
-        else if (k.equals(ST)) color = KEY_STAIRS;
-        else if ("+−×÷".contains(k)) color = KEY_OP;
-        else if (k.length() == 1 && (Trilili.isDigit(k.charAt(0)) || k.equals("."))) color = KEY_NUM;
-        else color = KEY_FN;
-        boolean digit = color == KEY_NUM || k.equals(T) || k.equals(P);
-        String sub = k.equals(T) ? "trilili" : k.equals(P) ? "psilili" : k.equals(ST) ? "escalier" : null;
-        View v = key(k, color, textColor, digit ? 26 : 19, sub, new View.OnClickListener() {
-            public void onClick(View v) {
-                v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-                onKey(k);
-            }
-        });
-        View btn = ((FrameLayout) v).getChildAt(0);
-        if (k.equals("⌫")) {
-            btn.setOnLongClickListener(new View.OnLongClickListener() {
-                public boolean onLongClick(View x) { onKey("C"); return true; }
-            });
-        } else if (k.equals(T)) {
-            btn.setOnLongClickListener(new View.OnLongClickListener() {
-                public boolean onLongClick(View x) {
-                    Toast.makeText(MainActivity.this, T + " = trilili, le chiffre entre 4 et 5 (4 + 1 = " + T + ")", Toast.LENGTH_SHORT).show();
-                    return true;
-                }
-            });
-        } else if (k.equals(P)) {
-            btn.setOnLongClickListener(new View.OnLongClickListener() {
-                public boolean onLongClick(View x) {
-                    Toast.makeText(MainActivity.this, P + " = psilili, le chiffre entre 7 et 8 (7 + 1 = " + P + ")", Toast.LENGTH_SHORT).show();
-                    return true;
-                }
-            });
-        } else if (k.equals(ST)) {
-            btn.setOnLongClickListener(new View.OnLongClickListener() {
-                public boolean onLongClick(View x) {
-                    Toast.makeText(MainActivity.this, "a " + ST + " b = a + (a+1) + … + b   ex. 1 " + ST + " 4 = " + Trilili.show(10), Toast.LENGTH_LONG).show();
-                    return true;
-                }
-            });
-        }
-        return v;
-    }
-
-    private boolean endsWithOperand() {
-        if (expr.length() == 0) return false;
-        char c = expr.charAt(expr.length() - 1);
-        return Trilili.isDigit(c) || c == ')' || c == 'π' || c == '²' || c == '%' || c == '!' || c == 'p' || c == '…';
-    }
-
-    private static boolean isBinaryOp(char c) {
-        return "+−×÷^◢".indexOf(c) >= 0;
-    }
-
-    private void onKey(String k) {
-        boolean wasEval = justEvaluated;
-        justEvaluated = false;
-        if (k.equals("C")) {
-            expr.setLength(0);
-        } else if (k.equals("⌫")) {
-            if (wasEval) expr.setLength(0);
-            else if (expr.toString().endsWith("Rép")) expr.setLength(expr.length() - 3);
-            else if (expr.length() > 0) expr.setLength(expr.length() - 1);
-        } else if (k.equals("=")) {
-            evaluate();
-            return;
-        } else if (k.equals("x²") || k.equals("x!") || k.equals("%")) {
-            if (wasEval) { expr.setLength(0); expr.append("Rép"); }
-            if (endsWithOperand()) expr.append(k.equals("x²") ? "²" : k.equals("x!") ? "!" : "%");
-        } else if (k.length() == 1 && isBinaryOp(k.charAt(0))) {
-            if (wasEval) { expr.setLength(0); expr.append("Rép"); }
-            if (expr.length() > 0) {
-                char last = expr.charAt(expr.length() - 1);
-                if (isBinaryOp(last)) expr.setLength(expr.length() - 1);
-            }
-            if (expr.length() == 0 && !k.equals(MINUS)) expr.append("Rép");
-            if (expr.length() > 0 && expr.charAt(expr.length() - 1) == '(' && !k.equals(MINUS)) { refresh(); return; }
-            expr.append(k);
-        } else if (k.equals(".")) {
-            if (wasEval) expr.setLength(0);
-            int i = expr.length() - 1;
-            while (i >= 0 && Trilili.isDigit(expr.charAt(i))) i--;
-            if (i >= 0 && expr.charAt(i) == '.') return;
-            if (expr.length() == 0 || !Trilili.isDigit(expr.charAt(expr.length() - 1))) expr.append('0');
-            expr.append('.');
-        } else {
-            if (wasEval && !k.equals(")")) expr.setLength(0);
-            if (k.equals(")")) {
-                int open = 0;
-                for (int i = 0; i < expr.length(); i++) {
-                    if (expr.charAt(i) == '(') open++;
-                    else if (expr.charAt(i) == ')') open--;
-                }
-                if (open <= 0 || !endsWithOperand()) return;
-            }
-            expr.append(k);
-        }
-        refresh();
-    }
-
-    private String displayValue(double v) {
-        return Trilili.show(v);
-    }
-
-    private void evaluate() {
-        if (expr.length() == 0) return;
-        String e = expr.toString();
-        try {
-            Expr.Result r = Expr.evaluate(e, ans);
-            String res = displayValue(r.value);
-            addHistory(e + " = " + res + " ‖ " + Trilili.formatDecimal(r.value));
-            lastExpr = e;
-            ans = r.value;
-            prefs().edit().putLong("ans", Double.doubleToLongBits(ans)).putString("last", e).apply();
-            expr.setLength(0);
-            expr.append(res);
-            justEvaluated = true;
-            exprView.setText(e + " =");
-            resultView.setText(res);
-            decimalView.setText(showDecimal ? "en chiffres classiques : " + Trilili.formatDecimal(r.value) : "touche ici pour voir l'équivalent décimal");
-            exprScroll.post(new Runnable() {
-                public void run() { exprScroll.fullScroll(View.FOCUS_RIGHT); }
-            });
-        } catch (RuntimeException ex) {
-            resultView.setText(ex.getMessage() == null ? "Erreur" : ex.getMessage());
-        }
-    }
-
-    private void refresh() {
-        if (exprView == null) return;
-        exprView.setText(expr.length() == 0 ? "0" : expr);
-        exprScroll.post(new Runnable() {
-            public void run() { exprScroll.fullScroll(View.FOCUS_RIGHT); }
-        });
-        if (expr.length() == 0) {
-            resultView.setText("");
-            decimalView.setText("0 1 2 3 4 " + T + " 5 6 7 " + P + " 8 9   (touche pour " + (showDecimal ? "masquer" : "voir") + " le décimal)");
-            return;
-        }
-        try {
-            double v = Expr.eval(expr.toString(), ans);
-            resultView.setText("= " + displayValue(v));
-            decimalView.setText(showDecimal ? "en chiffres classiques : " + Trilili.formatDecimal(v) : "");
-        } catch (RuntimeException ex) {
-            resultView.setText("");
-            decimalView.setText("");
-        }
-    }
-
-    private void explainCurrent() {
-        String e = justEvaluated && lastExpr != null ? lastExpr : expr.toString();
-        if (e.length() == 0) {
-            if (lastExpr == null) {
-                showHtml("Explication", "<p>Tape un calcul (par exemple <b>4" + T + "7 + 368</b>), puis touche « Explication » : "
-                        + "tu verras le calcul posé pas à pas, avec les retenues, comme à l'école — mais en trilili.</p>"
-                        + "<p class='dim'>Fonctionne avec + − × ÷, l'escalier " + ST + ", les carrés (avec le théorème de trilili), puissances, racines, factorielles et le pour-cent trilili.</p>");
-                return;
-            }
-            e = lastExpr;
-        }
-        try {
-            Expr.Result r = Expr.evaluate(e, ans);
-            showHtml("Explication", Methods.explainAll(e, r));
-        } catch (RuntimeException ex) {
-            Toast.makeText(this, "Calcul incomplet : " + (ex.getMessage() == null ? "erreur" : ex.getMessage()), Toast.LENGTH_SHORT).show();
-        }
     }
 
     // ================================================================== FICHE
@@ -793,14 +522,8 @@ public class MainActivity extends Activity {
                     return;
                 }
                 String r = Trilili.show(value[0]);
-                if (justEvaluated || !endsWithOperand()) {
-                    if (justEvaluated) expr.setLength(0);
-                    justEvaluated = false;
-                    expr.append(r.startsWith(MINUS) ? "(" + r + ")" : r);
-                } else {
-                    expr.append("×").append(r.startsWith(MINUS) ? "(" + r + ")" : r);
-                }
-                refresh();
+                calc.insertValue(r);
+
                 selectTab(0);
             }
         });
@@ -851,60 +574,29 @@ public class MainActivity extends Activity {
         public void onTextChanged(CharSequence s, int a, int b, int c) {}
     }
 
-    // ================================================================== historique / préférences
+    // ================================================================== préférences
 
-    private SharedPreferences prefs() {
+    SharedPreferences prefs() {
         return getSharedPreferences("trilili", Context.MODE_PRIVATE);
     }
 
     private void loadPrefs() {
         SharedPreferences p = prefs();
-        String h = p.getString("history", "");
-        if (h.length() > 0) for (String line : h.split("\n")) if (line.contains(" ‖ ")) history.add(line);
-        ans = Double.longBitsToDouble(p.getLong("ans", Double.doubleToLongBits(0)));
-        showDecimal = p.getBoolean("dec", true);
         level = p.getInt("level", 0);
         best = p.getInt("best", 0);
-        lastExpr = p.getString("last", null);
     }
 
-    private void addHistory(String line) {
-        history.add(0, line);
-        while (history.size() > 100) history.remove(history.size() - 1);
-        StringBuilder sb = new StringBuilder();
-        for (String s : history) { if (sb.length() > 0) sb.append('\n'); sb.append(s); }
-        prefs().edit().putString("history", sb.toString()).apply();
+    // ================================================================== accès pour CalcPanel / Modes
+
+    TextView pillButton(String label, int bg, int fg, View.OnClickListener l) {
+        return pill(label, bg, fg, l);
     }
 
-    private void showHistory() {
-        if (history.isEmpty()) {
-            Toast.makeText(this, "Aucun calcul pour l'instant", Toast.LENGTH_SHORT).show();
-            return;
-        }
-        final String[] items = new String[history.size()];
-        for (int i = 0; i < items.length; i++) {
-            String[] parts = history.get(i).split(" ‖ ");
-            items[i] = parts[0] + (showDecimal && parts.length > 1 ? "   (" + parts[1] + ")" : "");
-        }
-        new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
-                .setTitle("Historique — touche un calcul pour le revoir")
-                .setItems(items, new android.content.DialogInterface.OnClickListener() {
-                    public void onClick(android.content.DialogInterface d, int which) {
-                        String line = history.get(which).split(" ‖ ")[0];
-                        int eq = line.lastIndexOf(" = ");
-                        expr.setLength(0);
-                        expr.append(line.substring(0, eq));
-                        justEvaluated = false;
-                        refresh();
-                    }
-                })
-                .setNegativeButton("Effacer", new android.content.DialogInterface.OnClickListener() {
-                    public void onClick(android.content.DialogInterface d, int w) {
-                        history.clear();
-                        prefs().edit().remove("history").apply();
-                    }
-                })
-                .setPositiveButton("Fermer", null)
-                .show();
+    WebView newWebView() {
+        return webView();
+    }
+
+    void loadPage(WebView w, String html) {
+        loadHtml(w, html);
     }
 }
