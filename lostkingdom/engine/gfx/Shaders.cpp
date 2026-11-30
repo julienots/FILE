@@ -1012,6 +1012,10 @@ vec3 riftSky(vec3 d, vec3 col, float t, float night) {
     float cy = 0.1 * riftZig(x, 3.0, 1.0) + 0.05 * riftZig(x, 8.0, 2.0) + 0.016 * riftZig(x, 23.0, 3.0) + 0.005 * riftZig(x, 61.0, 5.0);
     float w = smoothstep(0.0, 1.0, open) * (0.1 * (0.6 + 0.7 * (riftZig(x, 6.0, 4.0) + 0.5)) + 0.004) * env * (0.93 + 0.07 * sin(t * 0.9 + x * 4.0));
     float pulse = 0.86 + 0.1 * sin(t * 1.3) + 0.04 * sin(t * 7.1 + x * 9.0) + uRift.y * 1.5;
+    // 3.10.9 agitation: the lips writhe and the crack breathes wider in waves
+    cy += uRift.z * 0.03 * sin(t * 2.7 + x * 6.0);
+    w *= 1.0 + uRift.z * 0.4 * (0.5 + 0.5 * sin(t * 5.0 + x * 9.0));
+    pulse += uRift.z * 0.5 * (0.5 + 0.5 * sin(t * 8.0));
     float dy = p.y - cy;
     float e = abs(dy) - w;          // < 0 inside the breach
     float eo = max(e, 0.0);

@@ -185,6 +185,7 @@ float Game::cinematicRift(float* flash) const {
 
 void Game::beginShot() {
     const CineShot& c = cine.shots[cine.index];
+    onCinematicShotBegin(c);   // 3.10.9
     clearHerd(*this);
     gMeteors.clear();
     for (int i = 0; i < c.herd; i++) {

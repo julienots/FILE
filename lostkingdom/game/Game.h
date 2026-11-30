@@ -200,6 +200,7 @@ enum class InterKind : uint8_t { None, Npc, Node, Chest, Pickup, Station, Dungeo
 // 3.10.0 the Amber (Envers.cpp): a rift in the ground (kind 0) or a memory caught in the amber (kind 1)
 struct AmberSpot { int kind = 0, idx = 0; vec3 pos; };   // 3.10.7 kind 2: a Lumi's boulder (Lumi.cpp)
 constexpr int LUMI_TOTAL = 100;
+struct Ship { vec3 pos, vel; float yaw = 0, bank = 0, t = 0, phase = 0, soundT = 0; bool cine = false; };   // 3.10.9 ships of the breach
 struct Debris { vec3 p, v, axis, col; float rot = 0, spin = 0, size = 0.2f, life = 2.f; bool bounced = false; };   // 3.10.8 clods thrown by god blasts
 struct LumiState { vec3 pos, from, to; float moveT = 1.f, popT = 0; int hops = 0; };
 struct AmberEcho {};   // a creature of the Amber (removed when the hero leaves it)
@@ -379,6 +380,7 @@ struct CineShot {
     float riftFrom = -1, riftTo = -1;   // 3.9.5 opening of the sky breach over the shot (-1: open, as in the game)
     int herd = 0; float herdSpeed = 1.6f; vec3 herdAt, herdDir{1, 0, 0};   // 3.9.5 mammoths walking (or running) through the shot
     bool meteors = false;              // 3.9.5 fragments of other worlds fall from the breach
+    bool riftAgit = false; int fleet = 0;   // 3.10.9 the breach trembles; 1 = the ships come out of it at the start of the shot
 };
 // 1.13.0 two players on the same Wi-Fi (Coop.cpp)
 struct CoopHeroState {
@@ -622,6 +624,16 @@ public:
     void godBlast(vec3 at, float radius, float power);
     void updateModes(float dt);
     void renderDebris();
+    // ---- 3.10.9 the ships of the breach (Fleet.cpp)
+    std::vector<Ship> ships;
+    float fleetTimer = 60.f, riftAgitT = 0;
+    vec3 fleetStart, fleetDir; float fleetSpeed = 50.f;   // the arrival's flight path (the cinematic films it)
+    void spawnShips(vec3 from, vec3 dir, int n, float speed, bool cine);
+    void updateFleet(float dt);
+    mat4 shipMatrix(const Ship& s) const;
+    void renderFleet();
+    void startFleetArrival();
+    void onCinematicShotBegin(const CineShot& k);
     void renderCellarHatch();
     void renderFairBunting();   // 3.9.0
     std::string saveCellar() const;

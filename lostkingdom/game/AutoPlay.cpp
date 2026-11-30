@@ -1579,6 +1579,33 @@ static std::vector<Step> scenario(const std::string& name) {
         }
         return s;
     }
+    if (name == "shipdbg") {
+        s.push_back({2.f, [](Game& g) { g.toastHint.clear(); const Poi* p = g.world.poiById("brindlemere"); vec2 b = p ? p->pos + vec2(70, 102) : vec2(1550, 1720);
+            teleport(g, b.x, b.y, 0.8f); g.timeOfDay = 12.f; g.storyFlags.insert("fleet_arrival"); g.fleetTimer = 999;
+            Character& pc = g.pc(); vec3 f{-std::sin(0.8f), 0, -std::cos(0.8f)}; g.spawnShips(pc.pos + f * 300.f + vec3(0, 60, 0), vec3(1, 0, 0), 1, 0.f, false); g.spawnShips(pc.pos + f * 150.f + vec3(40, 40, 0), vec3(1, 0, 0), 1, 0.f, false);
+            g.camPitch = -0.35f; g.camDist = g.camDistTarget = 4.f; }, [](Game& g, float) { g.camIdleT = 0; g.camYaw = 0.8f; }, "setup"});
+        s.push_back({0.1f, [](Game& g) { g.requestScreenshot("build/shots/SD0.png"); AGR_LOG("SHIPDBG ships %zu pos %.0f %.0f %.0f", g.ships.size(), g.ships.empty() ? 0.f : g.ships[0].pos.x, g.ships.empty() ? 0.f : g.ships[0].pos.y, g.ships.empty() ? 0.f : g.ships[0].pos.z); }, idle, "shot"});
+        return s;
+    }
+    if (name == "fleet") {
+        // 3.10.9 the ships of the breach: the arrival cinematic (three shots), then a group crossing the sky in play
+        static int res[4];
+        s.push_back({1.5f, [](Game& g) { for (int& r : res) r = 0; g.toastHint.clear(); g.storyFlags.insert("prologue_seen");
+            const Poi* p = g.world.poiById("brindlemere"); vec2 b = p ? p->pos + vec2(70, 102) : vec2(1550, 1720);
+            teleport(g, b.x, b.y, 0.8f); g.timeOfDay = 17.5f; g.weather = g.weatherNext = Game::W_CLEAR; g.weatherBlend = 1; g.weatherTimer = 999; g.playSeconds = 301.f; }, idle, "setup"});
+        s.push_back({1.f, [](Game& g) { res[0] = g.cine.active && g.cine.id == "fleet"; AGR_LOG("FLEET arrival started %d", res[0]); }, idle, "started"});
+        for (int k = 0; k < 3; k++) s.push_back({k == 0 ? 3.5f : (k == 1 ? 7.f : 5.5f), none, [k](Game& g, float) {
+            if (g.cine.active && g.cine.index == k && g.cine.t > (k == 1 ? 6.2f : 3.5f) && !(res[3] & (1 << k))) { res[3] |= 1 << k; char b[64]; snprintf(b, sizeof b, "build/shots/FL%d_arrival.png", k); g.requestScreenshot(b); AGR_LOG("FLEET shot %d, ships %zu", k, g.ships.size()); }
+            if (!g.ships.empty()) res[1] = 1; }, "watch"});
+        s.push_back({6.f, none, [](Game& g, float) { g.camIdleT = 0; }, "end of cinematic"});
+        s.push_back({0.5f, [](Game& g) { g.ships.clear(); g.fleetTimer = 0.f; g.camPitch = -0.3f; g.camDist = g.camDistTarget = 6.f; }, idle, "ambient"});
+        s.push_back({11.f, none, [](Game& g, float) { g.camIdleT = 0; g.fleetTimer = std::max(g.fleetTimer, 100.f);
+            if (!g.ships.empty()) { const Ship& sh = g.ships[0]; Character& p = g.pc(); float d = distXZ(sh.pos, p.pos);
+                vec3 to = normalize(vec3(sh.pos.x - p.pos.x, 0, sh.pos.z - p.pos.z)); g.camYaw = std::atan2(-to.x, -to.z); g.camPitch = -0.45f;
+                if (d < 160.f && !res[2]) { res[2] = 1; g.requestScreenshot("build/shots/FL3_group.png"); AGR_LOG("FLEET group of %zu at %.0f m, alt %.0f", g.ships.size(), d, sh.pos.y - p.pos.y); } } }, "group"});
+        s.push_back({0.1f, [](Game& g) { AGR_LOG("FLEET TEST: arrival=%d shipsSeen=%d group=%d shots=%d -> %s", res[0], res[1], res[2], res[3], res[0] && res[1] && res[2] ? "FLEET TEST PASSED" : "FLEET TEST FAILED"); }, idle, "report"});
+        return s;
+    }
     if (name == "modes") {
         // 3.10.8 God mode (real tap in the pause menu): blows shatter the ground, unlimited flight, landing slam;
         // Creative: every item, free building anywhere, cannot be hurt

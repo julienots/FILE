@@ -20,7 +20,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from simplify_glb import load, drop_floating, decimate   # noqa: E402
 
-NAMES = ["house", "inn", "stonehouse", "longhouse", "forge", "chapel", "tower", "well", "stall", "tent"]
+NAMES = ["house", "inn", "stonehouse", "longhouse", "forge", "chapel", "tower", "well", "stall", "tent", "spaceship"]   # 3.10.9 spaceship: the fleet of the breach (loaded by game/Fleet.cpp, not a building)
 
 
 def main():

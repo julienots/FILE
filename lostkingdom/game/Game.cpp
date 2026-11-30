@@ -326,6 +326,7 @@ void Game::updatePlaying(float dt) {
     updateUltimate(dt);  // 3.10.6
     updateLumi(dt);      // 3.10.7
     updateModes(dt);     // 3.10.8
+    updateFleet(dt);     // 3.10.9
     // 3.10.5 combo counter and frozen time
     frozenTimeT = std::max(0.f, frozenTimeT - dt);
     comboHitT -= dt; if (comboHitT <= 0.f) comboHits = 0;
@@ -646,6 +647,7 @@ void Game::updateEnvironment(float dt) {
     audio.setReverb(dungeon.active ? (dungeon.interior ? 0.12f : 0.45f) : (underwaterView ? 0.6f : 0.f));
     {   float fl = 0; env.rift = cinematicRift(&fl); env.riftFlash = fl; }   // 3.9.5 the sky breach (opens during the prologue)
     if (!dungeon.active) applyAmberEnvironment();   // 3.10.0
+    env.riftAgit = saturate(riftAgitT);   // 3.10.9
     if (frozenTimeT > 0.f) {   // 3.10.5 frozen time: the world drains to a warm sepia, the edges darken
         float k = std::min(1.f, frozenTimeT * 2.5f) * std::min(1.f, (2.2f - frozenTimeT) * 10.f);
         env.saturation *= 1.f - 0.5f * k; env.temperature += 0.4f * k; env.vignette = std::max(env.vignette, 0.35f + 0.4f * k);

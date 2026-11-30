@@ -218,6 +218,7 @@ void Game::updateHeroAbilities(float dt) {
         });
         particles.explosion(c.pos, 1.2f, vec3(1.f, 0.6f, 0.25f));
         particles.shockwave(c.pos, vec3(1.f, 0.7f, 0.3f), 6.f);
+        godBlast(c.pos, 5.5f, meteorPower * 0.5f);   // 3.10.9 a real crater, clods and rocks thrown up
         // 3.0.1 the impact: a fireball, a ring of flame, the ground cracked and glowing, a pillar of fire
         vfxSphere(c.pos + vec3(0, 0.8f, 0), vec3(1.f, 0.85f, 0.5f), vec3(1.f, 0.35f, 0.05f), 1.5f, 0.75f, 1, 1.8f);
         vfxShockwave(c.pos, vec3(1.f, 0.55f, 0.15f), 9.f, 0.8f);
@@ -399,6 +400,10 @@ void Game::updateUltimate(float dt) {
             }
             if (ultStepT > 0.08f) ultStepT = 0;
             c.vel = vec3(0, c.vel.y, 0);
+            // 3.10.9 he leaps up into the crown, hangs there, then falls with it
+            if (ultT < 0.35f) { c.vel.y = 11.f; c.grounded = false; }
+            else if (ultT < 0.85f) c.vel.y = std::max(c.vel.y, 0.5f);
+            else c.vel.y = -28.f;
         } else if (ultStep == 0) {
             ultStep = 1;
             vfxPillar(ultCenter, vec3(1.f, 0.8f, 0.35f), 2.2f, 14.f, 0.9f);
@@ -407,6 +412,9 @@ void Game::updateUltimate(float dt) {
             particles.shockwave(ultCenter, vec3(1.f, 0.8f, 0.4f), 11.f);
             particles.shockwave(ultCenter, vec3(1.f, 0.95f, 0.8f), 6.f);
             areaDamage(player, ultCenter, 10.f, power * 10.f, Element::Light, Team::Player, 120);
+            // 3.10.9 the ground shatters: a huge crater, then six smaller blasts where the shards struck, earth and rock thrown up
+            godBlast(ultCenter, 9.f, power * 3.f);
+            for (int i = 0; i < 6; i++) { float a = i * TAU / 6.f; godBlast(ultCenter + vec3(std::cos(a) * 5.5f, 0, std::sin(a) * 5.5f), 3.f, power * 1.5f); }
             play("explosion", 1.f, 0.8f); play("thunder", 0.8f, 1.3f);
             addShake(0.9f); hitStop = std::max(hitStop, 0.14f); haptic(200, 255);
             lightningFlash = std::max(lightningFlash, 0.7f);
@@ -426,6 +434,7 @@ void Game::updateUltimate(float dt) {
                 particles.magicBurst(c.pos + vec3(0, 1.f, 0), vec3(0.45f, 0.35f, 0.9f), 1.2f, 20);
                 c.vis.anim.play(&clip(ultStep % 2 ? C_DG_A2 : C_DG_A1), 2.2f, false, 0.02f);
                 dealDamage(player, ultTargets[ultStep], power * 6.f, Element::Shadow, side, 60, true, false);
+                godBlast(o->pos, 2.4f, power * 1.2f);   // 3.10.9 each cut bursts the ground under the foe
                 play("swing", 0.9f, 1.2f + 0.05f * ultStep); hitStop = std::max(hitStop, 0.05f); addShake(0.2f);
                 ultStep++;
             } else if (ultStep >= (int)ultTargets.size()) {
@@ -433,6 +442,7 @@ void Game::updateUltimate(float dt) {
                 particles.explosion(c.pos, 3.f, vec3(0.35f, 0.3f, 0.5f)); particles.dust(c.pos, 5.f, vec3(0.3f, 0.28f, 0.35f));
                 particles.shockwave(c.pos, vec3(0.6f, 0.45f, 1.f), 7.f);
                 areaDamage(player, c.pos, 5.f, power * 5.f, Element::Shadow, Team::Player, 80);
+                godBlast(c.pos, 6.f, power * 2.f);
                 play("explosion", 0.8f, 1.2f); addShake(0.5f);
                 ultT = -1;
             }
@@ -454,6 +464,7 @@ void Game::updateUltimate(float dt) {
                 vec3 sky = g + vec3(particles.rng.range(-4.f, 4.f), 30.f, particles.rng.range(-4.f, 4.f));
                 vfxBeam(sky, g, vec3(1.f, 0.9f, 0.55f), 0.5f, 0.25f, 0.8f);
                 particles.explosion(g, 1.8f, vec3(1.f, 0.85f, 0.45f));
+                godBlast(g, 2.6f, power * 1.f);   // 3.10.9 every star craters the ground
                 if (hit != NullEntity) dealDamage(player, hit, power * 3.f, Element::Light, normalize(g - c.pos + vec3(0.01f, 0, 0)), 40, true, true);
                 else areaDamage(player, g, 2.5f, power * 1.2f, Element::Light, Team::Player, 20);
                 play("lightning", 0.5f, 1.3f + particles.rng.f() * 0.3f); addShake(0.15f);
@@ -464,6 +475,7 @@ void Game::updateUltimate(float dt) {
             vfxPillar(p, vec3(1.f, 0.9f, 0.6f), 3.f, 25.f, 1.f);
             particles.shockwave(p, vec3(1.f, 0.9f, 0.6f), 10.f);
             areaDamage(player, p, 8.f, power * 8.f, Element::Light, Team::Player, 100);
+            godBlast(p, 9.f, power * 3.f);
             play("holy", 1.f, 0.8f); play("explosion", 0.8f, 0.9f); addShake(0.8f); hitStop = std::max(hitStop, 0.12f);
             lightningFlash = std::max(lightningFlash, 0.6f);
         } else if (ultT > 3.8f) ultT = -1;
