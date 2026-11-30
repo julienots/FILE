@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://c3ilf0wup24ca"
-path="res://.godot/imported/ornate_mirror_01_ornate_mirror_01_nor_gl.jpg-89b29b29511c4fb45e0266270a0bac44.ctex"
+path.s3tc="res://.godot/imported/ornate_mirror_01_ornate_mirror_01_nor_gl.jpg-89b29b29511c4fb45e0266270a0bac44.s3tc.ctex"
+path.etc2="res://.godot/imported/ornate_mirror_01_ornate_mirror_01_nor_gl.jpg-89b29b29511c4fb45e0266270a0bac44.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "c715bfe5b7c582ed4a7a256337874f73"
@@ -14,17 +16,17 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/optimized/ornate_mirror_01_ornate_mirror_01_nor_gl.jpg"
-dest_files=["res://.godot/imported/ornate_mirror_01_ornate_mirror_01_nor_gl.jpg-89b29b29511c4fb45e0266270a0bac44.ctex"]
+dest_files=["res://.godot/imported/ornate_mirror_01_ornate_mirror_01_nor_gl.jpg-89b29b29511c4fb45e0266270a0bac44.s3tc.ctex", "res://.godot/imported/ornate_mirror_01_ornate_mirror_01_nor_gl.jpg-89b29b29511c4fb45e0266270a0bac44.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
-compress/normal_map=0
+compress/normal_map=1
 compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1

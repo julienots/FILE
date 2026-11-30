@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://drsmep538yg37"
-path="res://.godot/imported/potted_plant_02_potted_plant_02_leaves_rough.jpg-b40b0ed8c398e6287b8741830e2ea7a3.ctex"
+path.s3tc="res://.godot/imported/potted_plant_02_potted_plant_02_leaves_rough.jpg-b40b0ed8c398e6287b8741830e2ea7a3.s3tc.ctex"
+path.etc2="res://.godot/imported/potted_plant_02_potted_plant_02_leaves_rough.jpg-b40b0ed8c398e6287b8741830e2ea7a3.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "5d5869f33f07b4011ae38fbd2f6600a8"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/optimized/potted_plant_02_potted_plant_02_leaves_rough.jpg"
-dest_files=["res://.godot/imported/potted_plant_02_potted_plant_02_leaves_rough.jpg-b40b0ed8c398e6287b8741830e2ea7a3.ctex"]
+dest_files=["res://.godot/imported/potted_plant_02_potted_plant_02_leaves_rough.jpg-b40b0ed8c398e6287b8741830e2ea7a3.s3tc.ctex", "res://.godot/imported/potted_plant_02_potted_plant_02_leaves_rough.jpg-b40b0ed8c398e6287b8741830e2ea7a3.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

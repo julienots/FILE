@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dch1j3xevvmc7"
-path="res://.godot/imported/Michelle_Ch03_1001_Glossiness.png-4e00e3ee0c386437b7a5f27b38f7c73f.ctex"
+path.s3tc="res://.godot/imported/Michelle_Ch03_1001_Glossiness.png-4e00e3ee0c386437b7a5f27b38f7c73f.s3tc.ctex"
+path.etc2="res://.godot/imported/Michelle_Ch03_1001_Glossiness.png-4e00e3ee0c386437b7a5f27b38f7c73f.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "2767b0cbc3a5328b3a1fc63dcddaddf1"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/thirdparty/Michelle_Ch03_1001_Glossiness.png"
-dest_files=["res://.godot/imported/Michelle_Ch03_1001_Glossiness.png-4e00e3ee0c386437b7a5f27b38f7c73f.ctex"]
+dest_files=["res://.godot/imported/Michelle_Ch03_1001_Glossiness.png-4e00e3ee0c386437b7a5f27b38f7c73f.s3tc.ctex", "res://.godot/imported/Michelle_Ch03_1001_Glossiness.png-4e00e3ee0c386437b7a5f27b38f7c73f.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

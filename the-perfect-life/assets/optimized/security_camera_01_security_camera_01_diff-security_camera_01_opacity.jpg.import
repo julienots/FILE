@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://7puk4ui0jobp"
-path="res://.godot/imported/security_camera_01_security_camera_01_diff-security_camera_01_opacity.jpg-5e52e626bdea8dbd7f2736ae1099f9fa.ctex"
+path.s3tc="res://.godot/imported/security_camera_01_security_camera_01_diff-security_camera_01_opacity.jpg-5e52e626bdea8dbd7f2736ae1099f9fa.s3tc.ctex"
+path.etc2="res://.godot/imported/security_camera_01_security_camera_01_diff-security_camera_01_opacity.jpg-5e52e626bdea8dbd7f2736ae1099f9fa.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "06c5e0b299ae21a25c8a96af86d1e0bf"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/optimized/security_camera_01_security_camera_01_diff-security_camera_01_opacity.jpg"
-dest_files=["res://.godot/imported/security_camera_01_security_camera_01_diff-security_camera_01_opacity.jpg-5e52e626bdea8dbd7f2736ae1099f9fa.ctex"]
+dest_files=["res://.godot/imported/security_camera_01_security_camera_01_diff-security_camera_01_opacity.jpg-5e52e626bdea8dbd7f2736ae1099f9fa.s3tc.ctex", "res://.godot/imported/security_camera_01_security_camera_01_diff-security_camera_01_opacity.jpg-5e52e626bdea8dbd7f2736ae1099f9fa.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

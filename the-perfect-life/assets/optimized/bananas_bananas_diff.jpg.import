@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://0rpltpdheeov"
-path="res://.godot/imported/bananas_bananas_diff.jpg-d437e04c7ecc22fd911816d42543ba73.ctex"
+path.s3tc="res://.godot/imported/bananas_bananas_diff.jpg-d437e04c7ecc22fd911816d42543ba73.s3tc.ctex"
+path.etc2="res://.godot/imported/bananas_bananas_diff.jpg-d437e04c7ecc22fd911816d42543ba73.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "58aac29dffb3550b773a67e3212d713c"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/optimized/bananas_bananas_diff.jpg"
-dest_files=["res://.godot/imported/bananas_bananas_diff.jpg-d437e04c7ecc22fd911816d42543ba73.ctex"]
+dest_files=["res://.godot/imported/bananas_bananas_diff.jpg-d437e04c7ecc22fd911816d42543ba73.s3tc.ctex", "res://.godot/imported/bananas_bananas_diff.jpg-d437e04c7ecc22fd911816d42543ba73.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

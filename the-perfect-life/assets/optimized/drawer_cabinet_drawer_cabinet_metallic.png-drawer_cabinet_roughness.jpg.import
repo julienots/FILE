@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://7ly7lk6v4idg"
-path="res://.godot/imported/drawer_cabinet_drawer_cabinet_metallic.png-drawer_cabinet_roughness.jpg-56d2160141823f2e02385941bbfac833.ctex"
+path.s3tc="res://.godot/imported/drawer_cabinet_drawer_cabinet_metallic.png-drawer_cabinet_roughness.jpg-56d2160141823f2e02385941bbfac833.s3tc.ctex"
+path.etc2="res://.godot/imported/drawer_cabinet_drawer_cabinet_metallic.png-drawer_cabinet_roughness.jpg-56d2160141823f2e02385941bbfac833.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "1291b157b58ff7501aed034a25751ced"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/optimized/drawer_cabinet_drawer_cabinet_metallic.png-drawer_cabinet_roughness.jpg"
-dest_files=["res://.godot/imported/drawer_cabinet_drawer_cabinet_metallic.png-drawer_cabinet_roughness.jpg-56d2160141823f2e02385941bbfac833.ctex"]
+dest_files=["res://.godot/imported/drawer_cabinet_drawer_cabinet_metallic.png-drawer_cabinet_roughness.jpg-56d2160141823f2e02385941bbfac833.s3tc.ctex", "res://.godot/imported/drawer_cabinet_drawer_cabinet_metallic.png-drawer_cabinet_roughness.jpg-56d2160141823f2e02385941bbfac833.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

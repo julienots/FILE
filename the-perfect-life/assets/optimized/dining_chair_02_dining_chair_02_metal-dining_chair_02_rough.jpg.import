@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://due81c2evs4ka"
-path="res://.godot/imported/dining_chair_02_dining_chair_02_metal-dining_chair_02_rough.jpg-6e7f73cdc964132c5fbf9bcde834d352.ctex"
+path.s3tc="res://.godot/imported/dining_chair_02_dining_chair_02_metal-dining_chair_02_rough.jpg-6e7f73cdc964132c5fbf9bcde834d352.s3tc.ctex"
+path.etc2="res://.godot/imported/dining_chair_02_dining_chair_02_metal-dining_chair_02_rough.jpg-6e7f73cdc964132c5fbf9bcde834d352.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "63d32a97eb5633d012a277f7e164fa51"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/optimized/dining_chair_02_dining_chair_02_metal-dining_chair_02_rough.jpg"
-dest_files=["res://.godot/imported/dining_chair_02_dining_chair_02_metal-dining_chair_02_rough.jpg-6e7f73cdc964132c5fbf9bcde834d352.ctex"]
+dest_files=["res://.godot/imported/dining_chair_02_dining_chair_02_metal-dining_chair_02_rough.jpg-6e7f73cdc964132c5fbf9bcde834d352.s3tc.ctex", "res://.godot/imported/dining_chair_02_dining_chair_02_metal-dining_chair_02_rough.jpg-6e7f73cdc964132c5fbf9bcde834d352.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

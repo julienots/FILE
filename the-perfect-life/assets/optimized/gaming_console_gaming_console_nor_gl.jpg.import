@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b0aakem5xclin"
-path="res://.godot/imported/gaming_console_gaming_console_nor_gl.jpg-61eb188edab045bbc841744678b5bfa1.ctex"
+path.s3tc="res://.godot/imported/gaming_console_gaming_console_nor_gl.jpg-61eb188edab045bbc841744678b5bfa1.s3tc.ctex"
+path.etc2="res://.godot/imported/gaming_console_gaming_console_nor_gl.jpg-61eb188edab045bbc841744678b5bfa1.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "b37ac88f6a2561dc83af978760a7cea2"
@@ -14,17 +16,17 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/optimized/gaming_console_gaming_console_nor_gl.jpg"
-dest_files=["res://.godot/imported/gaming_console_gaming_console_nor_gl.jpg-61eb188edab045bbc841744678b5bfa1.ctex"]
+dest_files=["res://.godot/imported/gaming_console_gaming_console_nor_gl.jpg-61eb188edab045bbc841744678b5bfa1.s3tc.ctex", "res://.godot/imported/gaming_console_gaming_console_nor_gl.jpg-61eb188edab045bbc841744678b5bfa1.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
-compress/normal_map=0
+compress/normal_map=1
 compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1

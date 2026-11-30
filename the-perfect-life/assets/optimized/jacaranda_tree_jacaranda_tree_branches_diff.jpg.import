@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bnn4hfrc2vm10"
-path="res://.godot/imported/jacaranda_tree_jacaranda_tree_branches_diff.jpg-9a86ede7b0d047eba341e3aa8ee58fb6.ctex"
+path.s3tc="res://.godot/imported/jacaranda_tree_jacaranda_tree_branches_diff.jpg-9a86ede7b0d047eba341e3aa8ee58fb6.s3tc.ctex"
+path.etc2="res://.godot/imported/jacaranda_tree_jacaranda_tree_branches_diff.jpg-9a86ede7b0d047eba341e3aa8ee58fb6.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "a8c94702dca166711f361e7d33da6ca7"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/optimized/jacaranda_tree_jacaranda_tree_branches_diff.jpg"
-dest_files=["res://.godot/imported/jacaranda_tree_jacaranda_tree_branches_diff.jpg-9a86ede7b0d047eba341e3aa8ee58fb6.ctex"]
+dest_files=["res://.godot/imported/jacaranda_tree_jacaranda_tree_branches_diff.jpg-9a86ede7b0d047eba341e3aa8ee58fb6.s3tc.ctex", "res://.godot/imported/jacaranda_tree_jacaranda_tree_branches_diff.jpg-9a86ede7b0d047eba341e3aa8ee58fb6.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

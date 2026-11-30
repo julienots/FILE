@@ -15,12 +15,4 @@ func run(main: Node) -> void:
 			Performance.get_monitor(Performance.OBJECT_NODE_COUNT),
 			Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0])
 	print("MEM textures=%dMB buffers=%dMB video=%dMB" % [Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED) / 1048576, Performance.get_monitor(Performance.RENDER_BUFFER_MEM_USED) / 1048576, Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576])
-	var list := RenderingServer.texture_debug_usage()
-	list.sort_custom(func(a, b): return int(a.bytes) > int(b.bytes))
-	var tot := 0
-	for d in list: tot += int(d.bytes)
-	print("TEXCOUNT ", list.size(), " total ", tot / 1048576, "MB")
-	for i in 25:
-		var d: Dictionary = list[i]
-		print("TEX %6.1fMB %dx%d fmt=%d %s" % [float(d.bytes) / 1048576.0, d.width, d.height, d.format, String(d.path).get_file()])
 	get_tree().quit()

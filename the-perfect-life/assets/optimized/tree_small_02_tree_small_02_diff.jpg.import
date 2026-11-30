@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dgn1pr131uj7t"
-path="res://.godot/imported/tree_small_02_tree_small_02_diff.jpg-1c984028c97e77fbb40e9f1a336ca85e.ctex"
+path.s3tc="res://.godot/imported/tree_small_02_tree_small_02_diff.jpg-1c984028c97e77fbb40e9f1a336ca85e.s3tc.ctex"
+path.etc2="res://.godot/imported/tree_small_02_tree_small_02_diff.jpg-1c984028c97e77fbb40e9f1a336ca85e.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "6ac8efe53e2df2c26d126db957a7e242"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/optimized/tree_small_02_tree_small_02_diff.jpg"
-dest_files=["res://.godot/imported/tree_small_02_tree_small_02_diff.jpg-1c984028c97e77fbb40e9f1a336ca85e.ctex"]
+dest_files=["res://.godot/imported/tree_small_02_tree_small_02_diff.jpg-1c984028c97e77fbb40e9f1a336ca85e.s3tc.ctex", "res://.godot/imported/tree_small_02_tree_small_02_diff.jpg-1c984028c97e77fbb40e9f1a336ca85e.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

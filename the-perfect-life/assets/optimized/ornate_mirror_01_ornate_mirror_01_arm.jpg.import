@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://ba7e16d1wcsx1"
-path="res://.godot/imported/ornate_mirror_01_ornate_mirror_01_arm.jpg-5aa2d4e0d76d6d24d6ac3db41d8a0ad8.ctex"
+path.s3tc="res://.godot/imported/ornate_mirror_01_ornate_mirror_01_arm.jpg-5aa2d4e0d76d6d24d6ac3db41d8a0ad8.s3tc.ctex"
+path.etc2="res://.godot/imported/ornate_mirror_01_ornate_mirror_01_arm.jpg-5aa2d4e0d76d6d24d6ac3db41d8a0ad8.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "2b6424bd76831bf43a9263b582661d78"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/optimized/ornate_mirror_01_ornate_mirror_01_arm.jpg"
-dest_files=["res://.godot/imported/ornate_mirror_01_ornate_mirror_01_arm.jpg-5aa2d4e0d76d6d24d6ac3db41d8a0ad8.ctex"]
+dest_files=["res://.godot/imported/ornate_mirror_01_ornate_mirror_01_arm.jpg-5aa2d4e0d76d6d24d6ac3db41d8a0ad8.s3tc.ctex", "res://.godot/imported/ornate_mirror_01_ornate_mirror_01_arm.jpg-5aa2d4e0d76d6d24d6ac3db41d8a0ad8.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

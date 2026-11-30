@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://7q2mhbi2xefc"
-path="res://.godot/imported/bananas_bananas_rough.jpg-76a9b85b78c54eaeaf9e3500ea425f01.ctex"
+path.s3tc="res://.godot/imported/bananas_bananas_rough.jpg-76a9b85b78c54eaeaf9e3500ea425f01.s3tc.ctex"
+path.etc2="res://.godot/imported/bananas_bananas_rough.jpg-76a9b85b78c54eaeaf9e3500ea425f01.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "a64813a03ea6690daad136713229f10f"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/optimized/bananas_bananas_rough.jpg"
-dest_files=["res://.godot/imported/bananas_bananas_rough.jpg-76a9b85b78c54eaeaf9e3500ea425f01.ctex"]
+dest_files=["res://.godot/imported/bananas_bananas_rough.jpg-76a9b85b78c54eaeaf9e3500ea425f01.s3tc.ctex", "res://.godot/imported/bananas_bananas_rough.jpg-76a9b85b78c54eaeaf9e3500ea425f01.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bnjx0qgd85snv"
-path="res://.godot/imported/dining_chair_02_dining_chair_02_diff.jpg-b22954bce9daef013a31f036362de31a.ctex"
+path.s3tc="res://.godot/imported/dining_chair_02_dining_chair_02_diff.jpg-b22954bce9daef013a31f036362de31a.s3tc.ctex"
+path.etc2="res://.godot/imported/dining_chair_02_dining_chair_02_diff.jpg-b22954bce9daef013a31f036362de31a.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "d17489ae268e021b90263d669408aefc"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/optimized/dining_chair_02_dining_chair_02_diff.jpg"
-dest_files=["res://.godot/imported/dining_chair_02_dining_chair_02_diff.jpg-b22954bce9daef013a31f036362de31a.ctex"]
+dest_files=["res://.godot/imported/dining_chair_02_dining_chair_02_diff.jpg-b22954bce9daef013a31f036362de31a.s3tc.ctex", "res://.godot/imported/dining_chair_02_dining_chair_02_diff.jpg-b22954bce9daef013a31f036362de31a.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

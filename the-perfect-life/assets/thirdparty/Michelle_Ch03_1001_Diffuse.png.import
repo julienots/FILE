@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://byd37ot85hqrp"
-path="res://.godot/imported/Michelle_Ch03_1001_Diffuse.png-4a7d3dd21a2f3ab0f6eeff18d580f970.ctex"
+path.s3tc="res://.godot/imported/Michelle_Ch03_1001_Diffuse.png-4a7d3dd21a2f3ab0f6eeff18d580f970.s3tc.ctex"
+path.etc2="res://.godot/imported/Michelle_Ch03_1001_Diffuse.png-4a7d3dd21a2f3ab0f6eeff18d580f970.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "bbf3b50d39a6e423bd0b4ab63edd4946"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/thirdparty/Michelle_Ch03_1001_Diffuse.png"
-dest_files=["res://.godot/imported/Michelle_Ch03_1001_Diffuse.png-4a7d3dd21a2f3ab0f6eeff18d580f970.ctex"]
+dest_files=["res://.godot/imported/Michelle_Ch03_1001_Diffuse.png-4a7d3dd21a2f3ab0f6eeff18d580f970.s3tc.ctex", "res://.godot/imported/Michelle_Ch03_1001_Diffuse.png-4a7d3dd21a2f3ab0f6eeff18d580f970.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

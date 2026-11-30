@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://c1jiuuwxtjuud"
-path="res://.godot/imported/tree_small_02_tree_small_02_branch_nor_gl.jpg-4e7f4fb18d0964513269589f1ac48c6a.ctex"
+path.s3tc="res://.godot/imported/tree_small_02_tree_small_02_branch_nor_gl.jpg-4e7f4fb18d0964513269589f1ac48c6a.s3tc.ctex"
+path.etc2="res://.godot/imported/tree_small_02_tree_small_02_branch_nor_gl.jpg-4e7f4fb18d0964513269589f1ac48c6a.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "38a816fabd0c129945621740f955ea3f"
@@ -14,17 +16,17 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/optimized/tree_small_02_tree_small_02_branch_nor_gl.jpg"
-dest_files=["res://.godot/imported/tree_small_02_tree_small_02_branch_nor_gl.jpg-4e7f4fb18d0964513269589f1ac48c6a.ctex"]
+dest_files=["res://.godot/imported/tree_small_02_tree_small_02_branch_nor_gl.jpg-4e7f4fb18d0964513269589f1ac48c6a.s3tc.ctex", "res://.godot/imported/tree_small_02_tree_small_02_branch_nor_gl.jpg-4e7f4fb18d0964513269589f1ac48c6a.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
-compress/normal_map=0
+compress/normal_map=1
 compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1

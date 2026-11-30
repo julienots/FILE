@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dfpxn5ob3e7aq"
-path="res://.godot/imported/gaming_console_gaming_console_metal-gaming_console_rough.jpg-0c2ac676324b57c2625820bfc235ab62.ctex"
+path.s3tc="res://.godot/imported/gaming_console_gaming_console_metal-gaming_console_rough.jpg-0c2ac676324b57c2625820bfc235ab62.s3tc.ctex"
+path.etc2="res://.godot/imported/gaming_console_gaming_console_metal-gaming_console_rough.jpg-0c2ac676324b57c2625820bfc235ab62.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "f481d5988f18d3489c65b1860896c542"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/optimized/gaming_console_gaming_console_metal-gaming_console_rough.jpg"
-dest_files=["res://.godot/imported/gaming_console_gaming_console_metal-gaming_console_rough.jpg-0c2ac676324b57c2625820bfc235ab62.ctex"]
+dest_files=["res://.godot/imported/gaming_console_gaming_console_metal-gaming_console_rough.jpg-0c2ac676324b57c2625820bfc235ab62.s3tc.ctex", "res://.godot/imported/gaming_console_gaming_console_metal-gaming_console_rough.jpg-0c2ac676324b57c2625820bfc235ab62.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

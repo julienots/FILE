@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://ous5e4t4kino"
-path="res://.godot/imported/realistic_supercar_NormalGL_68f2050d-760d-4446-a7f3-5aca85442a48.png-7f5cd12f75dbede533c13d9d075af679.ctex"
+path.s3tc="res://.godot/imported/realistic_supercar_NormalGL_68f2050d-760d-4446-a7f3-5aca85442a48.png-7f5cd12f75dbede533c13d9d075af679.s3tc.ctex"
+path.etc2="res://.godot/imported/realistic_supercar_NormalGL_68f2050d-760d-4446-a7f3-5aca85442a48.png-7f5cd12f75dbede533c13d9d075af679.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "6b81986878818b566b22a9c2a59af641"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/optimized/realistic_supercar_NormalGL_68f2050d-760d-4446-a7f3-5aca85442a48.png"
-dest_files=["res://.godot/imported/realistic_supercar_NormalGL_68f2050d-760d-4446-a7f3-5aca85442a48.png-7f5cd12f75dbede533c13d9d075af679.ctex"]
+dest_files=["res://.godot/imported/realistic_supercar_NormalGL_68f2050d-760d-4446-a7f3-5aca85442a48.png-7f5cd12f75dbede533c13d9d075af679.s3tc.ctex", "res://.godot/imported/realistic_supercar_NormalGL_68f2050d-760d-4446-a7f3-5aca85442a48.png-7f5cd12f75dbede533c13d9d075af679.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

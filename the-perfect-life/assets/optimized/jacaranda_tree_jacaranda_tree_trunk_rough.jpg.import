@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://buu6mmlmd6ifk"
-path="res://.godot/imported/jacaranda_tree_jacaranda_tree_trunk_rough.jpg-7feada628811a212bda0e8e2f839d1f7.ctex"
+path.s3tc="res://.godot/imported/jacaranda_tree_jacaranda_tree_trunk_rough.jpg-7feada628811a212bda0e8e2f839d1f7.s3tc.ctex"
+path.etc2="res://.godot/imported/jacaranda_tree_jacaranda_tree_trunk_rough.jpg-7feada628811a212bda0e8e2f839d1f7.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "1f5545b3770ab5739f110f4e7d7894d1"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/optimized/jacaranda_tree_jacaranda_tree_trunk_rough.jpg"
-dest_files=["res://.godot/imported/jacaranda_tree_jacaranda_tree_trunk_rough.jpg-7feada628811a212bda0e8e2f839d1f7.ctex"]
+dest_files=["res://.godot/imported/jacaranda_tree_jacaranda_tree_trunk_rough.jpg-7feada628811a212bda0e8e2f839d1f7.s3tc.ctex", "res://.godot/imported/jacaranda_tree_jacaranda_tree_trunk_rough.jpg-7feada628811a212bda0e8e2f839d1f7.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bpbovqxkieggh"
-path="res://.godot/imported/island_tree_01_island_tree_01_leaves_diff-island_tree_01_leaves_alpha.jpg-1a0ae6e5900935f50fbd3344c5e06ee2.ctex"
+path.s3tc="res://.godot/imported/island_tree_01_island_tree_01_leaves_diff-island_tree_01_leaves_alpha.jpg-1a0ae6e5900935f50fbd3344c5e06ee2.s3tc.ctex"
+path.etc2="res://.godot/imported/island_tree_01_island_tree_01_leaves_diff-island_tree_01_leaves_alpha.jpg-1a0ae6e5900935f50fbd3344c5e06ee2.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "64f4129804c341e315bdea51ce2a9e93"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/optimized/island_tree_01_island_tree_01_leaves_diff-island_tree_01_leaves_alpha.jpg"
-dest_files=["res://.godot/imported/island_tree_01_island_tree_01_leaves_diff-island_tree_01_leaves_alpha.jpg-1a0ae6e5900935f50fbd3344c5e06ee2.ctex"]
+dest_files=["res://.godot/imported/island_tree_01_island_tree_01_leaves_diff-island_tree_01_leaves_alpha.jpg-1a0ae6e5900935f50fbd3344c5e06ee2.s3tc.ctex", "res://.godot/imported/island_tree_01_island_tree_01_leaves_diff-island_tree_01_leaves_alpha.jpg-1a0ae6e5900935f50fbd3344c5e06ee2.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://di3vcomshuid1"
-path="res://.godot/imported/Michelle_Ch03_1001_Normal.png-af641089428ac9832847c11363353815.ctex"
+path.s3tc="res://.godot/imported/Michelle_Ch03_1001_Normal.png-af641089428ac9832847c11363353815.s3tc.ctex"
+path.etc2="res://.godot/imported/Michelle_Ch03_1001_Normal.png-af641089428ac9832847c11363353815.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "a48e59ec3f4d7b055b29fbaef9a25786"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/thirdparty/Michelle_Ch03_1001_Normal.png"
-dest_files=["res://.godot/imported/Michelle_Ch03_1001_Normal.png-af641089428ac9832847c11363353815.ctex"]
+dest_files=["res://.godot/imported/Michelle_Ch03_1001_Normal.png-af641089428ac9832847c11363353815.s3tc.ctex", "res://.godot/imported/Michelle_Ch03_1001_Normal.png-af641089428ac9832847c11363353815.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

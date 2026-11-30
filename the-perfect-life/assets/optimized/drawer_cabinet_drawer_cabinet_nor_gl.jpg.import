@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cu4qhgm4y08og"
-path="res://.godot/imported/drawer_cabinet_drawer_cabinet_nor_gl.jpg-6744ecd4dd2e71d694731c3138fb8504.ctex"
+path.s3tc="res://.godot/imported/drawer_cabinet_drawer_cabinet_nor_gl.jpg-6744ecd4dd2e71d694731c3138fb8504.s3tc.ctex"
+path.etc2="res://.godot/imported/drawer_cabinet_drawer_cabinet_nor_gl.jpg-6744ecd4dd2e71d694731c3138fb8504.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "c8924f9e26b45d816a8d659ee953f560"
@@ -14,17 +16,17 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/optimized/drawer_cabinet_drawer_cabinet_nor_gl.jpg"
-dest_files=["res://.godot/imported/drawer_cabinet_drawer_cabinet_nor_gl.jpg-6744ecd4dd2e71d694731c3138fb8504.ctex"]
+dest_files=["res://.godot/imported/drawer_cabinet_drawer_cabinet_nor_gl.jpg-6744ecd4dd2e71d694731c3138fb8504.s3tc.ctex", "res://.godot/imported/drawer_cabinet_drawer_cabinet_nor_gl.jpg-6744ecd4dd2e71d694731c3138fb8504.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
-compress/normal_map=0
+compress/normal_map=1
 compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1

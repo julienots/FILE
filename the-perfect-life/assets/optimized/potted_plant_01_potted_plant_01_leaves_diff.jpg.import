@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://w6vhnldhs46g"
-path="res://.godot/imported/potted_plant_01_potted_plant_01_leaves_diff.jpg-e9c86309e609a69dd4a376fa95f69f8b.ctex"
+path.s3tc="res://.godot/imported/potted_plant_01_potted_plant_01_leaves_diff.jpg-e9c86309e609a69dd4a376fa95f69f8b.s3tc.ctex"
+path.etc2="res://.godot/imported/potted_plant_01_potted_plant_01_leaves_diff.jpg-e9c86309e609a69dd4a376fa95f69f8b.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "195488a15ea418482d2840cdda556254"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/optimized/potted_plant_01_potted_plant_01_leaves_diff.jpg"
-dest_files=["res://.godot/imported/potted_plant_01_potted_plant_01_leaves_diff.jpg-e9c86309e609a69dd4a376fa95f69f8b.ctex"]
+dest_files=["res://.godot/imported/potted_plant_01_potted_plant_01_leaves_diff.jpg-e9c86309e609a69dd4a376fa95f69f8b.s3tc.ctex", "res://.godot/imported/potted_plant_01_potted_plant_01_leaves_diff.jpg-e9c86309e609a69dd4a376fa95f69f8b.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

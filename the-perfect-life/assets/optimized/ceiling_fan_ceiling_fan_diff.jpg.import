@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bdm6013iuk4c"
-path="res://.godot/imported/ceiling_fan_ceiling_fan_diff.jpg-ee8aa234d4554f220d60208730bf7d20.ctex"
+path.s3tc="res://.godot/imported/ceiling_fan_ceiling_fan_diff.jpg-ee8aa234d4554f220d60208730bf7d20.s3tc.ctex"
+path.etc2="res://.godot/imported/ceiling_fan_ceiling_fan_diff.jpg-ee8aa234d4554f220d60208730bf7d20.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "d34dae2e2512ed795fb22405d458c847"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/optimized/ceiling_fan_ceiling_fan_diff.jpg"
-dest_files=["res://.godot/imported/ceiling_fan_ceiling_fan_diff.jpg-ee8aa234d4554f220d60208730bf7d20.ctex"]
+dest_files=["res://.godot/imported/ceiling_fan_ceiling_fan_diff.jpg-ee8aa234d4554f220d60208730bf7d20.s3tc.ctex", "res://.godot/imported/ceiling_fan_ceiling_fan_diff.jpg-ee8aa234d4554f220d60208730bf7d20.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://brh1pdmpypsqm"
-path="res://.godot/imported/tree_small_02_tree_small_02_leaves_diff-tree_small_02_leaves_alpha.jpg-cec6acdac61492c6ba8a9dc284e32e97.ctex"
+path.s3tc="res://.godot/imported/tree_small_02_tree_small_02_leaves_diff-tree_small_02_leaves_alpha.jpg-cec6acdac61492c6ba8a9dc284e32e97.s3tc.ctex"
+path.etc2="res://.godot/imported/tree_small_02_tree_small_02_leaves_diff-tree_small_02_leaves_alpha.jpg-cec6acdac61492c6ba8a9dc284e32e97.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "63e98c0461279b02d744bd5cbc63ae1f"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/optimized/tree_small_02_tree_small_02_leaves_diff-tree_small_02_leaves_alpha.jpg"
-dest_files=["res://.godot/imported/tree_small_02_tree_small_02_leaves_diff-tree_small_02_leaves_alpha.jpg-cec6acdac61492c6ba8a9dc284e32e97.ctex"]
+dest_files=["res://.godot/imported/tree_small_02_tree_small_02_leaves_diff-tree_small_02_leaves_alpha.jpg-cec6acdac61492c6ba8a9dc284e32e97.s3tc.ctex", "res://.godot/imported/tree_small_02_tree_small_02_leaves_diff-tree_small_02_leaves_alpha.jpg-cec6acdac61492c6ba8a9dc284e32e97.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

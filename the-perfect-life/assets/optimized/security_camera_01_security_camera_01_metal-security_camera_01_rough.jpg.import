@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://beho1naprc43o"
-path="res://.godot/imported/security_camera_01_security_camera_01_metal-security_camera_01_rough.jpg-8595e7dc9e7ac057df1b109f3a72022a.ctex"
+path.s3tc="res://.godot/imported/security_camera_01_security_camera_01_metal-security_camera_01_rough.jpg-8595e7dc9e7ac057df1b109f3a72022a.s3tc.ctex"
+path.etc2="res://.godot/imported/security_camera_01_security_camera_01_metal-security_camera_01_rough.jpg-8595e7dc9e7ac057df1b109f3a72022a.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "ca09bea633ee7d77831aa6eeb47a2473"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/optimized/security_camera_01_security_camera_01_metal-security_camera_01_rough.jpg"
-dest_files=["res://.godot/imported/security_camera_01_security_camera_01_metal-security_camera_01_rough.jpg-8595e7dc9e7ac057df1b109f3a72022a.ctex"]
+dest_files=["res://.godot/imported/security_camera_01_security_camera_01_metal-security_camera_01_rough.jpg-8595e7dc9e7ac057df1b109f3a72022a.s3tc.ctex", "res://.godot/imported/security_camera_01_security_camera_01_metal-security_camera_01_rough.jpg-8595e7dc9e7ac057df1b109f3a72022a.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

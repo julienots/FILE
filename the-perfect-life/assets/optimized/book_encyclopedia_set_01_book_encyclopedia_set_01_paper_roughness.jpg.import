@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cxg1tvy21ul5w"
-path="res://.godot/imported/book_encyclopedia_set_01_book_encyclopedia_set_01_paper_roughness.jpg-057346f1c3b22a4eef640aed2a2da397.ctex"
+path.s3tc="res://.godot/imported/book_encyclopedia_set_01_book_encyclopedia_set_01_paper_roughness.jpg-057346f1c3b22a4eef640aed2a2da397.s3tc.ctex"
+path.etc2="res://.godot/imported/book_encyclopedia_set_01_book_encyclopedia_set_01_paper_roughness.jpg-057346f1c3b22a4eef640aed2a2da397.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "9a04ab6f3b73f2d1ce0865f7059f53f8"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/optimized/book_encyclopedia_set_01_book_encyclopedia_set_01_paper_roughness.jpg"
-dest_files=["res://.godot/imported/book_encyclopedia_set_01_book_encyclopedia_set_01_paper_roughness.jpg-057346f1c3b22a4eef640aed2a2da397.ctex"]
+dest_files=["res://.godot/imported/book_encyclopedia_set_01_book_encyclopedia_set_01_paper_roughness.jpg-057346f1c3b22a4eef640aed2a2da397.s3tc.ctex", "res://.godot/imported/book_encyclopedia_set_01_book_encyclopedia_set_01_paper_roughness.jpg-057346f1c3b22a4eef640aed2a2da397.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

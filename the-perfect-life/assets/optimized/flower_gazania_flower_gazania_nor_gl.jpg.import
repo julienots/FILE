@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://btls68cias212"
-path="res://.godot/imported/flower_gazania_flower_gazania_nor_gl.jpg-2b60e8f73a4d552ea5ba42097fc82b3f.ctex"
+path.s3tc="res://.godot/imported/flower_gazania_flower_gazania_nor_gl.jpg-2b60e8f73a4d552ea5ba42097fc82b3f.s3tc.ctex"
+path.etc2="res://.godot/imported/flower_gazania_flower_gazania_nor_gl.jpg-2b60e8f73a4d552ea5ba42097fc82b3f.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "8f1e52d8cdc234de18139c7bc135143a"
@@ -14,17 +16,17 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/optimized/flower_gazania_flower_gazania_nor_gl.jpg"
-dest_files=["res://.godot/imported/flower_gazania_flower_gazania_nor_gl.jpg-2b60e8f73a4d552ea5ba42097fc82b3f.ctex"]
+dest_files=["res://.godot/imported/flower_gazania_flower_gazania_nor_gl.jpg-2b60e8f73a4d552ea5ba42097fc82b3f.s3tc.ctex", "res://.godot/imported/flower_gazania_flower_gazania_nor_gl.jpg-2b60e8f73a4d552ea5ba42097fc82b3f.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
-compress/normal_map=0
+compress/normal_map=1
 compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1

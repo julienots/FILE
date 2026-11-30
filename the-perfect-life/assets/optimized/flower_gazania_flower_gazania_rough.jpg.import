@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bmd2rvtrassi2"
-path="res://.godot/imported/flower_gazania_flower_gazania_rough.jpg-3a79e0b12ca951d96c72fa7b7beec2d8.ctex"
+path.s3tc="res://.godot/imported/flower_gazania_flower_gazania_rough.jpg-3a79e0b12ca951d96c72fa7b7beec2d8.s3tc.ctex"
+path.etc2="res://.godot/imported/flower_gazania_flower_gazania_rough.jpg-3a79e0b12ca951d96c72fa7b7beec2d8.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "b5a9d6ac9ed9e7bdc1e22abc76ea175e"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/optimized/flower_gazania_flower_gazania_rough.jpg"
-dest_files=["res://.godot/imported/flower_gazania_flower_gazania_rough.jpg-3a79e0b12ca951d96c72fa7b7beec2d8.ctex"]
+dest_files=["res://.godot/imported/flower_gazania_flower_gazania_rough.jpg-3a79e0b12ca951d96c72fa7b7beec2d8.s3tc.ctex", "res://.godot/imported/flower_gazania_flower_gazania_rough.jpg-3a79e0b12ca951d96c72fa7b7beec2d8.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

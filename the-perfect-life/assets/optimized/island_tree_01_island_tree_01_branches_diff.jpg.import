@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cxyyuqu65p4ye"
-path="res://.godot/imported/island_tree_01_island_tree_01_branches_diff.jpg-d10cc14d5069925521e9aafc462d4b29.ctex"
+path.s3tc="res://.godot/imported/island_tree_01_island_tree_01_branches_diff.jpg-d10cc14d5069925521e9aafc462d4b29.s3tc.ctex"
+path.etc2="res://.godot/imported/island_tree_01_island_tree_01_branches_diff.jpg-d10cc14d5069925521e9aafc462d4b29.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "12bc3b92baa5c0c3687a7b48bdd419a4"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/optimized/island_tree_01_island_tree_01_branches_diff.jpg"
-dest_files=["res://.godot/imported/island_tree_01_island_tree_01_branches_diff.jpg-d10cc14d5069925521e9aafc462d4b29.ctex"]
+dest_files=["res://.godot/imported/island_tree_01_island_tree_01_branches_diff.jpg-d10cc14d5069925521e9aafc462d4b29.s3tc.ctex", "res://.godot/imported/island_tree_01_island_tree_01_branches_diff.jpg-d10cc14d5069925521e9aafc462d4b29.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://d3cswgodmuldg"
-path="res://.godot/imported/realistic_sports_car_NormalGL_a5164180-35eb-4bc1-8f4d-7ce908ce530e.png-d43c84ee1865bf504617d711a78c09e9.ctex"
+path.s3tc="res://.godot/imported/realistic_sports_car_NormalGL_a5164180-35eb-4bc1-8f4d-7ce908ce530e.png-d43c84ee1865bf504617d711a78c09e9.s3tc.ctex"
+path.etc2="res://.godot/imported/realistic_sports_car_NormalGL_a5164180-35eb-4bc1-8f4d-7ce908ce530e.png-d43c84ee1865bf504617d711a78c09e9.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "71181caad9794eabae3643e1f6ba102f"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/drive/realistic_sports_car_NormalGL_a5164180-35eb-4bc1-8f4d-7ce908ce530e.png"
-dest_files=["res://.godot/imported/realistic_sports_car_NormalGL_a5164180-35eb-4bc1-8f4d-7ce908ce530e.png-d43c84ee1865bf504617d711a78c09e9.ctex"]
+dest_files=["res://.godot/imported/realistic_sports_car_NormalGL_a5164180-35eb-4bc1-8f4d-7ce908ce530e.png-d43c84ee1865bf504617d711a78c09e9.s3tc.ctex", "res://.godot/imported/realistic_sports_car_NormalGL_a5164180-35eb-4bc1-8f4d-7ce908ce530e.png-d43c84ee1865bf504617d711a78c09e9.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

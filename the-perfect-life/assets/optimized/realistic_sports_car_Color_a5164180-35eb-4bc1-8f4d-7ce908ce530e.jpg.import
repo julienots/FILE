@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://chpdokxskfh4"
-path="res://.godot/imported/realistic_sports_car_Color_a5164180-35eb-4bc1-8f4d-7ce908ce530e.jpg-9bcd557d9723d542757011b04ad44c45.ctex"
+path.s3tc="res://.godot/imported/realistic_sports_car_Color_a5164180-35eb-4bc1-8f4d-7ce908ce530e.jpg-9bcd557d9723d542757011b04ad44c45.s3tc.ctex"
+path.etc2="res://.godot/imported/realistic_sports_car_Color_a5164180-35eb-4bc1-8f4d-7ce908ce530e.jpg-9bcd557d9723d542757011b04ad44c45.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "ad19f5b8a7ec0933a42c9c9c8e6ceebd"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/optimized/realistic_sports_car_Color_a5164180-35eb-4bc1-8f4d-7ce908ce530e.jpg"
-dest_files=["res://.godot/imported/realistic_sports_car_Color_a5164180-35eb-4bc1-8f4d-7ce908ce530e.jpg-9bcd557d9723d542757011b04ad44c45.ctex"]
+dest_files=["res://.godot/imported/realistic_sports_car_Color_a5164180-35eb-4bc1-8f4d-7ce908ce530e.jpg-9bcd557d9723d542757011b04ad44c45.s3tc.ctex", "res://.godot/imported/realistic_sports_car_Color_a5164180-35eb-4bc1-8f4d-7ce908ce530e.jpg-9bcd557d9723d542757011b04ad44c45.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

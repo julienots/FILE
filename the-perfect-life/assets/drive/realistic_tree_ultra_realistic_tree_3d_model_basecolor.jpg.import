@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://gndhaydgxym6"
-path="res://.godot/imported/realistic_tree_ultra_realistic_tree_3d_model_basecolor.jpg-91fee5f420fba5b39b15834eddb0952f.ctex"
+path.s3tc="res://.godot/imported/realistic_tree_ultra_realistic_tree_3d_model_basecolor.jpg-91fee5f420fba5b39b15834eddb0952f.s3tc.ctex"
+path.etc2="res://.godot/imported/realistic_tree_ultra_realistic_tree_3d_model_basecolor.jpg-91fee5f420fba5b39b15834eddb0952f.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "3458d0e645a933a665d3f36a2af6cbca"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/drive/realistic_tree_ultra_realistic_tree_3d_model_basecolor.jpg"
-dest_files=["res://.godot/imported/realistic_tree_ultra_realistic_tree_3d_model_basecolor.jpg-91fee5f420fba5b39b15834eddb0952f.ctex"]
+dest_files=["res://.godot/imported/realistic_tree_ultra_realistic_tree_3d_model_basecolor.jpg-91fee5f420fba5b39b15834eddb0952f.s3tc.ctex", "res://.godot/imported/realistic_tree_ultra_realistic_tree_3d_model_basecolor.jpg-91fee5f420fba5b39b15834eddb0952f.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://6x2tcu1wevv5"
-path="res://.godot/imported/realistic_supercar_Color_68f2050d-760d-4446-a7f3-5aca85442a48.jpg-ebba0a1cf6e0a510273bfaab8c67d6e8.ctex"
+path.s3tc="res://.godot/imported/realistic_supercar_Color_68f2050d-760d-4446-a7f3-5aca85442a48.jpg-ebba0a1cf6e0a510273bfaab8c67d6e8.s3tc.ctex"
+path.etc2="res://.godot/imported/realistic_supercar_Color_68f2050d-760d-4446-a7f3-5aca85442a48.jpg-ebba0a1cf6e0a510273bfaab8c67d6e8.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "7334125aa82b63608ebc778402b9481e"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/optimized/realistic_supercar_Color_68f2050d-760d-4446-a7f3-5aca85442a48.jpg"
-dest_files=["res://.godot/imported/realistic_supercar_Color_68f2050d-760d-4446-a7f3-5aca85442a48.jpg-ebba0a1cf6e0a510273bfaab8c67d6e8.ctex"]
+dest_files=["res://.godot/imported/realistic_supercar_Color_68f2050d-760d-4446-a7f3-5aca85442a48.jpg-ebba0a1cf6e0a510273bfaab8c67d6e8.s3tc.ctex", "res://.godot/imported/realistic_supercar_Color_68f2050d-760d-4446-a7f3-5aca85442a48.jpg-ebba0a1cf6e0a510273bfaab8c67d6e8.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
