@@ -125,6 +125,32 @@ int a_signals(lua_State* L) {
     return 2;
 }
 
+/// agr._emitWired(entity, signal, ...) -> number of script functions called through the signal
+/// connections made in the editor (ScriptComponent::connections).
+int a_emitWired(lua_State* L) {
+    const ecs::Entity e = checkEntity(L, 1);
+    const char* signal = luaL_checkstring(L, 2);
+    const int nargs = lua_gettop(L) - 2;
+    auto& m = implOf(L);
+    Scene* scene = m.scene;
+    int called = 0;
+    if (scene && scene->valid(e)) {
+        const auto* sc = scene->registry().tryGet<ScriptComponent>(e);
+        if (sc && !sc->connections.empty()) {
+            for (const SignalConnection& c : parseSignalConnections(sc->connections)) {
+                if (c.signal != signal) continue;
+                const ecs::Entity target = scene->findByUuid(c.target);
+                auto it = target.isNull() ? m.instances.end() : m.instances.find(target.packed());
+                if (it == m.instances.end() || !it->second.started) continue;
+                m.callWithStackArgs(it->second, c.function.c_str(), 3, nargs);
+                ++called;
+            }
+        }
+    }
+    lua_pushinteger(L, called);
+    return 1;
+}
+
 constexpr const char* kPrelude = R"lua(
 local agr = agr
 local E = ...  -- entity methods table
@@ -219,10 +245,11 @@ end
 function E:disconnect(h) if h then h.cancelled = true end end
 function E:emit(signal, ...)
   checkSignal(self, signal, table.pack(...))
+  local wired = agr._emitWired(self, signal, ...)  -- connections made in the editor
   local s = rt.signals[self:key()]
   local list = s and s[signal]
-  if not list then return 0 end
-  local n, keep = 0, {}
+  if not list then return wired end
+  local n, keep = wired, {}
   for _, h in ipairs(list) do
     if not h.cancelled and alive(h.owner) then
       keep[#keep + 1] = h
@@ -361,7 +388,7 @@ void openRuntimeBindings(lua_State* L) {
     static const luaL_Reg methods[] = {{"key", e_key},         {"addToGroup", e_addToGroup}, {"removeFromGroup", e_removeFromGroup},
                                        {"inGroup", e_inGroup}, {"groups", e_groups},         {nullptr, nullptr}};
     addEntityMethods(L, methods);
-    static const luaL_Reg funcs[] = {{"group", a_group}, {"_signals", a_signals}, {nullptr, nullptr}};
+    static const luaL_Reg funcs[] = {{"group", a_group}, {"_signals", a_signals}, {"_emitWired", a_emitWired}, {nullptr, nullptr}};
     lua_getglobal(L, "agr");
     luaL_setfuncs(L, funcs, 0);
     lua_pop(L, 1);

@@ -191,6 +191,10 @@ coffre:emit("ouvert", joueur, 50)        -- rend le nombre de fonctions appelée
 -- ou un argument du mauvais type, est signalé une fois dans la console ("string?" = facultatif ; "any").
 Coffre.signals = { ouvert = {"entity", "number"}, verrouille = {} }
 
+-- Connexions sans code (comme le dock « Signaux » de Godot) : inspecteur > Script > Signaux >
+-- « Connecter un signal... » : signal, entité cible, fonction de son script. emit() appelle aussi
+-- ces fonctions, avec les arguments du signal (enregistré dans la scène).
+
 -- Bus d'événements global (UI, succès, son...).
 agr.events.on("partieFinie", function(gagnant) ... end)
 agr.events.emit("partieFinie", "rouge")

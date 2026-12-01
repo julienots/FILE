@@ -2171,8 +2171,21 @@ void EditorApp::smokeTest(const FrameTime&) {
             break;
         }
         case 279: captureNextFrame((fs::path(m_options.smokeTestDir) / "editor_project_settings.png").string()); break;
-        case 281: m_projectSettings.open = false; break;
-        case 284: {
+        case 281: {  // Signals section of the inspector: a connection made in the editor, listed
+            m_projectSettings.open = false;
+            const ecs::Entity a = ctx.create(CreateKind::Empty);
+            ctx.rename(a, "Emitter");
+            ctx.addComponent(a, "Script");
+            auto& sc = ctx.scene().registry().get<ScriptComponent>(a);
+            sc.script = "assets://scripts/ball_launcher.lua";
+            sc.connections = formatSignalConnections({{"fired", ctx.scene().uuidOf(a), "onStart"}});
+            ctx.commit("Connect Signal");
+            ctx.selection().set(ctx.scene().uuidOf(a));
+            check(parseSignalConnections(sc.connections).size() == 1, "signal connection stored on the script component");
+            break;
+        }
+        case 282: captureNextFrame((fs::path(m_options.smokeTestDir) / "editor_signals.png").string()); break;
+        case 286: {
             const rhi::Device* device = m_shared->device();
             check(device && device->validationErrorCount() == 0, "no graphics API validation error");
             m_exitCode = m_failures.empty() ? 0 : 1;

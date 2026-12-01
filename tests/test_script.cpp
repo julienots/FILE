@@ -1455,6 +1455,50 @@ TEST_CASE("lint: unknown globals and missing agr paths, with their lines; clean 
     CHECK(f.scripts.lint("agr.globals.score = (agr.globals.score or 0) + 1").empty());  // game data, not API
 }
 
+TEST_CASE("signal connections made in the editor call the target script's function with the arguments") {
+    ScriptFixture f;
+    f.write("assets://chest.lua", R"(local M = { signals = { opened = {"number"}, locked = {} } }
+function M:onStart() self.ticks = 0 end
+function M:onUpdate(dt)
+    self.ticks = self.ticks + 1
+    if self.ticks == 2 then self.calls = self.entity:emit("opened", 50) end
+end
+return M
+)");
+    f.write("assets://score.lua", R"(local M = {}
+function M:onStart() self.total = 0 self.hits = 0 end
+function M:addGold(amount) self.total = self.total + amount self.hits = self.hits + 1 end
+function M:onLocked() self.locked = true end
+return M
+)");
+    const auto chest = f.scripted("Chest", "assets://chest.lua");
+    const auto score = f.scripted("Score", "assets://score.lua");
+    // What the inspector writes: opened -> Score.addGold, plus a connection to a deleted entity
+    // and a malformed line, both ignored.
+    std::vector<SignalConnection> conns{{"opened", f.scene.uuidOf(score), "addGold"},
+                                        {"opened", Uuid::generate(), "addGold"},
+                                        {"locked", f.scene.uuidOf(score), "onLocked"}};
+    std::string text = formatSignalConnections(conns) + "\nbroken line";
+    CHECK(parseSignalConnections(text) == conns);
+    f.scene.registry().get<ScriptComponent>(chest).connections = text;
+    f.update(4);
+    auto total = f.scripts.field(score, "total");
+    REQUIRE(total);
+    CHECK(total.value() == "50");
+    CHECK(f.scripts.field(score, "hits").value() == "1");
+    CHECK(f.scripts.field(chest, "calls").value() == "1");  // emit counts the wired call
+    CHECK(f.scripts.field(score, "locked").value() == "nil");
+    // Connected in code and in the editor at once: both run.
+    REQUIRE(f.scripts.run("local c = agr.find('Chest'); local n = 0; c:connect('locked', function() n = n + 1 end);"
+                          "assert(c:emit('locked') == 2); assert(n == 1)", &f.scene));
+    CHECK(f.scripts.field(score, "locked").value() == "true");
+    // describe() lists the declared signals and the functions (the inspector's choices).
+    const ScriptInfo info = f.scripts.describe("assets://chest.lua");
+    CHECK(info.signals == std::vector<std::string>{"locked", "opened"});
+    const ScriptInfo target = f.scripts.describe("assets://score.lua");
+    CHECK(std::find(target.callbacks.begin(), target.callbacks.end(), "addGold") != target.callbacks.end());
+}
+
 TEST_CASE("gradual typing: ---@param / ---@return / ---@type checked on literals, never on unknown values") {
     using agr::script::checkTypes;
     const std::string good = R"(local M = { properties = { speed = 2 } }

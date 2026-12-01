@@ -727,6 +727,108 @@ Edit drawComponentTools(EditorShared& s, const ComponentInfo& info, void* comp, 
             std::string callbacks;
             for (const std::string& c : si.callbacks) callbacks += (callbacks.empty() ? "" : ", ") + c;
             ImGui::TextDisabled("Fonctions : %s", callbacks.empty() ? "(aucune)" : callbacks.c_str());
+
+            // ---- Signals (Godot's Node > Signals dock): this entity's signals -> another script's function.
+            Scene& scene = s.ctx.scene();
+            std::vector<SignalConnection> conns = parseSignalConnections(sc.connections);
+            ImGui::SeparatorText(si.signals.empty() ? "Signaux" : ("Signaux (" + std::to_string(si.signals.size()) + " déclarés)").c_str());
+            int removeAt = -1;
+            for (usize ci = 0; ci < conns.size(); ++ci) {
+                const SignalConnection& c = conns[ci];
+                const ecs::Entity target = scene.findByUuid(c.target);
+                bool ok = !target.isNull();
+                std::string targetName = ok ? scene.nameOf(target) : std::string("(entité supprimée)");
+                if (ok) {  // the function must exist in the target's script
+                    const auto* tsc = scene.registry().tryGet<ScriptComponent>(target);
+                    const ScriptInfo ti = tsc ? plugin->scripts()->describe(tsc->script) : ScriptInfo{};
+                    ok = ti.valid && std::find(ti.callbacks.begin(), ti.callbacks.end(), c.function) != ti.callbacks.end();
+                }
+                ImGui::PushID(static_cast<int>(ci));
+                if (ImGui::SmallButton("x")) removeAt = static_cast<int>(ci);
+                if (ImGui::IsItemHovered()) ImGui::SetTooltip("Déconnecter");
+                ImGui::SameLine();
+                const std::string text = c.signal + "  ->  " + targetName + " : " + c.function + "()";
+                if (ok) ImGui::TextUnformatted(text.c_str());
+                else ImGui::TextColored(palette::toVec4(palette::kWarning), "%s  (introuvable)", text.c_str());
+                if (ImGui::IsItemClicked() && !target.isNull()) s.ctx.selection().set(c.target);
+                ImGui::PopID();
+            }
+            if (removeAt >= 0) {
+                conns.erase(conns.begin() + removeAt);
+                sc.connections = formatSignalConnections(conns);
+                edit.changed = edit.committed = true;
+            }
+            static std::string newSignal, newFunction;
+            static Uuid newTarget;
+            if (ImGui::SmallButton("Connecter un signal...")) {
+                newSignal = si.signals.empty() ? std::string() : si.signals.front();
+                newTarget = Uuid{};
+                newFunction.clear();
+                ImGui::OpenPopup("connectSignal");
+            }
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))
+                ImGui::SetTooltip("Quand cette entité émet le signal (self.entity:emit), la fonction choisie du script cible est appelée avec ses arguments");
+            if (ImGui::BeginPopup("connectSignal")) {
+                ImGui::TextUnformatted("Signal");
+                ImGui::SetNextItemWidth(260);
+                if (ImGui::BeginCombo("##sig", newSignal.empty() ? "(choisir ou écrire)" : newSignal.c_str())) {
+                    for (const std::string& sg : si.signals)
+                        if (ImGui::Selectable(sg.c_str(), sg == newSignal)) newSignal = sg;
+                    ImGui::EndCombo();
+                }
+                ImGui::SetNextItemWidth(260);
+                ImGui::InputTextWithHint("##sigName", "ou un nom libre", &newSignal);
+                ImGui::TextUnformatted("Entité cible (avec un script)");
+                const ecs::Entity cur = scene.findByUuid(newTarget);
+                ImGui::SetNextItemWidth(260);
+                if (ImGui::BeginCombo("##target", cur.isNull() ? "(choisir)" : scene.nameOf(cur).c_str())) {
+                    scene.registry().view<ScriptComponent>().each([&](ecs::Entity te, ScriptComponent& tsc) {
+                        if (tsc.script.empty()) return;
+                        ImGui::PushID(static_cast<int>(te.index));
+                        const Uuid id = scene.uuidOf(te);
+                        if (ImGui::Selectable(scene.nameOf(te).c_str(), id == newTarget)) {
+                            newTarget = id;
+                            newFunction.clear();
+                        }
+                        ImGui::PopID();
+                    });
+                    ImGui::EndCombo();
+                }
+                std::vector<std::string> functions;
+                if (!cur.isNull())
+                    if (const auto* tsc = scene.registry().tryGet<ScriptComponent>(cur)) {
+                        const ScriptInfo ti = plugin->scripts()->describe(tsc->script);
+                        static const char* kLifecycle[] = {"onStart", "onUpdate", "onFixedUpdate", "onDestroy", "onSave", "onLoad"};
+                        for (const std::string& f : ti.callbacks)
+                            if (std::find(std::begin(kLifecycle), std::end(kLifecycle), f) == std::end(kLifecycle)) functions.push_back(f);
+                    }
+                ImGui::TextUnformatted("Fonction appelée");
+                ImGui::SetNextItemWidth(260);
+                ImGui::BeginDisabled(cur.isNull());
+                if (ImGui::BeginCombo("##fn", newFunction.empty() ? "(choisir)" : newFunction.c_str())) {
+                    for (const std::string& f : functions)
+                        if (ImGui::Selectable(f.c_str(), f == newFunction)) newFunction = f;
+                    if (functions.empty()) ImGui::TextDisabled("Le script cible n'a pas de fonction (hors onStart...)");
+                    ImGui::EndCombo();
+                }
+                ImGui::EndDisabled();
+                const bool valid = !newSignal.empty() && newSignal.find_first_of(">\n") == std::string::npos && !cur.isNull() && !newFunction.empty();
+                ImGui::BeginDisabled(!valid);
+                if (ImGui::Button("Connecter", {120, 0})) {
+                    SignalConnection c{newSignal, newTarget, newFunction};
+                    if (std::find(conns.begin(), conns.end(), c) == conns.end()) {
+                        conns.push_back(c);
+                        sc.connections = formatSignalConnections(conns);
+                        edit.changed = edit.committed = true;
+                    }
+                    ImGui::CloseCurrentPopup();
+                }
+                ImGui::EndDisabled();
+                ImGui::SameLine();
+                if (ImGui::Button("Annuler", {120, 0})) ImGui::CloseCurrentPopup();
+                ImGui::EndPopup();
+            }
+            (void)e;
         }
         if (ImGui::SmallButton("Ouvrir le fichier") && s.ctx.hasProject()) {
             const std::string rel = sc.script.rfind("assets://", 0) == 0 ? sc.script.substr(9) : sc.script;

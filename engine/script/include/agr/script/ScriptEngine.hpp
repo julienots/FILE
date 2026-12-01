@@ -45,6 +45,7 @@ struct ScriptInfo {
     std::string error;                    ///< Compile / load error (with line number).
     std::vector<ScriptProperty> properties;  ///< Sorted by name.
     std::vector<std::string> callbacks;   ///< onStart, onUpdate... defined by the script.
+    std::vector<std::string> signals;     ///< Declared in `signals = {...}`, sorted.
 };
 
 struct ScriptStats {

@@ -203,6 +203,9 @@ struct ScriptEngine::Impl {
     /// Calls self:name(args...) where `pushArgs` pushes the arguments and returns their count.
     template <typename PushArgs>
     bool call(Instance& inst, const char* name, PushArgs&& pushArgs);
+    /// call() with the `nargs` stack values from `firstArg` as arguments (nested calls from Lua:
+    /// signal connections made in the editor). Restores the caller's watchdog state.
+    bool callWithStackArgs(Instance& inst, const char* name, int firstArg, int nargs);
     void reportError(const std::string& where, const char* message);
     /// Calls agr.<function>(arg) of the Lua runtime (arg < 0: no argument).
     void callRuntime(const char* function, double arg);

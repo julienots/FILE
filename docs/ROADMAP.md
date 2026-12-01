@@ -73,6 +73,7 @@ Rien n'est coché sans code compilé, tests qui passent et un exemple qui l'util
 | Panneaux détachables en fenêtres système | ⬜ | rendu multi-fenêtres à ajouter à la RHI |
 | Onglets de scènes : plusieurs scènes ouvertes, chacune avec ses modifications non enregistrées, son historique, sa sélection et sa caméra ; Ctrl+Tab, Ctrl+W, clic du milieu, « + » ; quitter demande pour chaque scène modifiée | ✅ | `EditorContext::openSceneInNewTab` ; test unitaire + clic réel dans le test de bout en bout (3 API) |
 | Sauvegarde automatique (intervalle réglable) et récupération après arrêt brutal (copies dans `.agr/autosave`, écriture atomique) | ✅ | `EditorContext::autosaveNow`, `pendingRecoveries` ; test unitaire |
+| Dock « Signaux » : connecter dans l'inspecteur un signal d'une entité à une fonction du script d'une autre, sans code (enregistré dans la scène, appelé par `emit`) | ✅ | `ScriptComponent::connections`, `agr._emitWired` ; test unitaire + test de bout en bout |
 | Fenêtre « Paramètres du projet » (application, affichage, mobile, éditeur ; filtre ; validation avant écriture) | ✅ | `ProjectSettingsPanel` ; test de bout en bout |
 
 ## Phase 4 — Systèmes 2D 🟡 (cœur 2D terminé ; physique, squelettes, UI et ombres dans d'autres phases)

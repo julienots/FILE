@@ -173,6 +173,18 @@ bool ScriptEngine::Impl::call(Instance& inst, const char* name, PushArgs&& pushA
     return r == LUA_OK;
 }
 
+bool ScriptEngine::Impl::callWithStackArgs(Instance& inst, const char* name, int firstArg, int nargs) {
+    const char* outerName = callbackName;
+    const bool outerInCall = inCall;
+    const bool ok = call(inst, name, [&] {
+        for (int i = 0; i < nargs; ++i) lua_pushvalue(L, firstArg + i);
+        return nargs;
+    });
+    callbackName = outerName;
+    inCall = outerInCall;
+    return ok;
+}
+
 void ScriptEngine::Impl::destroyInstance(Instance& inst, bool callOnDestroy) {
     if (callOnDestroy && inst.started) call(inst, "onDestroy", [] { return 0; });
     if (inst.ref != LUA_NOREF) luaL_unref(L, LUA_REGISTRYINDEX, inst.ref);
@@ -587,6 +599,16 @@ ScriptInfo ScriptEngine::describe(const std::string& uri) {
         if (lua_type(L, -2) == LUA_TSTRING && lua_isfunction(L, -1)) info.callbacks.emplace_back(lua_tostring(L, -2));
         lua_pop(L, 1);
     }
+    if (lua_getfield(L, -1, "signals") == LUA_TTABLE) {
+        lua_pushnil(L);
+        while (lua_next(L, -2)) {
+            if (lua_type(L, -2) == LUA_TSTRING) info.signals.emplace_back(lua_tostring(L, -2));
+            lua_pop(L, 1);
+        }
+    }
+    lua_pop(L, 1);
+    std::sort(info.signals.begin(), info.signals.end());
+    std::sort(info.callbacks.begin(), info.callbacks.end());
     if (lua_getfield(L, -1, "properties") == LUA_TTABLE) {
         lua_pushnil(L);
         while (lua_next(L, -2)) {
