@@ -60,6 +60,7 @@ float Game::dealDamage(Entity src, Entity dst, float amount, Element elem, vec3 
     Character* s = reg.valid(src) ? reg.get<Character>(src) : nullptr;
     if (!t || t->dead || t->invuln > 0) return 0;
     if (dst == player && creativeMode) return 0;   // 3.10.8
+    if (dst == player && aegisT > 0.f) amount *= 0.5f;   // 3.10.10 the aegis of the Six
     if (t->team == Team::Neutral || t->team == Team::Mount) return 0;
     // 1.13.0 co-op: on the guest the host's creatures only take our hero's blows (sent to the host); on the host,
     // blows on the partner's hero go to the guest, who takes them

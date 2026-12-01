@@ -1579,6 +1579,41 @@ static std::vector<Step> scenario(const std::string& name) {
         }
         return s;
     }
+    if (name == "fan") {
+        // 3.10.10 one power button: the fan opens with a real tap; the Wanderer's three crown powers from the fan
+        static int res[5]; static float hp0;
+        auto tap = [](const char* w, int id) { return [w, id](Game& g) { const Rect* r = g.ui.findWidget(w); if (r) { float k = g.ui.scale; g.touch(TouchEvent{TouchEvent::Down, id, (r->x + r->w / 2) * k, (r->y + r->h / 2) * k}); } else AGR_LOG("FAN no widget %s", w); }; };
+        auto up = [](int id) { return [id](Game& g) { for (auto& f : g.ui.fingers) if (f.id == id) { float k = g.ui.scale; g.touch(TouchEvent{TouchEvent::Up, id, f.x * k, f.y * k}); } }; };
+        auto openFan = [](Game& g) { Rect r = ctlRect(g, CTL_SKILL2); float k = g.ui.scale; g.touch(TouchEvent{TouchEvent::Down, 750, (r.x + r.w / 2) * k, (r.y + r.h / 2) * k}); };
+        s.push_back({1.5f, [](Game& g) { for (int& r : res) r = 0; g.ui.recordWidgets = true; g.toastHint.clear();
+            const Poi* p = g.world.poiById("brindlemere"); vec2 b = p ? p->pos + vec2(60, 100) : vec2(1540, 1720);
+            teleport(g, b.x, b.y, 0.8f); g.timeOfDay = 15.f; g.weather = g.weatherNext = Game::W_CLEAR; g.weatherBlend = 1; g.weatherTimer = 999;
+            g.reg.each<Character>([&](Entity e, Character& c) { if (c.team == Team::Enemy) g.reg.destroyLater(e); });
+            Character& pc = g.pc(); vec3 f{std::sin(pc.yaw), 0, std::cos(pc.yaw)}; hp0 = 0;
+            for (int i = 0; i < 4; i++) { Entity e = g.spawnEnemy(enemyIndex("goblin"), pc.pos + f * (4.f + i * 2.5f) + vec3((i % 2) * 1.2f, 0, 0)); if (Character* c = g.reg.get<Character>(e)) { c->maxHp = c->hp = 3000; hp0 += 3000; } }
+            g.camPitch = 0.5f; g.camDist = g.camDistTarget = 12.f; g.stamina = g.maxStamina; g.mp = g.maxMp; g.ultCharge = 100.f;
+            res[0] = g.ctlVisible(CTL_SKILL2) && !g.ctlVisible(CTL_SKILL1) && !g.ctlVisible(CTL_SKILL3); }, [](Game& g, float) { g.camIdleT = 0; }, "setup"});
+        s.push_back({0.15f, openFan, idle, "open"}); s.push_back({0.3f, up(750), idle, "release"});
+        s.push_back({0.1f, [](Game& g) { res[1] = g.powersOpenT > 0.f && g.ui.findWidget("fan_power0") && g.ui.findWidget("fan_ult"); g.requestScreenshot("build/shots/FA0_fan_open.png"); AGR_LOG("FAN open %.1f items %zu", g.powersOpenT, g.powerFan().size()); }, idle, "shot"});
+        s.push_back({0.15f, tap("fan_power0", 751), idle, "blade"}); s.push_back({0.08f, up(751), idle, "release"});
+        s.push_back({0.12f, [](Game& g) { g.requestScreenshot("build/shots/FA1_blade.png"); }, idle, "shot"});
+        s.push_back({0.8f, [](Game& g) { float hp = 0; g.reg.each<Character>([&](Entity, Character& c) { if (c.team == Team::Enemy && !c.dead) hp += c.hp; }); res[2] = hp < hp0 - 50.f && g.powersOpenT <= 0.f; AGR_LOG("FAN blade: foes hp %.0f -> %.0f", hp0, hp); hp0 = hp; }, idle, "check"});
+        s.push_back({0.15f, openFan, idle, "open"}); s.push_back({0.3f, up(750), idle, "release"});
+        s.push_back({0.15f, tap("fan_power1", 752), idle, "leap"}); s.push_back({0.08f, up(752), idle, "release"});
+        s.push_back({0.55f, none, [](Game& g, float) { g.camIdleT = 0; }, "in the air"});
+        s.push_back({0.0001f, [](Game& g) { g.requestScreenshot("build/shots/FA2_leap.png"); }, idle, "shot"});
+        s.push_back({1.0f, none, idle, "landing"});
+        s.push_back({0.3f, [](Game& g) { float hp = 0; g.reg.each<Character>([&](Entity, Character& c) { if (c.team == Team::Enemy && !c.dead) hp += c.hp; }); res[3] = hp < hp0 - 50.f && !g.royalLeapPending; AGR_LOG("FAN leap: foes hp %.0f -> %.0f, pending %d", hp0, hp, g.royalLeapPending); }, idle, "check"});
+        s.push_back({0.15f, openFan, idle, "open"}); s.push_back({0.3f, up(750), idle, "release"});
+        s.push_back({0.15f, tap("fan_power2", 753), idle, "aegis"}); s.push_back({0.08f, up(753), idle, "release"});
+        s.push_back({0.8f, none, [](Game& g, float) { g.camIdleT = 0; }, "shards"});
+        s.push_back({0.1f, [](Game& g) { g.requestScreenshot("build/shots/FA3_aegis.png"); Character& p = g.pc(); float h = p.hp; p.invuln = 0;
+            Entity foe = NullEntity; g.reg.each<Character>([&](Entity e, Character& c) { if (c.team == Team::Enemy && !c.dead) foe = e; });
+            g.dealDamage(foe, g.player, 40.f, Element::Physical, vec3(1, 0, 0), 0, false, false); float lost = h - p.hp; res[4] = g.aegisT > 0.f && lost > 0.f && lost < 30.f;
+            AGR_LOG("FAN aegis %.1f s left, a 40 blow took %.1f", g.aegisT, lost);
+            AGR_LOG("FAN TEST: oneButton=%d fanOpens=%d blade=%d leap=%d aegis=%d -> %s", res[0], res[1], res[2], res[3], res[4], (res[0] && res[1] && res[2] && res[3] && res[4]) ? "FAN TEST PASSED" : "FAN TEST FAILED"); }, idle, "report"});
+        return s;
+    }
     if (name == "shipdbg") {
         s.push_back({2.f, [](Game& g) { g.toastHint.clear(); const Poi* p = g.world.poiById("brindlemere"); vec2 b = p ? p->pos + vec2(70, 102) : vec2(1550, 1720);
             teleport(g, b.x, b.y, 0.8f); g.timeOfDay = 12.f; g.storyFlags.insert("fleet_arrival"); g.fleetTimer = 999;
@@ -1685,7 +1720,9 @@ static std::vector<Step> scenario(const std::string& name) {
             s.push_back({0.3f, [h](Game& g) { Character& p = g.pc(); hp0[h] = 0;
                 for (int i = 0; i < 4; i++) { float a = i * TAU / 4 + 0.4f; Entity e = g.spawnEnemy(enemyIndex("goblin"), p.pos + vec3(std::cos(a) * 5.f, 0, std::sin(a) * 5.f)); if (Character* c = g.reg.get<Character>(e)) { c->maxHp = c->hp = 2000; hp0[h] += 2000; } }
                 g.ultCharge = 100.f; }, idle, "foes"});
-            s.push_back({0.2f, [](Game& g) { const Rect* r = g.ui.findWidget("Ultime"); if (r) { float k = g.ui.scale; g.touch(TouchEvent{TouchEvent::Down, 730, (r->x + r->w / 2) * k, (r->y + r->h / 2) * k}); } }, idle, "press"});
+            s.push_back({0.15f, [](Game& g) { Rect r = ctlRect(g, CTL_SKILL2); float k = g.ui.scale; g.touch(TouchEvent{TouchEvent::Down, 729, (r.x + r.w / 2) * k, (r.y + r.h / 2) * k}); }, idle, "open fan"});
+            s.push_back({0.25f, [](Game& g) { for (auto& f : g.ui.fingers) if (f.id == 729) { float k = g.ui.scale; g.touch(TouchEvent{TouchEvent::Up, 729, f.x * k, f.y * k}); } }, idle, "release"});
+            s.push_back({0.2f, [](Game& g) { const Rect* r = g.ui.findWidget("fan_ult"); if (r) { float k = g.ui.scale; g.touch(TouchEvent{TouchEvent::Down, 730, (r->x + r->w / 2) * k, (r->y + r->h / 2) * k}); } else AGR_LOG("ULT no fan_ult widget"); }, idle, "press"});
             s.push_back({0.1f, [](Game& g) { for (auto& f : g.ui.fingers) if (f.id == 730) { float k = g.ui.scale; g.touch(TouchEvent{TouchEvent::Up, 730, f.x * k, f.y * k}); } }, idle, "release"});
             s.push_back({h == 2 ? 1.6f : 0.9f, none, [](Game& g, float) { g.camIdleT = 0; }, "mid"});
             s.push_back({0.0001f, [h](Game& g) { char b[64]; snprintf(b, sizeof b, "build/shots/UL%d_mid.png", h); g.requestScreenshot(b); }, idle, "shot"});

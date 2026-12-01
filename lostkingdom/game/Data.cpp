@@ -1696,6 +1696,10 @@ const std::vector<HeroDef>& heroes() {
         w.id = "wanderer"; w.name = "Le Naufragé"; w.title = "L'âme d'Aldric"; w.model = "hero";
         w.look.hair = Hair::Ponytail; w.look.hairCol = hexColor(0x3a2418); w.look.c1 = hexColor(0x5a3a2a); w.look.seed = 7;
         w.lore = "hero_wanderer"; w.color = hexColor(0xe8c070);
+        // 3.10.10 the Wanderer's own powers: the crown he broke answers him (his spells stay in the power fan)
+        w.powers[0] = {HeroPower::CrownBlade, "Lame royale", "i_sp_holylight", 3.5f, 12, 0, 1.9f};
+        w.powers[1] = {HeroPower::RoyalLeap, "Saut du roi", "i_sp_thunder", 7.f, 18, 0, 2.6f};
+        w.powers[2] = {HeroPower::CrownAegis, "Égide des Six", "i_sp_radiantshield", 16.f, 0, 20, 0.7f};
         h.push_back(w);
 
         HeroDef k;

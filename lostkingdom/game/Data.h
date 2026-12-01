@@ -178,7 +178,7 @@ const std::vector<LoreDef>& lore();
 
 // ---- heroes (1.8.0): the hero wheel. Each hero has a look (imported model id + procedural fallback), a fixed
 // weapon style, stat multipliers, movement gifts and three signature powers on the skill buttons.
-enum class HeroPower : uint8_t { None, Shuriken, ShadowStep, SmokeBomb, StarBeam, MeteorStrike, SolarWave };
+enum class HeroPower : uint8_t { None, Shuriken, ShadowStep, SmokeBomb, StarBeam, MeteorStrike, SolarWave, CrownBlade, RoyalLeap, CrownAegis };   // 3.10.10 + the Wanderer's crown powers
 struct HeroPowerDef { HeroPower kind = HeroPower::None; std::string name, icon; float cooldown = 5, stamina = 0, mana = 0, power = 1; };
 struct HeroDef {
     std::string id, name, title, model;      // model: imported model id (assets/models/<model>.lkm), "" = procedural

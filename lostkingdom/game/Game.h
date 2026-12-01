@@ -890,6 +890,11 @@ public:
     std::vector<Entity> ultTargets;
     std::string ultName;
     bool castUltimate();
+    // 3.10.10 one power button opens a fan (powers, ultimate, the Wanderer's spells); the Wanderer's crown powers
+    float powersOpenT = 0, aegisT = 0, aegisTickT = 0, royalLeapPower = 0;
+    bool royalLeapPending = false; vec3 royalLeapTarget;
+    struct FanItem { int kind = 0, idx = 0; vec2 c; float r = 44; };   // kind 0 hero power, 1 ultimate, 2 spell
+    std::vector<FanItem> powerFan() const;
     void updateUltimate(float dt);
     void updateHeroAbilities(float dt);
     // 3.0.1 shader effects of the powers and spells (Vfx.cpp): magic circles, shockwaves, beams, pillars,

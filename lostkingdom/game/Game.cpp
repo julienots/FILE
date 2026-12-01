@@ -324,6 +324,7 @@ void Game::updatePlaying(float dt) {
     updateVfx(dt);       // 3.0.1
     updateAmber(dt);     // 3.10.0 the Amber (multiverse)
     updateUltimate(dt);  // 3.10.6
+    powersOpenT = std::max(0.f, powersOpenT - dt);   // 3.10.10 the fan closes by itself
     updateLumi(dt);      // 3.10.7
     updateModes(dt);     // 3.10.8
     updateFleet(dt);     // 3.10.9

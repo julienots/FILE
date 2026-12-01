@@ -128,6 +128,51 @@ void Game::castHeroPower(int slot) {
         play("explosion", 0.5f, 1.4f);
         break;
     }
+    case HeroPower::CrownBlade: {
+        // 3.10.10 a crescent of golden light rolls forward and cuts everything in its way (14 m), the ground split behind it
+        c.vis.anim.play(&clip(C_1H_HEAVY), 1.5f, true);
+        vec3 side{fwd.z, 0, -fwd.x};
+        for (int k = 1; k <= 7; k++) {
+            vec3 m = c.pos + fwd * (k * 2.f) + vec3(0, 1.f, 0);
+            float w = 1.2f + k * 0.35f;
+            vfxBeam(m - side * w + fwd * 0.6f, m + side * w + fwd * 0.6f, vec3(1.f, 0.85f, 0.4f), 0.35f, 0.18f + k * 0.05f, k == 4 ? 1.2f : 0.f);
+            vfxBeam(m - side * w * 0.8f, m + fwd * 0.9f, vec3(1.f, 0.95f, 0.75f), 0.18f, 0.2f + k * 0.05f, 0.f);
+            vfxBeam(m + side * w * 0.8f, m + fwd * 0.9f, vec3(1.f, 0.95f, 0.75f), 0.18f, 0.2f + k * 0.05f, 0.f);
+            for (int q = 0; q < 3; q++) particles.magicTrail(m + side * particles.rng.range(-w, w), vec3(1.f, 0.85f, 0.4f), 1.f);
+        }
+        reg.each<Character>([&](Entity e, Character& o) {
+            if ((o.team != Team::Enemy && o.team != Team::Animal) || o.dead) return;
+            vec3 to = o.pos - c.pos; to.y = 0;
+            float along = dot(to, fwd), across = std::fabs(dot(to, side));
+            if (along > 0.f && along < 14.f && across < 1.4f + along * 0.25f + o.radius) dealDamage(player, e, power * 1.6f, Element::Light, fwd, 45, true, true);
+        });
+        godBlast(c.pos + fwd * 6.f, 1.8f, power * 0.5f); godBlast(c.pos + fwd * 12.f, 2.2f, power * 0.5f);
+        play("swing_heavy", 1.f, 0.85f); play("holy", 0.7f, 1.3f); addShake(0.3f); hitStop = std::max(hitStop, 0.06f);
+        break;
+    }
+    case HeroPower::RoyalLeap: {
+        // 3.10.10 he leaps onto his foe (or 9 m ahead) and lands like a falling crown: the ground explodes
+        vec3 target = tc ? tc->pos : c.pos + fwd * 9.f;
+        vec3 d = target - c.pos; d.y = 0;
+        float dist = length(d);
+        c.vel = vec3(d.x / 0.75f, 11.f, d.z / 0.75f) * (dist > 18.f ? 18.f / dist : 1.f); c.vel.y = 11.f;
+        c.grounded = false; c.invuln = std::max(c.invuln, 1.f);
+        royalLeapPending = true; royalLeapPower = power; royalLeapTarget = c.pos + d * (dist > 18.f ? 18.f / dist : 1.f) - (dist > 1.5f ? d / dist * 1.2f : vec3(0.f));
+        c.vis.anim.play(&clip(C_ROLL), 0.9f, false, 0.04f);
+        vfxCircle(c.pos, vec3(1.f, 0.8f, 0.35f), 2.f, 0.8f);
+        particles.magicBurst(chest, vec3(1.f, 0.85f, 0.4f), 1.2f, 30);
+        play("jump", 0.9f, 0.8f); play("magic_burst", 0.6f, 1.2f);
+        break;
+    }
+    case HeroPower::CrownAegis: {
+        // 3.10.10 six shards of the crown circle him for 6 s: they cut what comes near, and blows lose half their force
+        aegisT = 6.f; aegisTickT = 0;
+        c.vis.anim.play(&clip(C_CAST_SELF), 1.3f, true);
+        particles.shockwave(c.pos, vec3(1.f, 0.85f, 0.4f), 4.f);
+        vfxPillar(c.pos, vec3(1.f, 0.8f, 0.35f), 1.2f, 6.f, 0.7f);
+        play("holy", 0.9f, 0.9f); play("magic_burst", 0.7f, 0.8f);
+        break;
+    }
     case HeroPower::StarBeam: {
         c.vis.anim.play(&clip(C_CAST_FORWARD), 1.5f, true);
         vec3 dir = tc ? normalize(tc->pos + vec3(0, tc->height * 0.5f, 0) - chest) : fwd;
@@ -205,7 +250,40 @@ void Game::updateHeroAbilities(float dt) {
         if (particles.rng.f() < dt * 12) particles.magicTrail(c.pos + vec3(0, 0.6f, 0), vec3(1.f, 0.85f, 0.45f), 0.5f);
     }
     fallSafeT = std::max(0.f, fallSafeT - dt);
-    if (meteorPending) fallSafeT = 3.f;
+    if (meteorPending || royalLeapPending) fallSafeT = 3.f;
+    // 3.10.10 the royal leap lands
+    if (royalLeapPending && !c.grounded) {   // the arc carries him onto the target, whatever the stick says
+        vec3 to = royalLeapTarget - c.pos; to.y = 0;
+        c.pos += to * std::min(1.f, dt * 4.f);
+        if (length(to) > 0.3f) c.yaw = std::atan2(to.x, to.z);
+        if (particles.rng.f() < dt * 40.f) particles.magicTrail(c.pos + vec3(0, 1.f, 0), vec3(1.f, 0.85f, 0.4f), 0.6f);
+    }
+    if (royalLeapPending && c.grounded && c.vel.y <= 0.5f) {
+        royalLeapPending = false;
+        godBlast(c.pos, 4.5f, royalLeapPower * 1.2f);
+        vfxPillar(c.pos, vec3(1.f, 0.8f, 0.35f), 1.6f, 9.f, 0.6f);
+        particles.shockwave(c.pos, vec3(1.f, 0.9f, 0.6f), 6.f);
+        c.vel.x = c.vel.z = 0;
+    }
+    // 3.10.10 the aegis: six shards turning around the chest, cutting what comes near
+    if (aegisT > 0.f) {
+        aegisT -= dt; aegisTickT -= dt;
+        vec3 chest2 = c.pos + vec3(0, 1.1f, 0);
+        for (int i = 0; i < 6; i++) {
+            float a = i * TAU / 6.f + realTime * 3.2f;
+            vec3 p = chest2 + vec3(std::cos(a) * 1.7f, std::sin(realTime * 2.f + i) * 0.25f, std::sin(a) * 1.7f);
+            if (particles.rng.f() < dt * 30.f) particles.magicTrail(p, vec3(1.f, 0.85f, 0.4f), 0.7f);
+            if (particles.rng.f() < dt * 8.f) vfxSphere(p, vec3(1.f, 0.92f, 0.65f), vec3(1.f, 0.7f, 0.25f), 0.16f, 0.15f, 1);
+        }
+        if (aegisTickT <= 0.f) {
+            aegisTickT = 0.4f;
+            reg.each<Character>([&](Entity e, Character& o) {
+                if ((o.team != Team::Enemy && o.team != Team::Animal) || o.dead || distXZ(o.pos, c.pos) > 2.4f + o.radius) return;
+                dealDamage(player, e, c.atk * 0.9f, Element::Light, normalize(vec3(o.pos.x - c.pos.x + 0.01f, 0, o.pos.z - c.pos.z)), 15, false, true);
+            });
+        }
+        if (aegisT <= 0.f) { particles.shockwave(c.pos, vec3(1.f, 0.85f, 0.4f), 5.f); areaDamage(player, c.pos, 4.f, c.atk * 2.f, Element::Light, Team::Player, 40); play("magic_burst", 0.6f, 1.1f); }
+    }
     // meteor landing
     if (meteorPending && c.grounded) {
         meteorPending = false;

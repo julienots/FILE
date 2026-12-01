@@ -6,6 +6,26 @@ namespace lk {
 
 const char* CTL_ICON[CTL_COUNT] = {"attack", "dodge", "jump", "block", "", "", "", "potion", "interact", "mount", ""};
 
+Rect ctlRect(const Game& g, int id);
+// 3.10.10 the power fan: an arc opening up and to the left of the "Pouvoirs" button (powers, then the ultimate),
+// a second, wider arc for the spells (the Wanderer keeps his)
+std::vector<Game::FanItem> Game::powerFan() const {
+    std::vector<FanItem> v;
+    Rect r = ctlRect(*this, CTL_SKILL2);
+    vec2 c{r.x + r.w / 2, r.y + r.h / 2};
+    float k = settings.layout.scale, R1 = 118.f * k, R2 = 215.f * k, rad = 42.f * k;
+    float side = settings.layout.leftHanded ? -1.f : 1.f;
+    auto at = [&](float deg, float R) { float a = deg * DEG; return c + vec2(std::cos(a) * R * side, std::sin(a) * R); };
+    static const float A1[4] = {165.f, 213.f, 261.f, 309.f};
+    int n = 0;
+    if (heroHasPowers()) for (int i = 0; i < 3; i++) if (hero().powers[i].kind != HeroPower::None) { FanItem f; f.kind = 0; f.idx = i; f.c = at(A1[n], R1); f.r = rad; v.push_back(f); n++; }
+    { FanItem f; f.kind = 1; f.idx = 0; f.c = at(A1[std::min(n, 3)], R1); f.r = rad * 1.1f; v.push_back(f); }
+    static const float A2[3] = {185.f, 228.f, 271.f};
+    int m = 0;
+    for (int i = 0; i < 3; i++) if (equippedSpells[i] >= 0) { FanItem f; f.kind = 2; f.idx = i; f.c = at(A2[m], R2); f.r = rad * 0.9f; v.push_back(f); m++; }
+    return v;
+}
+
 Rect ctlRect(const Game& g, int id) {
     const ControlLayout& L = g.settings.layout;
     vec2 p = L.pos[id];
@@ -23,7 +43,9 @@ bool Game::ctlVisible(int id) const {
     if (id == CTL_INTERACT) return interactTarget != NullEntity || !dungeonPrompt.empty() || fishingT >= 0;
     if (id == CTL_MOUNT) return mountNearby && !riding && driving < 0 && !dungeon.active;
     if (riding && (id == CTL_ATTACK || id == CTL_BLOCK || (id >= CTL_SKILL1 && id <= CTL_SKILL3))) return false;
-    if (id >= CTL_SKILL1 && id <= CTL_SKILL3) return heroHasPowers() || equippedSpells[id - CTL_SKILL1] >= 0;
+    // 3.10.10 one "Pouvoirs" button (the middle skill slot) opens the fan; the two other slots stay hidden
+    if (id == CTL_SKILL1 || id == CTL_SKILL3) return false;
+    if (id == CTL_SKILL2) return heroHasPowers() || equippedSpells[0] >= 0 || equippedSpells[1] >= 0 || equippedSpells[2] >= 0;
     if (id == CTL_POTION) return countItem("potion_minor") + countItem("potion_heal") + countItem("potion_great") > 0;
     return true;
 }
@@ -46,6 +68,22 @@ void Game::updateTouchControls() {
         vec2 c{r.x + r.w / 2, r.y + r.h / 2};
         return length(vec2(f.sx, f.sy) - c) < r.w * 0.5f + 10.f;
     };
+    // 3.10.10 the open power fan takes its taps first
+    if (powersOpenT > 0.f) {
+        std::vector<FanItem> fan = powerFan();
+        for (auto& f : u.fingers) {
+            if (!f.pressed || f.consumed || f.blocked) continue;
+            for (const FanItem& it : fan) {
+                if (length(vec2(f.sx, f.sy) - it.c) > it.r + 8.f) continue;
+                f.consumed = true; haptic(10, 60);
+                if (it.kind == 0) castHeroPower(it.idx);
+                else if (it.kind == 1) { if (!castUltimate()) floatText(pc().pos + vec3(0, 2.4f, 0), "Ultime pas prêt", vec3(0.8f, 0.75f, 0.7f), 18); }
+                else castSpell(it.idx);
+                powersOpenT = 0.f;
+                break;
+            }
+        }
+    }
     // resolve new fingers: nearest visible button wins
     for (auto& f : u.fingers) {
         if (!f.pressed || f.consumed || f.blocked) continue;
@@ -65,7 +103,8 @@ void Game::updateTouchControls() {
         case CTL_DODGE: dodgeFinger = f.id; input.dodge = true; break;
         case CTL_BLOCK: blockFinger = f.id; break;
         case CTL_JUMP: input.jump = true; break;
-        case CTL_SKILL1: case CTL_SKILL2: case CTL_SKILL3: input.skill[best - CTL_SKILL1] = true; break;
+        case CTL_SKILL2: powersOpenT = powersOpenT > 0.f ? 0.f : 4.f; play("ui_click", 0.4f, powersOpenT > 0 ? 1.2f : 0.9f); break;   // 3.10.10 the fan
+        case CTL_SKILL1: case CTL_SKILL3: input.skill[best - CTL_SKILL1] = true; break;
         case CTL_POTION: input.potion = true; break;
         case CTL_INTERACT: input.interact = true; break;
         case CTL_MOUNT: input.mount = true; break;
@@ -120,7 +159,7 @@ void Game::updateTouchControls() {
     bool digShown = !dungeon.active && driving < 0 && !riding && (countItem("tool_pickaxe") > 0 || countItem("tool_shovel") > 0);
     Rect bTorch{u.W - 380, 14, 56, 56};   // 3.10.3 the torch: always one tap away (top bar, left of the dig button)
     Rect bUlt{u.W - 112, std::max(u.H - 455.f, 268.f), 100, 100};   // 3.10.6 the ultimate (right edge, under the minimap, above the potion)
-    bool ultShown = !riding && driving < 0;
+    bool ultShown = false;   // 3.10.10 the ultimate lives in the power fan now
     // ---- joystick (left 45%) and camera (right side)
     for (auto& f : u.fingers) {
         if (f.consumed || f.blocked) continue;
@@ -697,17 +736,31 @@ void Game::drawHud(float dt) {
     }
     ctl(CTL_JUMP, CTL_ICON[CTL_JUMP], true, 0, "", vec4(1, 1, 1, 1), "round");
     ctl(CTL_BLOCK, CTL_ICON[CTL_BLOCK], true, 0, "", vec4(1, 1, 1, 1), "round");
-    if (heroHasPowers()) {
-        for (int i = 0; i < 3; i++) {
-            const HeroPowerDef& pw = hero().powers[i];
-            ctl(CTL_SKILL1 + i, pw.icon.substr(2), stamina >= pw.stamina && mp >= pw.mana, heroCD[i] / std::max(0.1f, pw.cooldown), "", vec4(hero().color, 1), "round");
+    // 3.10.10 one "Pouvoirs" button; tapped, the powers, the ultimate and the spells open in a fan around it
+    if (ctlVisible(CTL_SKILL2)) {
+        bool ultFull = ultCharge >= 100.f && ultT < 0.f;
+        ctl(CTL_SKILL2, "star", true, 0, "", ultFull ? vec4(1.f, 0.85f, 0.4f, 1) : vec4(hero().color, 1), powersOpenT > 0.f ? "round_hi" : "round");
+        Rect pr = ctlRect(*this, CTL_SKILL2); vec2 pc2{pr.x + pr.w / 2, pr.y + pr.h / 2};
+        // the ultimate gauge runs around the button; full, it pulses gold
+        u.ring(pc2, pr.w * 0.5f, pr.w * 0.56f, -PI / 2, -PI / 2 + TAU * saturate(ultCharge / 100.f), ultFull ? vec4(1.f, 0.85f, 0.4f, 0.6f + 0.4f * std::sin(realTime * 6.f)) : vec4(hero().color, 0.7f), 40);
+        if (ultFull) u.sprite("glow", {pc2.x - pr.w, pc2.y - pr.w, pr.w * 2, pr.w * 2}, vec4(1.f, 0.85f, 0.4f, 0.25f + 0.2f * std::sin(realTime * 6.f)));
+        if (powersOpenT > 0.f) {
+            float a = std::min(1.f, (4.f - powersOpenT) * 8.f);
+            for (const FanItem& it : powerFan()) {
+                vec2 c2 = lerp(pc2, it.c, easeOutBack(a));
+                Rect rr{c2.x - it.r, c2.y - it.r, it.r * 2, it.r * 2};
+                std::string icon; bool en = true; float cd = 0; vec4 tint = vec4(1, 1, 1, 1);
+                if (it.kind == 0) { const HeroPowerDef& pw = hero().powers[it.idx]; icon = pw.icon; en = stamina >= pw.stamina && mp >= pw.mana; cd = heroCD[it.idx] / std::max(0.1f, pw.cooldown); tint = vec4(hero().color, 1); }
+                else if (it.kind == 1) { icon = "i_star"; en = ultFull; cd = 0; tint = ultFull ? vec4(1.f, 0.85f, 0.4f, 1) : vec4(0.7f, 0.65f, 0.6f, 0.8f); }
+                else { const SpellDef& s = spells()[equippedSpells[it.idx]]; icon = s.icon; en = mp >= s.mana; cd = spellCD[equippedSpells[it.idx]] / s.cooldown; }
+                u.sprite(it.kind == 1 && ultFull ? "round_red" : "round", rr, vec4(1, 1, 1, op * a));
+                u.sprite(icon, rr.inset(rr.w * 0.14f), en ? vec4(tint.x, tint.y, tint.z, tint.w * a) : vec4(0.5f, 0.5f, 0.5f, 0.6f * a));
+                if (cd > 0) u.ring(c2, 0, it.r * 0.84f, -PI / 2, -PI / 2 + TAU * cd, vec4(0, 0, 0, 0.6f * a), 24);
+                if (it.kind == 1) { u.ring(c2, it.r, it.r + 4, -PI / 2, -PI / 2 + TAU * saturate(ultCharge / 100.f), vec4(1.f, 0.85f, 0.4f, a), 32);
+                    u.text(ultFull ? "ULTIME" : std::to_string((int)ultCharge) + "%", c2.x, c2.y + it.r - 6, 13, rgba(0xffe9a0, a), F_BOLD, A_CENTER, 0, true); }
+                u.tag(rr, it.kind == 0 ? "fan_power" + std::to_string(it.idx) : (it.kind == 1 ? "fan_ult" : "fan_spell" + std::to_string(it.idx)));
+            }
         }
-    } else
-    for (int i = 0; i < 3; i++) {
-        int si = equippedSpells[i];
-        if (si < 0) continue;  // empty slot: hidden (assign spells in the Skills menu)
-        const SpellDef& s = spells()[si];
-        ctl(CTL_SKILL1 + i, s.icon.substr(2), mp >= s.mana, spellCD[si] / s.cooldown, "", vec4(1, 1, 1, 1), "round");
     }
     int pots = countItem("potion_minor") + countItem("potion_heal") + countItem("potion_great");
     ctl(CTL_POTION, "potion", pots > 0 && potionCD <= 0, potionCD / 1.2f, std::to_string(pots), vec4(1, 1, 1, 1), "round");
