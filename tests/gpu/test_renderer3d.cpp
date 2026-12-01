@@ -1,3 +1,4 @@
+#include "agr/twod/Csg.hpp"
 #include <cstring>
 // 3D rendering on every backend: shadows, point / spot lights, automatic
 // instancing, imported models with .agrmat materials, sky, fog, alpha modes.
@@ -1077,6 +1078,119 @@ TEST_CASE("stipple fades: visibility range fade dissolves a mesh; LOD cross-fade
         CHECK_MESSAGE(fadeCover >= popCover * 85 / 100, fadeCover, " vs ", popCover);  // no stipple holes
     }
     CHECK(found);
+    CHECK(gpu().device->validationErrorCount() == 0);
+}
+
+TEST_CASE("CSG block-out: the root's mesh is drawn lit, the hole cut by a cylinder shows the background") {
+    registerCsgComponents();
+    Render3DFixture f;
+    f.camera({0, 6, 0.01f}, {0, 0, 0});  // looking straight down
+    f.darkEnvironment().ambientIntensity = 1.0f;
+    const auto block = f.scene.createEntity("Block");
+    f.scene.registry().emplace<CsgShapeComponent>(block).size = {4, 1, 4};
+    f.scene.registry().emplace<MeshRendererComponent>(block).color = {0.9f, 0.9f, 0.9f, 1};
+    const auto hole = f.scene.createEntity("Hole", block);
+    auto& h = f.scene.registry().emplace<CsgShapeComponent>(hole);
+    h.operation = CsgShapeComponent::Operation::Subtract;
+    h.shape = CsgShapeComponent::Shape::Cylinder;
+    h.size = {1.5f, 3, 1.5f};
+    f.scene.updateTransforms();
+    REQUIRE(updateCsg(f.scene) == 1);
+    f.frame();
+    const Rgba solid = f.at({1.5f, 0.5f, 1.5f});
+    const Rgba inHole = f.at({0, 0.5f, 0});
+    CHECK_MESSAGE(solid.r > 60, "block top: ", int(solid.r));
+    CHECK_MESSAGE(inHole.r < 20, "through the hole: ", int(inHole.r));
+    // Seen from the side like the editor: the near faces are drawn (outward winding), in their color.
+    Render3DFixture g;
+    g.camera({-5, 4, -6}, {0, 0, 0});
+    g.darkEnvironment().ambientIntensity = 1.0f;
+    const auto side = g.scene.createEntity("Block");
+    g.scene.registry().emplace<CsgShapeComponent>(side).size = {2, 2, 2};
+    g.scene.registry().emplace<MeshRendererComponent>(side).color = {0.95f, 0.55f, 0.2f, 1};
+    g.sun({-50, -150, 0});  // shadowed sun, as in the editor's 3D templates
+    g.mesh(PrimitiveMesh::Plane, {0, -1, 0}, Vec3{20.0f});
+    g.scene.updateTransforms();
+    REQUIRE(updateCsg(g.scene) == 1);
+    g.frame();
+    for (GraphicsTier tier : {GraphicsTier::High, GraphicsTier::Medium, GraphicsTier::Low, GraphicsTier::UltraMobile}) {
+        GraphicsProfile p = graphicsProfile(tier);
+        p.renderScale = 1.0f;
+        p.msaaSamples = 1;
+        g.renderer.setProfile(p);
+        g.frame();
+        g.frame();
+        const Rgba face = g.at({-1.0f, 0.0f, -0.2f});  // on the -X face, toward the camera
+        CHECK_MESSAGE(face.r > 50, p.name, " side face: ", int(face.r), " ", int(face.g), " ", int(face.b));
+        CHECK(face.r > face.b);
+    }
+    CHECK(gpu().device->validationErrorCount() == 0);
+}
+
+TEST_CASE("CSG block under the editor templates' sky and sun is lit like a built-in cube, under every profile") {
+    registerCsgComponents();
+    Render3DFixture f;
+    f.camera({-3.8f, 4.6f, -4.5f}, {0, 0.5f, 0});
+    const auto env = f.scene.createEntity("Sun Light");
+    f.scene.registry().emplace<DirectionalLightComponent>(env).intensity = 1.1f;
+    f.scene.registry().emplace<EnvironmentComponent>(env);
+    f.scene.registry().get<TransformComponent>(env).rotation = math::Quat::fromEuler({math::radians(-50.0f), math::radians(35.0f), 0.0f});
+    const auto block = f.scene.createEntity("CSG");
+    f.scene.registry().get<TransformComponent>(block).position = {0, 0.5f, 0};
+    f.scene.registry().emplace<CsgShapeComponent>(block).size = {2, 2, 2};
+    f.scene.registry().emplace<MeshRendererComponent>(block).color = {0.95f, 0.55f, 0.2f, 1};
+    const auto cube = f.mesh(PrimitiveMesh::Cube, {3.0f, 0.5f, 0.0f}, Vec3{2.0f}, {0.95f, 0.55f, 0.2f, 1});
+    (void)cube;
+    f.scene.updateTransforms();
+    REQUIRE(updateCsg(f.scene) == 1);
+    f.frame();
+    f.frame();
+    for (GraphicsTier tier : {GraphicsTier::High, GraphicsTier::Medium, GraphicsTier::Low, GraphicsTier::UltraMobile}) {
+        f.renderer.setProfile(graphicsProfile(tier));  // the real profiles (render scale, MSAA)
+        f.frame();
+        f.frame();
+        const Rgba csgTop = f.at({0.0f, 1.5f, 0.0f}), cubeTop = f.at({3.0f, 1.5f, 0.0f});
+        MESSAGE(graphicsProfile(tier).name, ": csg top ", int(csgTop.r), " ", int(csgTop.g), " ", int(csgTop.b), " / cube top ", int(cubeTop.r), " ",
+                int(cubeTop.g), " ", int(cubeTop.b));
+        CHECK(cubeTop.r > 120);  // lit
+        CHECK(std::abs(int(csgTop.r) - int(cubeTop.r)) < 25);
+        CHECK(std::abs(int(csgTop.b) - int(cubeTop.b)) < 45);
+    }
+    // The editor's path: an editor view (editorView) rendered by renderView, same light.
+    {
+        f.renderer.setProfile(graphicsProfile(GraphicsTier::High));
+        RenderView ev;
+        ev.editorView = true;
+        ev.position = {-3.8f, 4.6f, -4.5f};
+        ev.view = math::Mat4::lookAt(ev.position, {0, 0.5f, 0}, Vec3::up());
+        for (int i = 0; i < 2; ++i) {
+            gpu().device->beginFrame(kWidth, kHeight);
+            f.renderer.renderView(f.scene, ev, {}, kWidth, kHeight);
+            gpu().device->endFrame();
+        }
+        const Rgba cubeTop = f.at({3.0f, 1.5f, 0.0f});
+        MESSAGE("editor view: cube top ", int(cubeTop.r), " ", int(cubeTop.g), " ", int(cubeTop.b));
+        CHECK(cubeTop.r > 120);
+    }
+    {  // ... into the viewport's own RGBA8 target, then shown (blit) like the editor's image
+        auto rt = gpu().device->createRenderTarget({.width = kWidth, .height = kHeight, .colorFormat = rhi::TextureFormat::RGBA8, .depth = true, .samples = 1, .debugName = "test.viewport"});
+        REQUIRE(rt);
+        RenderView ev;
+        ev.editorView = true;
+        ev.position = {-3.8f, 4.6f, -4.5f};
+        ev.view = math::Mat4::lookAt(ev.position, {0, 0.5f, 0}, Vec3::up());
+        for (int i = 0; i < 2; ++i) {
+            gpu().device->beginFrame(kWidth, kHeight);
+            f.renderer.renderView(f.scene, ev, rt.value(), kWidth, kHeight);
+            gpu().device->blit(rt.value(), {}, rhi::Filter::Nearest);
+            gpu().device->endFrame();
+        }
+        const Rgba cubeTop = f.at({3.0f, 1.5f, 0.0f});
+        MESSAGE("viewport target: cube top ", int(cubeTop.r), " ", int(cubeTop.g), " ", int(cubeTop.b));
+        CHECK(cubeTop.r > 120);
+        gpu().device->destroyRenderTarget(rt.value());
+    }
+    // Every profile's MSAA count maps to one the device supports (llvmpipe Vulkan: 1 or 4, no 2).
     CHECK(gpu().device->validationErrorCount() == 0);
 }
 

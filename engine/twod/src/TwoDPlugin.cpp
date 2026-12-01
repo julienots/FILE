@@ -2,6 +2,8 @@
 
 #include "agr/runtime/Engine.hpp"
 #include "agr/twod/SpriteAnimator.hpp"
+#include "agr/twod/Csg.hpp"
+#include "agr/twod/Paths.hpp"
 
 namespace agr {
 
@@ -12,6 +14,8 @@ PluginInfo TwoDPlugin::info() const {
 Status TwoDPlugin::onLoad(Engine& engine) {
     registerRenderComponents();
     registerSpriteAnimatorComponent();
+    registerPathComponents();
+    registerCsgComponents();
     engine.registerService<TwoDPlugin>(this);
     return {};
 }
@@ -29,6 +33,8 @@ void TwoDPlugin::onUpdate(Engine& engine, const FrameTime& time) {
     m_stats.spawned += s3.spawned;
     m_stats.collisions += s3.collisions;
     m_trailPoints = updateTrails(engine.scene(), particleDt);
+    updateCsg(engine.scene());  // edit mode too: the block-out follows the gizmos
+    if (dt > 0.0f && updatePathFollowers(engine.scene(), dt) > 0) engine.scene().updateTransforms();
 }
 
 } // namespace agr

@@ -428,6 +428,7 @@ private:
         rhi::BufferHandle vertices, indices;
         usize vertexCount = 0, indexCount = 0;
         u32 version = ~0u;
+        u64 sceneGeneration = 0;  // entity ids repeat across scenes: the version alone is not enough
         u64 lastFrame = 0;
     };
     std::unordered_map<u64, DynamicMeshGpu> m_dynamicMeshes;  // by entity

@@ -36,6 +36,8 @@
 #include "agr/ui/UIPlugin.hpp"
 #include "agr/ui/UIComponents.hpp"
 #include "agr/twod/SpriteAnimator.hpp"
+#include "agr/twod/Csg.hpp"
+#include "agr/scene/DynamicMesh.hpp"
 
 namespace agr::editor {
 
@@ -51,7 +53,7 @@ std::span<const std::pair<const char*, CreateKind>> createMenuItems() {
         {"Couche de parallaxe", CreateKind::ParallaxLayer}, {"Squelette 2D", CreateKind::Skeleton2D}, {nullptr, {}}, {"Caméra", CreateKind::Camera},
         {"Lumière directionnelle", CreateKind::DirectionalLight}, {"Lumière ponctuelle", CreateKind::PointLight},
         {"Projecteur (spot)", CreateKind::SpotLight}, {"Environnement", CreateKind::Environment}, {"Terrain", CreateKind::Terrain},
-        {"Eau", CreateKind::Water}, {"Particules 3D", CreateKind::Particles3D}, {"Décalque", CreateKind::Decal}, {"Véhicule", CreateKind::Vehicle}, {"Tissu (corps mou)", CreateKind::Cloth}, {"Balle molle", CreateKind::SoftBall},
+        {"Eau", CreateKind::Water}, {"Particules 3D", CreateKind::Particles3D}, {"Décalque", CreateKind::Decal}, {"Véhicule", CreateKind::Vehicle}, {"Tissu (corps mou)", CreateKind::Cloth}, {"Balle molle", CreateKind::SoftBall}, {"Chemin (Path)", CreateKind::Path}, {"Forme CSG (boîte)", CreateKind::CsgBox},
         {"Sonde de réflexion", CreateKind::ReflectionProbe}, {nullptr, {}}, {"UI : Canvas", CreateKind::UICanvas},
         {"UI : Panneau", CreateKind::UIPanel}, {"UI : Texte", CreateKind::UIText}, {"UI : Bouton", CreateKind::UIButton},
         {"UI : Curseur", CreateKind::UISlider}, {"UI : Colonne", CreateKind::UIColumn}, {"UI : Case à cocher", CreateKind::UIToggle},
@@ -813,7 +815,15 @@ void EditorApp::drawMenuBar() {
     if (ImGui::BeginMenu("Créer")) {
         for (const auto& [label, kind] : createMenuItems()) {
             if (!label) ImGui::Separator();
-            else if (ImGui::MenuItem(label)) ctx.create(kind);
+            else if (ImGui::MenuItem(label)) {
+                // A CSG shape created with a CSG shape selected becomes its operand (child).
+                ecs::Entity parent{};
+                if (kind == CreateKind::CsgBox && !ctx.selection().empty()) {
+                    const ecs::Entity sel = ctx.scene().findByUuid(ctx.selection().primary());
+                    if (!sel.isNull() && ctx.scene().registry().has<CsgShapeComponent>(sel)) parent = sel;
+                }
+                ctx.create(kind, parent);
+            }
         }
         ImGui::EndMenu();
     }
@@ -2195,8 +2205,31 @@ void EditorApp::smokeTest(const FrameTime&) {
             break;
         }
         case 285: captureNextFrame((fs::path(m_options.smokeTestDir) / "editor_mobile_budget.png").string()); break;
-        case 288: {
+        case 286: {  // CSG block-out (a block cut by a cylinder) and a path, seen in the scene view
             m_shared->showMobileBudget = false;
+            ctx.newSceneInNewTab(SceneTemplate::Empty3D);
+            const ecs::Entity block = ctx.create(CreateKind::CsgBox);
+            const ecs::Entity hole = ctx.create(CreateKind::CsgBox, block);
+            ctx.scene().registry().get<TransformComponent>(hole).position = {1.0f, 0.0f, 0.0f};
+            ctx.scene().registry().get<MeshRendererComponent>(block).color = {0.95f, 0.55f, 0.2f, 1.0f};  // stands out on the grey ground
+            const ecs::Entity path = ctx.create(CreateKind::Path);
+            ctx.scene().registry().get<TransformComponent>(path).position = {0.0f, 1.5f, 3.0f};
+            ctx.scene().updateTransforms();
+            check(ctx.scene().registry().get<CsgShapeComponent>(hole).operation == CsgShapeComponent::Operation::Subtract,
+                  "a CSG shape created under another one subtracts");
+            ctx.selection().set(ctx.scene().uuidOf(block));
+            ctx.focusSelection();
+            break;
+        }
+        case 288:
+            check(ctx.scene().registry().has<DynamicMeshComponent>(ctx.scene().findByName("CSG")), "the CSG root has its mesh in the editor");
+            ctx.camera().pitch = math::radians(-35.0f);
+            ctx.camera().yaw = math::radians(-140.0f);  // the lit side
+            ctx.focusSelection();  // framed on the built mesh
+            break;
+        case 290: captureNextFrame((fs::path(m_options.smokeTestDir) / "editor_csg_path.png").string()); break;
+        case 291: (void)ctx.closeTab(ctx.activeTab()); break;
+        case 293: {
             const rhi::Device* device = m_shared->device();
             check(device && device->validationErrorCount() == 0, "no graphics API validation error");
             m_exitCode = m_failures.empty() ? 0 : 1;

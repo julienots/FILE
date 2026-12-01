@@ -25,6 +25,8 @@
 #include "agr/twod/Particles2D.hpp"
 #include "agr/twod/SpriteAnimator.hpp"
 #include "agr/twod/TilemapEditing.hpp"
+#include "agr/twod/Paths.hpp"
+#include "agr/twod/Csg.hpp"
 
 namespace agr::editor {
 
@@ -73,6 +75,8 @@ const char* createKindName(CreateKind kind) {
         case CreateKind::Vehicle: return "Vehicle";
         case CreateKind::Cloth: return "Cloth";
         case CreateKind::SoftBall: return "Soft Ball";
+        case CreateKind::Path: return "Path";
+        case CreateKind::CsgBox: return "CSG";
     }
     return "Entity";
 }
@@ -721,6 +725,33 @@ ecs::Entity EditorContext::create(CreateKind kind, ecs::Entity parent) {
             break;
         }
         case CreateKind::Cloth:
+        case CreateKind::Path: {
+            // A path with 4 points (child entities): an arc in the XY plane (2D) or on the ground (3D).
+            reg.emplace<PathComponent>(e);
+            const bool flat2D = m_camera.mode2D;
+            const math::Vec3 pts[4] = {{-3, 0, 0}, {-1, 1.5f, 0}, {1, 1.5f, 0}, {3, 0, 0}};
+            for (int i = 0; i < 4; ++i) {
+                const ecs::Entity p = s.createEntity("Point " + std::to_string(i + 1), e);
+                reg.get<TransformComponent>(p).position = flat2D ? pts[i] : math::Vec3{pts[i].x, 0.0f, -pts[i].y};
+            }
+            break;
+        }
+        case CreateKind::CsgBox: {
+            // Under another CSG shape: an operand that cuts it (subtract); otherwise a new root
+            // block with its mesh renderer.
+            auto& c = reg.emplace<CsgShapeComponent>(e);
+            if (!parent.isNull() && reg.has<CsgShapeComponent>(parent)) {
+                c.operation = CsgShapeComponent::Operation::Subtract;
+                c.shape = CsgShapeComponent::Shape::Cylinder;
+                c.size = {1.0f, 3.0f, 1.0f};
+            } else {
+                c.size = {4.0f, 2.0f, 4.0f};
+                auto& mr = reg.emplace<MeshRendererComponent>(e);
+                mr.color = {0.75f, 0.75f, 0.78f, 1.0f};
+                mr.roughness = 0.9f;
+            }
+            break;
+        }
         case CreateKind::SoftBall: {
             // Soft body (Jolt): a flag pinned along one edge, or a squishy pressurized ball.
             auto& mr = reg.emplace<MeshRendererComponent>(e);

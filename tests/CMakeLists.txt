@@ -28,7 +28,8 @@ add_executable(agr_tests
     test_physics3d.cpp
     test_audio.cpp
     test_ui.cpp
-    test_animation.cpp)
+    test_animation.cpp
+    test_paths_csg.cpp)
 target_link_libraries(agr_tests PRIVATE agr::animation agr::ui agr::audio agr::physics3d agr::navigation agr::net agr::script agr::physics2d agr::twod agr::render agr::compiler_options doctest::doctest)
 if(AGR_BUILD_PLUGINS)
     add_dependencies(agr_tests agr_plugin_spin)

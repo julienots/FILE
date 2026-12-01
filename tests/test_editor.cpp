@@ -1,4 +1,7 @@
 #include <doctest/doctest.h>
+#include "agr/scene/DynamicMesh.hpp"
+#include "agr/twod/Paths.hpp"
+#include "agr/twod/Csg.hpp"
 #include "agr/render/Renderer.hpp"
 #include "agr/editor/MobileBudget.hpp"
 #include "agr/ui/UIComponents.hpp"
@@ -796,6 +799,42 @@ TEST_CASE("mobile budget: lights, shadows, post-processing, textures and render 
     bool selectable = false;
     for (const auto& i : r.issues) selectable |= i.entity == scene.uuidOf(shadowed);
     CHECK(selectable);
+}
+
+TEST_CASE("Create > CSG: a block with a mesh renderer, a shape created under it cuts it; Create > Path has 4 points") {
+    EditorFixture f;
+    const auto block = f.ctx->create(CreateKind::CsgBox);
+    const auto hole = f.ctx->create(CreateKind::CsgBox, block);
+    Scene& s = f.scene();
+    CHECK(s.registry().has<MeshRendererComponent>(block));
+    CHECK_FALSE(s.registry().has<MeshRendererComponent>(hole));
+    CHECK(s.registry().get<CsgShapeComponent>(hole).operation == CsgShapeComponent::Operation::Subtract);
+    s.registry().get<TransformComponent>(hole).position = {1, 0, 0};
+    s.updateTransforms();
+    const Vec3 blockPos = s.worldMatrix(block).translation();
+    CHECK(math::length(s.worldMatrix(hole).translation() - (blockPos + Vec3{1, 0, 0})) < 1e-4f);
+    CHECK(updateCsg(s) == 1);
+    const auto& dm = s.registry().get<DynamicMeshComponent>(block);
+    math::Vec3 lo{1e9f}, hi{-1e9f};
+    for (const auto& p : dm.positions) lo = math::min(lo, p), hi = math::max(hi, p);
+    CHECK(math::length(lo - Vec3{-2, -1, -2}) < 1e-4f);  // local space, the block's size
+    CHECK(math::length(hi - Vec3{2, 1, 2}) < 1e-4f);
+    // Faces wound like the built-in meshes (outward normals by the right-hand rule).
+    usize up = 0;
+    for (usize i = 0; i < dm.indices.size(); i += 3) {
+        const Vec3 a = dm.positions[dm.indices[i]], b = dm.positions[dm.indices[i + 1]], c = dm.positions[dm.indices[i + 2]];
+        if (std::abs(a.y - 1.0f) < 1e-4f && std::abs(b.y - 1.0f) < 1e-4f && std::abs(c.y - 1.0f) < 1e-4f) up += math::cross(b - a, c - a).y > 0.0f ? 1 : 0;
+    }
+    CHECK(up > 0);
+    // Framing and click selection use the block's real size, not a unit cube.
+    const math::Aabb box = worldBounds(s, block, {});
+    CHECK(box.max.x - box.min.x == doctest::Approx(4.0f));
+    const auto hit = pick(s, math::Ray{blockPos + Vec3{1.8f, 5, 1.8f}, {0, -1, 0}}, {});
+    REQUIRE(hit);
+    CHECK(hit->entity == block);
+    const auto path = f.ctx->create(CreateKind::Path);
+    CHECK(s.children(path).size() == 4);
+    CHECK(buildPathCurve(s, path).length() > 5.0f);
 }
 
 TEST_CASE("autosave writes the modified tabs; the copy is offered after a crash and removed by a save") {

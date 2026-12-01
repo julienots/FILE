@@ -1,4 +1,6 @@
 #include "agr/editor/Picking.hpp"
+#include "agr/scene/DynamicMesh.hpp"
+#include "agr/twod/Csg.hpp"
 
 #include "agr/scene/Terrain.hpp"
 
@@ -32,6 +34,23 @@ math::Aabb meshBounds(const MeshRendererComponent& mr, ModelLibrary* models) {
         return primitiveBounds(PrimitiveMesh::Cube);
     }
     return primitiveBounds(mr.mesh);
+}
+
+/// Local bounds of what an entity's MeshRenderer draws: its dynamic mesh (CSG block-outs, cloth
+/// and soft bodies in local space) when it has one, else the built-in or model mesh.
+math::Aabb rendererBounds(Scene& scene, ecs::Entity e, const MeshRendererComponent& mr, ModelLibrary* models) {
+    if (const auto* dm = scene.registry().tryGet<DynamicMeshComponent>(e); dm && !dm->positions.empty() && !dm->worldSpace) {
+        math::Aabb b;
+        for (const Vec3& p : dm->positions) b.expand(p);
+        return b;
+    }
+    if (const auto* csg = scene.registry().tryGet<CsgShapeComponent>(e)) {  // before its first build
+        math::Aabb b;
+        b.expand(csg->size * -0.5f);
+        b.expand(csg->size * 0.5f);
+        return b;
+    }
+    return meshBounds(mr, models);
 }
 
 bool pickable(Scene& scene, ecs::Entity e) {
@@ -71,7 +90,7 @@ std::optional<PickHit> pick(Scene& scene, const math::Ray& ray, PickAssets asset
     reg.view<MeshRendererComponent, WorldTransformComponent>().each(
         [&](ecs::Entity e, MeshRendererComponent& mr, WorldTransformComponent& w) {
             if (!mr.visible || !pickable(scene, e)) return;
-            consider(e, math::intersect(ray, meshBounds(mr, assets.models).transformed(w.matrix)));
+            consider(e, math::intersect(ray, rendererBounds(scene, e, mr, assets.models).transformed(w.matrix)));
         });
     reg.view<SpriteRendererComponent, WorldTransformComponent>().each(
         [&](ecs::Entity e, SpriteRendererComponent& s, WorldTransformComponent& w) {
@@ -117,7 +136,7 @@ math::Aabb worldBounds(Scene& scene, ecs::Entity e, PickAssets assets) {
     auto& reg = scene.registry();
     const auto* w = reg.tryGet<WorldTransformComponent>(e);
     if (!w) return box;
-    if (const auto* mr = reg.tryGet<MeshRendererComponent>(e)) box = meshBounds(*mr, assets.models).transformed(w->matrix);
+    if (const auto* mr = reg.tryGet<MeshRendererComponent>(e)) box = rendererBounds(scene, e, *mr, assets.models).transformed(w->matrix);
     if (const auto* s = reg.tryGet<SpriteRendererComponent>(e))
         for (const Vec3& c : spriteCorners(*s, w->matrix, sheets)) box.expand(c);
     if (const auto* tm = reg.tryGet<TilemapComponent>(e)) {

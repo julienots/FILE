@@ -4,6 +4,9 @@
 #include <cstring>
 
 #include <imgui.h>
+
+#include "agr/twod/Csg.hpp"
+#include "agr/twod/Paths.hpp"
 #include <ImGuizmo.h>
 #include <imgui_internal.h>
 
@@ -313,6 +316,50 @@ void ViewportPanel::drawOverlays(EditorShared& s, ImVec2 origin, ImVec2 size) {
         }
     }
 
+    // Paths: the curve through their points (always shown in edit mode, the selected one brighter).
+    if (s.ctx.playState() == PlayState::Edit || showColliders) {
+        Scene& sc = s.ctx.scene();
+        sc.registry().view<PathComponent>().each([&](ecs::Entity pe, PathComponent& pc) {
+            const PathCurve curve = buildPathCurve(sc, pe);
+            const bool selected = s.ctx.selection().contains(sc.uuidOf(pe));
+            const ImU32 col = ImGui::ColorConvertFloat4ToU32({pc.color.x, pc.color.y, pc.color.z, selected ? 1.0f : 0.7f});
+            ImVec2 prev;
+            bool hasPrev = false;
+            for (const math::Vec3& p : curve.points) {
+                ImVec2 q;
+                if (!project(vp, p, origin, size, q)) {
+                    hasPrev = false;
+                    continue;
+                }
+                if (hasPrev) dl->AddLine(prev, q, col, selected ? 3.0f : 2.0f);
+                prev = q;
+                hasPrev = true;
+            }
+            for (ecs::Entity c : sc.children(pe)) {
+                ImVec2 q;
+                if (project(vp, sc.worldMatrix(c).translation(), origin, size, q)) dl->AddCircleFilled(q, selected ? 5.0f : 4.0f, col);
+            }
+        });
+    }
+    // CSG operands (shapes under another shape): their bounds as a wireframe, since they are not drawn.
+    if (s.ctx.playState() == PlayState::Edit) {
+        Scene& sc = s.ctx.scene();
+        sc.registry().view<CsgShapeComponent, WorldTransformComponent>().each([&](ecs::Entity ce, CsgShapeComponent& c, WorldTransformComponent& w) {
+            const ecs::Entity p = sc.parent(ce);
+            if (p.isNull() || !sc.registry().has<CsgShapeComponent>(p)) return;
+            const math::Vec3 hs = c.size * 0.5f;
+            math::Vec3 corners[8];
+            for (int i = 0; i < 8; ++i) corners[i] = w.matrix.transformPoint({i & 1 ? hs.x : -hs.x, i & 2 ? hs.y : -hs.y, i & 4 ? hs.z : -hs.z});
+            ImVec2 sp[8];
+            bool ok = true;
+            for (int i = 0; i < 8 && ok; ++i) ok = project(vp, corners[i], origin, size, sp[i]);
+            if (!ok) return;
+            const ImU32 col = c.operation == CsgShapeComponent::Operation::Subtract ? IM_COL32(240, 90, 80, 220)
+                              : c.operation == CsgShapeComponent::Operation::Intersect ? IM_COL32(90, 160, 255, 220) : IM_COL32(120, 220, 120, 220);
+            static const int edges[12][2] = {{0, 1}, {2, 3}, {4, 5}, {6, 7}, {0, 2}, {1, 3}, {4, 6}, {5, 7}, {0, 4}, {1, 5}, {2, 6}, {3, 7}};
+            for (const auto& ed : edges) dl->AddLine(sp[ed[0]], sp[ed[1]], col, 1.5f);
+        });
+    }
     if (showColliders) drawColliders(s, origin, size, vp);
     if (showNavigation) drawNavigation(s, origin, size, vp);
 

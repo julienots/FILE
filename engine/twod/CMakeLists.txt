@@ -4,6 +4,8 @@ agr_add_module(twod
         src/Particles2D.cpp
         src/Particles3D.cpp
         src/Trails.cpp
+        src/Paths.cpp
+        src/Csg.cpp
         src/TilemapEditing.cpp
         src/Atlas.cpp
         src/TwoDPlugin.cpp

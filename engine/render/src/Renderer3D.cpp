@@ -782,7 +782,8 @@ void Renderer::collect3D(Scene& scene, const RenderView& rv, const Mat4& view, c
             if (!mr.visible || !w.activeInHierarchy || hidden(e) || dm.positions.empty() || dm.indices.size() < 3) return;
             DynamicMeshGpu& g = m_dynamicMeshes[e.packed()];
             g.lastFrame = m_frame;
-            if (g.version != dm.version || !g.vertices) {
+            if (g.version != dm.version || g.sceneGeneration != scene.generation() || !g.vertices) {
+                g.sceneGeneration = scene.generation();
                 // Vertices with smooth normals (area-weighted face normals).
                 m_dynamicScratch.assign(dm.positions.size(), ModelVertex{});
                 for (usize i = 0; i < dm.positions.size(); ++i) {

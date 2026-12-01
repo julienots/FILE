@@ -1336,7 +1336,15 @@ Result<RenderTargetHandle> VulkanDevice::createTarget(const RenderTargetDesc& d,
     VkTargetRes rt;
     rt.width = d.width;
     rt.height = d.height;
-    rt.samples = std::clamp<u32>(d.samples, 1, m_info.maxSamples);
+    // The largest count the device supports up to the request: devices may skip counts
+    // (llvmpipe: 1 and 4, not 2), and an unsupported count is invalid in Vulkan.
+    {
+        const VkSampleCountFlags supported = m_props.limits.framebufferColorSampleCounts & m_props.limits.framebufferDepthSampleCounts;
+        u32 samples = 1;
+        for (u32 c = 2; c <= 64; c *= 2)
+            if (c <= std::max<u32>(d.samples, 1) && (supported & c)) samples = c;
+        rt.samples = samples;
+    }
     rt.hasDepth = d.depth || d.sampleableDepth;
     rt.hasColor = d.color;
     rt.internal = internal;
