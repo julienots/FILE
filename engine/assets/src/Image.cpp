@@ -101,6 +101,32 @@ Result<Image> decodeSvg(std::span<const u8> encoded, float scale, std::string_vi
     return img;
 }
 
+Result<ImageSize> imageSize(std::span<const u8> encoded, std::string_view name) {
+    if (encoded.empty() || encoded.size() > static_cast<usize>(INT32_MAX)) return makeError(Error::Code::ParseError, "no image data: '" + std::string(name) + "'");
+    if (etc2::isKtx(encoded)) {
+        auto ktx = etc2::readKtx(encoded);
+        if (!ktx) return ktx.error();
+        return ImageSize{ktx.value().width, ktx.value().height};
+    }
+    if (isWebp(encoded)) {
+        int w = 0, h = 0;
+        if (!WebPGetInfo(encoded.data(), encoded.size(), &w, &h)) return makeError(Error::Code::ParseError, "invalid WEBP header: '" + std::string(name) + "'");
+        return ImageSize{static_cast<u32>(w), static_cast<u32>(h)};
+    }
+    if (isSvg(encoded, name)) {
+        std::string text(reinterpret_cast<const char*>(encoded.data()), encoded.size());
+        NSVGimage* doc = nsvgParse(text.data(), "px", 96.0f);
+        if (!doc) return makeError(Error::Code::ParseError, "invalid SVG: '" + std::string(name) + "'");
+        const ImageSize s{static_cast<u32>(doc->width > 0 ? doc->width : 100.0f), static_cast<u32>(doc->height > 0 ? doc->height : 100.0f)};
+        nsvgDelete(doc);
+        return s;
+    }
+    int w = 0, h = 0, c = 0;
+    if (!stbi_info_from_memory(encoded.data(), static_cast<int>(encoded.size()), &w, &h, &c))
+        return makeError(Error::Code::ParseError, "cannot read image header '" + std::string(name) + "': " + stbi_failure_reason());
+    return ImageSize{static_cast<u32>(w), static_cast<u32>(h)};
+}
+
 Result<Image> decodeImage(std::span<const u8> encoded, std::string_view name) {
     if (encoded.empty()) return makeError(Error::Code::ParseError, "empty image data: '" + std::string(name) + "'");
     if (encoded.size() > static_cast<usize>(INT32_MAX)) return makeError(Error::Code::Unsupported, "image file too large");

@@ -74,6 +74,8 @@ Rien n'est coché sans code compilé, tests qui passent et un exemple qui l'util
 | Onglets de scènes : plusieurs scènes ouvertes, chacune avec ses modifications non enregistrées, son historique, sa sélection et sa caméra ; Ctrl+Tab, Ctrl+W, clic du milieu, « + » ; quitter demande pour chaque scène modifiée | ✅ | `EditorContext::openSceneInNewTab` ; test unitaire + clic réel dans le test de bout en bout (3 API) |
 | Sauvegarde automatique (intervalle réglable) et récupération après arrêt brutal (copies dans `.agr/autosave`, écriture atomique) | ✅ | `EditorContext::autosaveNow`, `pendingRecoveries` ; test unitaire |
 | Dock « Signaux » : connecter dans l'inspecteur un signal d'une entité à une fonction du script d'une autre, sans code (enregistré dans la scène, appelé par `emit`) | ✅ | `ScriptComponent::connections`, `agr._emitWired` ; test unitaire + test de bout en bout |
+| **Renommer dans le projet** (au-delà de Godot 4) : une fonction ou un signal renommé dans tous les scripts (au jeton près : chaînes, commentaires et API `agr.*` intacts), les connexions de signaux et les messages des boutons de toutes les scènes et prefabs, avec aperçu | ✅ | `SymbolRefactor`, `script::renameSymbol` ; tests unitaires |
+| **Budget mobile** (au-delà de Godot) : score de la scène face à un téléphone milieu de gamme (lumières, ombres, post-traitement, particules, scripts, mémoire des textures, appels de dessin, triangles), chaque dépassement avec sa correction et un bouton pour sélectionner le coupable | ✅ | `MobileBudget`, panneau « Budget mobile » ; test unitaire + test de bout en bout |
 | Fenêtre « Paramètres du projet » (application, affichage, mobile, éditeur ; filtre ; validation avant écriture) | ✅ | `ProjectSettingsPanel` ; test de bout en bout |
 
 ## Phase 4 — Systèmes 2D 🟡 (cœur 2D terminé ; physique, squelettes, UI et ombres dans d'autres phases)
@@ -166,6 +168,7 @@ Guides : [PHYSICS.md](PHYSICS.md), [SCRIPTING.md](SCRIPTING.md).
 | Requêtes de chevauchement, contrôleur de personnage 2D | ⬜ | à planifier |
 | Débogueur de scripts : points d'arrêt, pause, arrêt sur erreur, pas à pas (principal / détaillé / sortant), pile d'appels, variables, expressions | ✅ | `ScriptEngine::setBreakHandler`, panneau « Débogueur de scripts » ; [SCRIPTING.md](SCRIPTING.md) |
 | Multijoueur de haut niveau : `NetSync` (transform interpolé, champs), propriétaires, apparitions réseau (joueurs arrivés en cours), RPC avec permissions, gros messages fragmentés, découverte en réseau local | ✅ | `net::Replicator`, [NETWORK.md](NETWORK.md) |
+| Inférence de types : variables et paramètres typés, appels de fonctions annotées, opérateurs (comparaisons, `not`, `#`, `..`, arithmétique entière / décimale) | ✅ | `script/TypeCheck` ; test unitaire |
 | Typage graduel des scripts : annotations `---@param` / `---@return` / `---@type` (syntaxe LuaLS) vérifiées dans l'éditeur (arguments, nombre d'arguments, retours, variables typées) | ✅ | `script/TypeCheck` ; branché sur `lint` ; test unitaire |
 | Liaisons Luau | ⬜ | à planifier |
 

@@ -9,6 +9,9 @@
 #include <deque>
 #include <thread>
 #include <mutex>
+
+#include "agr/editor/MobileBudget.hpp"
+#include "agr/editor/SymbolRefactor.hpp"
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -135,6 +138,13 @@ private:
     std::vector<std::string> m_suggestions;
     // Find / replace (Ctrl+F) in the file, find in every script of the project (Ctrl+Maj+F).
     bool m_findOpen = false, m_findFocus = false, m_findInFiles = false;
+    // Project-wide rename of a function / signal (SymbolRefactor), with a preview.
+    void drawRename(EditorShared& s);
+    bool m_renameOpen = false;
+    std::string m_renameFrom, m_renameTo;
+    int m_renameKind = 0;  // 0 function / variable, 1 signal
+    std::optional<SymbolRenamePlan> m_renamePlan;
+    std::string m_renameError;
     std::string m_find, m_replace;
     int m_selectStart = -1, m_selectEnd = -1;  // selection to apply in the next callback
     int m_gotoAfterOpen = 0;                    // line to show once the requested file is open
@@ -762,6 +772,18 @@ private:
 /// Export window: target (PC folder, Android APK / AAB), game settings (identity, version,
 /// orientation, Android levels and ABIs), signing (keystore creation, passwords asked here
 /// and never stored), tool checks, and the export itself on a background thread with its log.
+/// "Budget mobile" (MobileBudgetPanel.cpp): the scene's cost against a mid-range phone.
+class MobileBudgetPanel {
+public:
+    void draw(EditorShared& s);
+    void refresh(EditorShared& s);
+    const std::optional<MobileBudgetReport>& report() const { return m_report; }
+
+private:
+    std::optional<MobileBudgetReport> m_report;
+    double m_lastRefresh = -10.0;
+};
+
 /// "Paramètres du projet" (ProjectSettingsPanel.cpp): identity, startup scene, targets, display,
 /// mobile options and the editor's autosave interval, applied together after validation.
 class ProjectSettingsPanel {

@@ -667,6 +667,7 @@ void EditorApp::drawEditor(const FrameTime& time) {
     m_physicsLayers.draw(*m_shared);
     m_export.draw(*m_shared, std::filesystem::path(m_options.resourcesDir).parent_path().string());
     m_projectSettings.draw(*m_shared);
+    m_mobileBudget.draw(*m_shared);
     if (m_projectSettings.autosaveChanged) {
         m_projectSettings.autosaveChanged = false;
         m_autosaveSeconds = m_ctx->autosaveInterval();
@@ -831,6 +832,7 @@ void EditorApp::drawMenuBar() {
         ImGui::MenuItem("Graphe de shader", nullptr, &m_shared->showShaderGraph);
         ImGui::MenuItem("Plugins et paquets", nullptr, &m_shared->showPackages);
         ImGui::MenuItem("Profileur", nullptr, &m_shared->showProfiler);
+        ImGui::MenuItem("Budget mobile", nullptr, &m_shared->showMobileBudget);
         ImGui::MenuItem("Réseau (profileur)", nullptr, &m_shared->showNetwork);
         ImGui::MenuItem("Débogueur de scripts", nullptr, &m_shared->showScriptDebugger);
         ImGui::MenuItem("Effets de particules", nullptr, &m_shared->showParticles);
@@ -2185,7 +2187,16 @@ void EditorApp::smokeTest(const FrameTime&) {
             break;
         }
         case 282: captureNextFrame((fs::path(m_options.smokeTestDir) / "editor_signals.png").string()); break;
-        case 286: {
+        case 283: {  // mobile budget panel: the smoke scene's report with the renderer's numbers
+            m_shared->showMobileBudget = true;
+            m_mobileBudget.refresh(*m_shared);
+            const auto& rep = m_mobileBudget.report();
+            check(rep && rep->score >= 0 && rep->score <= 100 && !rep->metrics.empty(), "mobile budget report");
+            break;
+        }
+        case 285: captureNextFrame((fs::path(m_options.smokeTestDir) / "editor_mobile_budget.png").string()); break;
+        case 288: {
+            m_shared->showMobileBudget = false;
             const rhi::Device* device = m_shared->device();
             check(device && device->validationErrorCount() == 0, "no graphics API validation error");
             m_exitCode = m_failures.empty() ? 0 : 1;

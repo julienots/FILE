@@ -1,4 +1,8 @@
 #include <doctest/doctest.h>
+#include "agr/render/Renderer.hpp"
+#include "agr/editor/MobileBudget.hpp"
+#include "agr/ui/UIComponents.hpp"
+#include "agr/editor/SymbolRefactor.hpp"
 #include "agr/physics3d/Physics3DComponents.hpp"
 #include "agr/editor/ApiReference.hpp"
 #include "agr/core/Etc2.hpp"
@@ -685,6 +689,113 @@ TEST_CASE("scene tabs: several scenes open, each with its own unsaved changes, h
     CHECK(f.ctx->playState() == PlayState::Edit);
     REQUIRE(f.ctx->switchTab(1));
     CHECK_FALSE(f.scene().findByName("Cube").isNull());
+}
+
+TEST_CASE("project-wide rename: functions and signals in scripts, editor connections and UI messages") {
+    using agr::script::renameSymbol;
+    using agr::script::SymbolKind;
+    // Token-exact: strings, comments, other names and the agr.* API are untouched.
+    const std::string code = "local M = { signals = { opened = {}, play = {} } }\n"
+                             "function M:play(n) agr.audio.play('play') end -- play here\n"
+                             "function M:onStart() self:play(1); self.entity:emit('opened'); local p = M.play; replay() end\n";
+    auto f = renameSymbol(code, "play", "start", SymbolKind::Function);
+    CHECK(f.count == 4);  // the signals key, the definition, self:play, M.play
+    CHECK(f.text.find("agr.audio.play('play')") != std::string::npos);
+    CHECK(f.text.find("function M:start(n)") != std::string::npos);
+    CHECK(f.text.find("self:start(1)") != std::string::npos);
+    CHECK(f.text.find("-- play here") != std::string::npos);
+    CHECK(f.text.find("replay()") != std::string::npos);
+    auto sg = renameSymbol(code, "opened", "unlocked", SymbolKind::Signal);
+    CHECK(sg.count == 2);
+    CHECK(sg.text.find("unlocked = {}") != std::string::npos);
+    CHECK(sg.text.find("emit('unlocked')") != std::string::npos);
+    CHECK(sg.lines == std::vector<int>{1, 3});
+
+    // Across a project: scripts, the connections of a saved scene, a button's message.
+    EditorFixture fx;
+    const auto assets = fx.ctx->project().assetsDirectory();
+    writeTextFile(assets / "scripts" / "chest.lua", "local M = { signals = { opened = {} } }\nfunction M:open() self.entity:emit('opened') end\nreturn M\n");
+    writeTextFile(assets / "scripts" / "score.lua", "local M = {}\nfunction M:addGold(n) end\nfunction M:onClick() self:addGold(1) end\nreturn M\n");
+    Scene& scene = fx.scene();
+    const auto chest = scene.createEntity("Chest");
+    const auto score = scene.createEntity("Score");
+    scene.registry().emplace<ScriptComponent>(chest).script = "assets://scripts/chest.lua";
+    scene.registry().emplace<ScriptComponent>(score).script = "assets://scripts/score.lua";
+    scene.registry().get<ScriptComponent>(chest).connections = formatSignalConnections({{"opened", scene.uuidOf(score), "addGold"}});
+    const auto button = fx.ctx->create(CreateKind::UIButton);
+    auto& ub = scene.registry().get<UIButtonComponent>(button);
+    ub.target = score;
+    ub.message = "addGold";
+    REQUIRE(fx.ctx->saveSceneAs("scenes/level"));
+
+    CHECK_FALSE(planSymbolRename(fx.ctx->project().root(), "addGold", "end", SymbolKind::Function));  // keyword
+    CHECK_FALSE(planSymbolRename(fx.ctx->project().root(), "addGold", "addGold", SymbolKind::Function));
+    auto plan = planSymbolRename(fx.ctx->project().root(), "addGold", "earn", SymbolKind::Function);
+    REQUIRE(plan);
+    CHECK(plan.value().files.size() == 2);  // score.lua and the scene
+    CHECK(plan.value().total == 4);         // definition + call, the connection, the button
+    REQUIRE(applySymbolRename(plan.value()));
+    CHECK(readTextFile(assets / "scripts" / "score.lua").find("self:earn(1)") != std::string::npos);
+    REQUIRE(fx.ctx->loadScene("scenes/level.agrscene"));
+    const auto chest2 = fx.scene().findByName("Chest");
+    REQUIRE_FALSE(chest2.isNull());
+    const auto conns = parseSignalConnections(fx.scene().registry().get<ScriptComponent>(chest2).connections);
+    REQUIRE(conns.size() == 1);
+    CHECK(conns[0].function == "earn");
+    bool buttonRenamed = false;
+    fx.scene().registry().view<UIButtonComponent>().each([&](ecs::Entity, UIButtonComponent& b) { buttonRenamed |= b.message == "earn"; });
+    CHECK(buttonRenamed);
+
+    auto sigPlan = planSymbolRename(fx.ctx->project().root(), "opened", "unlocked", SymbolKind::Signal);
+    REQUIRE(sigPlan);
+    CHECK(sigPlan.value().total == 3);  // signals key, emit, the connection
+    REQUIRE(applySymbolRename(sigPlan.value()));
+    CHECK(readTextFile(assets / "scripts" / "chest.lua").find("emit('unlocked')") != std::string::npos);
+}
+
+TEST_CASE("mobile budget: lights, shadows, post-processing, textures and render numbers against a mid-range phone") {
+    EditorFixture f;
+    f.ctx->newScene(SceneTemplate::Empty3D);
+    const MobileBudgetReport clean = analyzeMobileBudget(f.scene(), f.ctx->project(), nullptr);
+    CHECK_MESSAGE(clean.score >= 90, clean.score);
+    for (const auto& m : clean.metrics)
+        if (m.name == "Triangles") CHECK_FALSE(m.measured);  // no frame given
+
+    Scene& scene = f.scene();
+    for (int i = 0; i < 6; ++i) f.ctx->create(CreateKind::PointLight);
+    const auto shadowed = f.ctx->create(CreateKind::PointLight);
+    scene.registry().get<PointLightComponent>(shadowed).castShadows = true;
+    const auto cam = scene.createEntity("Cam");
+    scene.registry().emplace<PostProcessComponent>(cam).screenSpaceReflections = true;
+    // A 4096-pixel-wide texture used by a sprite.
+    std::vector<u8> px(4096 * 4 * 4, 255);
+    auto png = encodePng(4096, 4, px);
+    REQUIRE(png);
+    {
+        std::ofstream out(f.ctx->project().assetsDirectory() / "huge.png", std::ios::binary);
+        out.write(reinterpret_cast<const char*>(png.value().data()), static_cast<std::streamsize>(png.value().size()));
+    }
+    f.ctx->createSprite("assets://huge.png", {0, 0, 0});
+    RenderStats stats;
+    stats.drawCalls = 400;
+    stats.triangles = 100'000;
+    const MobileBudgetReport r = analyzeMobileBudget(scene, f.ctx->project(), &stats);
+    auto has = [&](const char* category, const char* text) {
+        for (const auto& i : r.issues)
+            if (i.category == category && i.message.find(text) != std::string::npos) return true;
+        return false;
+    };
+    CHECK(has("Lumières", "7 lumières"));
+    CHECK(has("Ombres", "lumière ponctuelle avec ombres"));
+    CHECK(has("Post-traitement", "SSR"));
+    CHECK(has("Textures", "assets://huge.png : 4096 x 4"));
+    CHECK(has("Rendu", "400 appels de dessin"));
+    CHECK_FALSE(has("Rendu", "triangles"));  // within budget
+    CHECK(r.issues.front().severity == MobileBudgetIssue::Severity::Critical);  // most severe first
+    CHECK(r.score < 40);
+    bool selectable = false;
+    for (const auto& i : r.issues) selectable |= i.entity == scene.uuidOf(shadowed);
+    CHECK(selectable);
 }
 
 TEST_CASE("autosave writes the modified tabs; the copy is offered after a crash and removed by a save") {

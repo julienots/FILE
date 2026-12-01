@@ -758,6 +758,22 @@ void ScriptEditorPanel::draw(EditorShared& s) {
     if (ImGui::Button("Annuler les modifications")) open(s, m_uri);
     ImGui::EndDisabled();
     ImGui::SameLine();
+    if (ImGui::Button("Renommer...")) {
+        // The word under the cursor.
+        int a = std::clamp(m_cursorPos, 0, static_cast<int>(m_text.size())), b = a;
+        auto word = [&](int i) { return i >= 0 && i < static_cast<int>(m_text.size()) && (std::isalnum(static_cast<unsigned char>(m_text[static_cast<usize>(i)])) || m_text[static_cast<usize>(i)] == '_'); };
+        while (word(a - 1)) --a;
+        while (word(b)) ++b;
+        m_renameFrom = m_text.substr(static_cast<usize>(a), static_cast<usize>(b - a));
+        m_renameTo = m_renameFrom;
+        m_renamePlan.reset();
+        m_renameError.clear();
+        m_renameOpen = true;
+    }
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))
+        ImGui::SetTooltip("Renomme une fonction ou un signal dans tous les scripts, les connexions de signaux et les boutons du projet");
+    drawRename(s);
+    ImGui::SameLine();
     if (m_error) ImGui::TextColored(palette::toVec4(palette::kError), "Ligne %d : %s", m_error->line, m_error->message.c_str());
     else if (!m_warnings.empty()) {
         ImGui::TextColored(palette::toVec4(palette::kWarning), "Ligne %d : %s%s", m_warnings[0].line, m_warnings[0].message.c_str(),
@@ -975,6 +991,69 @@ void ScriptEditorPanel::draw(EditorShared& s) {
         ImGui::End();
     }
     ImGui::End();
+}
+
+void ScriptEditorPanel::drawRename(EditorShared& s) {
+    if (m_renameOpen) {
+        ImGui::OpenPopup("Renommer dans le projet");
+        m_renameOpen = false;
+    }
+    if (!ImGui::BeginPopupModal("Renommer dans le projet", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) return;
+    bool replan = false;
+    replan |= ImGui::RadioButton("Fonction / variable", &m_renameKind, 0);
+    ImGui::SameLine();
+    replan |= ImGui::RadioButton("Signal", &m_renameKind, 1);
+    ImGui::SetNextItemWidth(220);
+    replan |= ImGui::InputText("Nom actuel", &m_renameFrom);
+    ImGui::SetNextItemWidth(220);
+    replan |= ImGui::InputText("Nouveau nom", &m_renameTo);
+    if (replan) m_renamePlan.reset();
+    if (ImGui::Button("Aperçu") && s.ctx.hasProject()) {
+        auto plan = planSymbolRename(s.ctx.project().root(), m_renameFrom, m_renameTo,
+                                     m_renameKind == 1 ? script::SymbolKind::Signal : script::SymbolKind::Function);
+        if (plan) {
+            m_renamePlan = std::move(plan.value());
+            m_renameError.clear();
+        } else {
+            m_renamePlan.reset();
+            m_renameError = plan.error().message;
+        }
+    }
+    if (!m_renameError.empty()) ImGui::TextColored(palette::toVec4(palette::kError), "%s", m_renameError.c_str());
+    bool sceneTouched = false;
+    if (m_renamePlan) {
+        ImGui::Text("%zu remplacement(s) dans %zu fichier(s)", m_renamePlan->total, m_renamePlan->files.size());
+        ImGui::BeginChild("##renameFiles", {460, 160}, ImGuiChildFlags_Borders);
+        for (const auto& f : m_renamePlan->files) {
+            const std::string rel = std::filesystem::relative(f.path, s.ctx.project().root()).generic_string();
+            sceneTouched |= f.path.extension() == ".agrscene";
+            std::string lines;
+            for (usize k = 0; k < f.lines.size() && k < 8; ++k) lines += (lines.empty() ? " (ligne " : ", ") + std::to_string(f.lines[k]);
+            if (!lines.empty()) lines += f.lines.size() > 8 ? "...)" : ")";
+            ImGui::BulletText("%s : %zu%s", rel.c_str(), f.count, lines.c_str());
+        }
+        ImGui::EndChild();
+    }
+    const bool blocked = s.scriptDirty || (sceneTouched && s.ctx.dirty());
+    if (blocked && m_renamePlan) ImGui::TextColored(palette::toVec4(palette::kWarning), "Enregistrez d'abord %s.", s.scriptDirty ? "le script" : "la scène");
+    ImGui::BeginDisabled(!m_renamePlan || m_renamePlan->total == 0 || blocked);
+    if (ImGui::Button("Renommer", {120, 0})) {
+        if (auto r = applySymbolRename(*m_renamePlan); r) {
+            s.notify("« " + m_renamePlan->from + " » → « " + m_renamePlan->to + " » : " + std::to_string(m_renamePlan->total) +
+                     " remplacement(s) dans " + std::to_string(r.value()) + " fichier(s)");
+            open(s, m_uri);  // the open script, from disk
+            if (sceneTouched && !s.ctx.scenePath().empty())
+                if (Status st = s.ctx.loadScene(s.ctx.scenePath()); !st) s.notify(st.error().message);
+        } else {
+            s.notify("Renommage impossible : " + r.error().message);
+        }
+        m_renamePlan.reset();
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    if (ImGui::Button("Fermer", {120, 0}) || ImGui::IsKeyPressed(ImGuiKey_Escape)) ImGui::CloseCurrentPopup();
+    ImGui::EndPopup();
 }
 
 } // namespace agr::editor

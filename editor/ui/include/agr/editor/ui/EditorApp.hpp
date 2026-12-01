@@ -118,6 +118,7 @@ private:
     PhysicsLayersPanel m_physicsLayers;
     ExportPanel m_export;
     ProjectSettingsPanel m_projectSettings;
+    MobileBudgetPanel m_mobileBudget;
     std::vector<EditorContext::Recovery> m_recoveries;  ///< Autosaved scenes found when the project opened.
     bool m_openRecoveryPopup = false;
     f64 m_autosaveSeconds = 60.0;

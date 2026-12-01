@@ -59,7 +59,7 @@ std::vector<EditorApp::Command> EditorApp::buildCommands() {
              {"Animation (timeline)", &s.showAnimation}, {"Machine à états", &s.showStateMachine}, {"Mixeur audio", &s.showMixer},
              {"Entrées (actions)", &s.showInput},         {"Localisation", &s.showLocalization},      {"Éditeur de shaders", &s.showShaderEditor},
              {"Éditeur de scripts", &s.showScriptEditor}, {"Logique visuelle", &s.showLogic},          {"Plugins et paquets", &s.showPackages},
-             {"Profileur", &s.showProfiler},              {"Débogueur de scripts", &s.showScriptDebugger}, {"Effets de particules", &s.showParticles}, {"Feuilles de sprites", &s.showSheetEditor},
+             {"Profileur", &s.showProfiler},              {"Budget mobile", &s.showMobileBudget},              {"Débogueur de scripts", &s.showScriptDebugger}, {"Effets de particules", &s.showParticles}, {"Feuilles de sprites", &s.showSheetEditor},
              {"Couches de collision", &s.showPhysicsLayers}, {"Historique (annuler)", &m_showHistory}, {"Vue jeu", &m_viewport.gameView},
              {"Grille", &m_viewport.showGrid}})
         add(std::string(*flag ? "Masquer : " : "Afficher : ") + label, [flag] { *flag = !*flag; });

@@ -3,6 +3,8 @@
 #include <string_view>
 #include <vector>
 
+#include "agr/core/Types.hpp"
+
 namespace agr::script {
 
 /// Gradual typing of Lua scripts through annotations (the LuaLS / EmmyLua comment syntax, so
@@ -28,5 +30,20 @@ struct TypeWarning {
     std::string message;  ///< French, like the other script warnings.
 };
 std::vector<TypeWarning> checkTypes(std::string_view code);
+
+/// Renaming a script symbol without touching strings, comments or the engine's API.
+enum class SymbolKind {
+    Function,  ///< A function, method, field or variable name: every identifier with that name,
+               ///< except members of the agr.* API (agr.audio.play stays when renaming `play`).
+    Signal,    ///< A signal: string arguments of connect / emit / waitSignal / disconnect and the
+               ///< keys of `signals = { ... }`.
+};
+struct RenameResult {
+    std::string text;        ///< The code with the symbol renamed.
+    usize count = 0;
+    std::vector<int> lines;  ///< Line of each replacement.
+};
+RenameResult renameSymbol(std::string_view code, std::string_view from, std::string_view to, SymbolKind kind);
+bool isLuaIdentifier(std::string_view name);
 
 } // namespace agr::script

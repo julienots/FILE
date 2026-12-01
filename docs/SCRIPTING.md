@@ -336,6 +336,18 @@ intégrés : `number`, `integer`, `string`, `boolean`, `table`, `function`, `nil
 littéraux comme `"left"|"right"`) et les expressions non littérales ne sont jamais signalés :
 chaque avertissement est certain.
 
+Les types se propagent : un paramètre `number` passé à une fonction qui attend une `string`, le
+résultat d'une fonction annotée `---@return integer`, `#t + 1` (entier), `x / 2` (décimal),
+`a < b` (booléen) ou `"n=" .. n` (chaîne) sont vérifiés comme des littéraux. `a and b` / `a or b`
+et les expressions qui contiennent une valeur inconnue ne sont jamais jugées.
+
+### Renommer dans tout le projet
+
+Éditeur de scripts > **Renommer...** (mot sous le curseur) : une fonction / variable ou un signal,
+renommé dans tous les scripts, les connexions de signaux et les messages des boutons des scènes et
+prefabs, après un aperçu fichier par fichier. Les chaînes, les commentaires et l'API `agr.*` ne
+sont pas touchés (renommer `play` laisse `agr.audio.play`).
+
 ## Débogueur
 
 *Fenêtre › Débogueur de scripts* ouvre le débogueur Lua intégré :

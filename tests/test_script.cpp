@@ -1577,6 +1577,47 @@ function oops(real) end
     CHECK(has(20, "ghost"));
     CHECK_MESSAGE(w.size() == 11, w.size());
 
+    // Inference: typed variables, parameters inside their function, annotated calls, operators.
+    const std::string inferred = R"(---@param n integer
+---@return string
+local function label(n) return "x" .. n end
+---@param s string
+local function shout(s) return s end
+---@param x number
+---@return integer
+local function half(x)
+    shout(x)                 -- a number parameter is not a string
+    x = "oops"               -- parameter reassigned with another type
+    return x / 2             -- '/' gives a float, not an integer
+end
+---@type boolean
+local ready = 1 < 2          -- fine: comparisons are booleans
+---@type integer
+local count = #"abc" + 1     -- fine: integer arithmetic
+local name = label(3)
+shout(label(3))              -- fine: label returns a string
+shout(count)                 -- integer is not a string
+shout(not ready)             -- boolean
+shout("n=" .. count)         -- fine: concatenation is a string
+shout(unknownThing + 1)      -- unknown operand: never judged
+shout(ready and "a" or "b")  -- and / or: never judged
+---@type string
+local t = half(4)            -- integer returned
+)";
+    const auto iw = checkTypes(inferred);
+    auto hasIn = [&](int line, const char* text) {
+        for (const auto& x : iw)
+            if (x.line == line && x.message.find(text) != std::string::npos) return true;
+        return false;
+    };
+    CHECK(hasIn(9, "'s' attend string, reçoit une valeur number"));
+    CHECK(hasIn(10, "'x' est de type number, reçoit une chaîne"));
+    CHECK(hasIn(11, "doit retourner integer, retourne une valeur number"));
+    CHECK(hasIn(19, "reçoit une valeur integer"));
+    CHECK(hasIn(20, "reçoit une valeur boolean"));
+    CHECK(hasIn(25, "'t' est de type string, reçoit une valeur integer"));
+    CHECK(iw.size() == 6);
+
     // Through the engine's lint (editor warnings), sorted by line with the other checks.
     ScriptFixture f;
     const auto lint = f.scripts.lint("---@param n number\nlocal function f(n) end\nf('x')\nslef.y = 1\n", "t.lua");

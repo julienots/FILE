@@ -26,6 +26,12 @@ Result<Image> decodeImage(std::span<const u8> encoded, std::string_view nameForE
 /// 100 x 100), at most 8192 pixels per side. Vector shapes, gradients, strokes; no text.
 Result<Image> decodeSvg(std::span<const u8> encoded, float scale = 1.0f, std::string_view nameForErrors = "");
 
+/// Width and height read from the file header only (no decoding; SVG: its document size).
+struct ImageSize {
+    u32 width = 0, height = 0;
+};
+Result<ImageSize> imageSize(std::span<const u8> encoded, std::string_view nameForErrors = "");
+
 /// CPU image in linear light, RGB float, top row first (HDR environment maps).
 struct ImageF {
     u32 width = 0;

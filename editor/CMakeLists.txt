@@ -8,6 +8,8 @@ add_library(agr_editor_core STATIC
     core/src/Package.cpp
     core/src/ApiReference.cpp
     core/src/AssetRefactor.cpp
+    core/src/SymbolRefactor.cpp
+    core/src/MobileBudget.cpp
     core/src/ScriptDocs.cpp
     core/src/PackageRepository.cpp
     core/src/SceneTemplates.cpp
@@ -43,6 +45,7 @@ set_target_properties(agr_editor_core PROPERTIES FOLDER "Editor")
 add_library(agr_editor_ui STATIC
     ui/src/EditorShared.cpp
     ui/src/ProjectSettingsPanel.cpp
+    ui/src/MobileBudgetPanel.cpp
     ui/src/Theme.cpp
     ui/src/ImGuiRenderer.cpp
     ui/src/HierarchyPanel.cpp
