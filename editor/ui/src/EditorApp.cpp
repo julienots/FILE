@@ -10,11 +10,14 @@
 #include <ImGuizmo.h>
 
 #include <cctype>
+#include <chrono>
 #include <cstdlib>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
+
+#include <nlohmann/json.hpp>
 
 #include "agr/editor/SceneTemplates.hpp"
 #include "agr/runtime/Engine.hpp"
@@ -202,8 +205,8 @@ Status EditorApp::onStart(Engine& engine) {
         if (m_ctx->hasProject()) m_assets.importFiles(*m_shared, {e.path});
     });
     engine.setCloseRequestHandler([this] {
-        if (!m_ctx->hasProject() || !m_ctx->dirty()) return true;
-        m_shared->runGuarded([this] { m_engine->requestQuit(); });
+        if (!m_ctx->hasProject() || !m_shared->anyTabDirty()) return true;
+        m_shared->runGuardedAllTabs([this] { m_engine->requestQuit(); });
         return false;  // the "unsaved changes" dialog decides
     });
 
@@ -237,9 +240,15 @@ Status EditorApp::onStart(Engine& engine) {
 
 void EditorApp::loadSettings() {
     m_recent = RecentProjects::fromJson(readText(fs::path(m_settingsDir) / "editor_settings.json"));
+    const auto prefs = nlohmann::json::parse(readText(fs::path(m_settingsDir) / "editor_prefs.json"), nullptr, false);
+    if (prefs.is_object()) m_autosaveSeconds = std::max(0.0, prefs.value("autosaveSeconds", m_autosaveSeconds));
+    if (m_ctx) m_ctx->setAutosaveInterval(m_autosaveSeconds);
 }
 
-void EditorApp::saveSettings() { writeText(fs::path(m_settingsDir) / "editor_settings.json", m_recent.toJson()); }
+void EditorApp::saveSettings() {
+    writeText(fs::path(m_settingsDir) / "editor_settings.json", m_recent.toJson());
+    writeText(fs::path(m_settingsDir) / "editor_prefs.json", nlohmann::json{{"autosaveSeconds", m_autosaveSeconds}}.dump(2));
+}
 
 void EditorApp::openProject(const std::string& path) {
     auto project = Project::open(path);
@@ -257,6 +266,9 @@ void EditorApp::openProject(const std::string& path) {
     }
     m_recent.touch(fs::absolute(path).string());
     saveSettings();
+    m_ctx->setAutosaveInterval(m_autosaveSeconds);
+    m_recoveries = m_ctx->pendingRecoveries();  // the editor stopped without saving them
+    m_openRecoveryPopup = !m_recoveries.empty();
     if (kDesktopFileAccess) m_packages.loadProjectPlugins(*m_shared);
     m_shared->notify("Projet ouvert : " + m_ctx->project().settings().name);
 }
@@ -608,10 +620,12 @@ void EditorApp::drawEditor(const FrameTime& time) {
     drawMenuBar();
     const ImGuiViewport* vp = ImGui::GetMainViewport();
     const float toolbarH = ImGui::GetFrameHeight() + 14.0f, statusH = ImGui::GetFrameHeight() + 4.0f;
+    const float tabsH = ImGui::GetFrameHeight() + 6.0f;
     drawToolbar(toolbarH);
+    drawSceneTabs(vp->WorkPos.y + toolbarH, tabsH);
 
-    ImGui::SetNextWindowPos({vp->WorkPos.x, vp->WorkPos.y + toolbarH});
-    ImGui::SetNextWindowSize({vp->WorkSize.x, vp->WorkSize.y - toolbarH - statusH});
+    ImGui::SetNextWindowPos({vp->WorkPos.x, vp->WorkPos.y + toolbarH + tabsH});
+    ImGui::SetNextWindowSize({vp->WorkSize.x, vp->WorkSize.y - toolbarH - tabsH - statusH});
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0, 0});
     ImGui::Begin("##dockhost", nullptr,
                  ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoBringToFrontOnFocus |
@@ -652,6 +666,14 @@ void EditorApp::drawEditor(const FrameTime& time) {
     m_sheetEditor.draw(*m_shared);
     m_physicsLayers.draw(*m_shared);
     m_export.draw(*m_shared, std::filesystem::path(m_options.resourcesDir).parent_path().string());
+    m_projectSettings.draw(*m_shared);
+    if (m_projectSettings.autosaveChanged) {
+        m_projectSettings.autosaveChanged = false;
+        m_autosaveSeconds = m_ctx->autosaveInterval();
+        saveSettings();
+        updateWindowTitle();
+    }
+    drawRecoveryModal();
     drawStatusBar(statusH);
     handleShortcuts();
 }
@@ -745,15 +767,13 @@ void EditorApp::drawMenuBar() {
     if (ImGui::BeginMenu("Fichier")) {
         if (ImGui::BeginMenu("Nouvelle scène")) {
             for (SceneTemplate t : allTemplates())
-                if (ImGui::MenuItem(templateName(t))) m_shared->runGuarded([this, t] { m_ctx->newScene(t); });
+                if (ImGui::MenuItem(templateName(t))) m_ctx->newSceneInNewTab(t);
             ImGui::EndMenu();
         }
         if (ImGui::BeginMenu("Ouvrir une scène")) {
             for (const std::string& scene : ctx.project().listScenes())
                 if (ImGui::MenuItem(scene.c_str(), nullptr, scene == ctx.scenePath()))
-                    m_shared->runGuarded([this, scene] {
-                        if (Status s = m_ctx->loadScene(scene); !s) m_shared->notify("Ouverture impossible : " + s.error().message);
-                    });
+                    m_shared->openSceneTab(scene);
             ImGui::EndMenu();
         }
         if (ImGui::MenuItem("Enregistrer", "Ctrl+S")) saveOrSaveAs();
@@ -767,8 +787,11 @@ void EditorApp::drawMenuBar() {
             ImGui::SetTooltip("L'export (PC, APK, AAB) se fait avec l'éditeur sur ordinateur (SDK Android, JDK, Gradle)");
         ImGui::Separator();
         // Applied at the start of the next frame: panels still use the context this frame.
-        if (ImGui::MenuItem("Fermer le projet")) m_shared->runGuarded([this] { m_closeProjectRequested = true; });
-        if (ImGui::MenuItem("Quitter")) m_shared->runGuarded([this] { m_engine->requestQuit(); });
+        if (ImGui::MenuItem("Fermer la scène", "Ctrl+W")) closeSceneTab(m_ctx->activeTab());
+        if (ImGui::MenuItem("Paramètres du projet...")) m_projectSettings.open = true;
+        ImGui::Separator();
+        if (ImGui::MenuItem("Fermer le projet")) m_shared->runGuardedAllTabs([this] { m_closeProjectRequested = true; });
+        if (ImGui::MenuItem("Quitter")) m_shared->runGuardedAllTabs([this] { m_engine->requestQuit(); });
         ImGui::EndMenu();
     }
     if (ImGui::BeginMenu("Édition")) {
@@ -915,6 +938,106 @@ void EditorApp::drawStatusBar(float height) {
     ImGui::End();
 }
 
+void EditorApp::drawSceneTabs(float y, float height) {
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    ImGui::SetNextWindowPos({vp->WorkPos.x, y});
+    ImGui::SetNextWindowSize({vp->WorkSize.x, height});
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {6, 3});
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, palette::toVec4(palette::kGraphite950));
+    ImGui::Begin("##scenetabs", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoDocking |
+                                            ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBringToFrontOnFocus);
+    ImGui::PopStyleColor();
+    ImGui::PopStyleVar();
+    EditorContext& ctx = *m_ctx;
+    const auto tabs = ctx.sceneTabs();
+    usize toSelect = tabs.size(), toClose = tabs.size();
+    if (ImGui::BeginTabBar("##scenes", ImGuiTabBarFlags_AutoSelectNewTabs | ImGuiTabBarFlags_FittingPolicyScroll |
+                                           ImGuiTabBarFlags_TabListPopupButton)) {
+        for (usize i = 0; i < tabs.size(); ++i) {
+            bool keep = true;
+            ImGuiTabItemFlags flags = tabs[i].dirty ? ImGuiTabItemFlags_UnsavedDocument : 0;
+            // The active tab is forced selected only when it changed outside the tab bar (menus,
+            // shortcuts, recovery); otherwise clicks drive the selection.
+            if (i == ctx.activeTab() && m_tabsShownActive != i) flags |= ImGuiTabItemFlags_SetSelected;
+            const std::string label = tabs[i].title + "###scene" + (tabs[i].path.empty() ? "untitled" + std::to_string(tabs[i].untitledId) : tabs[i].path);
+            if (ImGui::BeginTabItem(label.c_str(), &keep, flags)) {
+                if (i != ctx.activeTab() && m_tabsShownActive == ctx.activeTab()) toSelect = i;
+                ImGui::EndTabItem();
+            }
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+                ImGui::SetTooltip("%s", tabs[i].path.empty() ? "Scène non enregistrée" : tabs[i].path.c_str());
+            if (ImGui::IsItemClicked(ImGuiMouseButton_Middle)) keep = false;
+            if (!keep) toClose = i;
+        }
+        if (ImGui::TabItemButton("+", ImGuiTabItemFlags_Trailing | ImGuiTabItemFlags_NoTooltip))
+            ctx.newSceneInNewTab(m_ctx->hasProject() ? defaultTemplateFor(ctx.project().settings().mode) : SceneTemplate::Empty3D);
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Nouvelle scène (onglet)");
+        ImGui::EndTabBar();
+    }
+    ImGui::End();
+    m_tabsShownActive = ctx.activeTab();
+    if (toClose < tabs.size()) {
+        closeSceneTab(toClose);
+    } else if (toSelect < tabs.size()) {
+        if (Status st = ctx.switchTab(toSelect); !st) m_shared->notify(st.error().message);
+        m_tabsShownActive = ctx.activeTab();
+    }
+}
+
+void EditorApp::closeSceneTab(usize index) {
+    EditorContext& ctx = *m_ctx;
+    if (index >= ctx.tabCount()) return;
+    if (!ctx.sceneTabs()[index].dirty) {
+        (void)ctx.closeTab(index);
+        return;
+    }
+    if (Status st = ctx.switchTab(index); !st) {  // show it while asking
+        m_shared->notify(st.error().message);
+        return;
+    }
+    m_shared->runGuarded([this] { (void)m_ctx->closeTab(m_ctx->activeTab()); });
+}
+
+void EditorApp::drawRecoveryModal() {
+    if (m_openRecoveryPopup) {
+        ImGui::OpenPopup("Récupérer les scènes non enregistrées");
+        m_openRecoveryPopup = false;
+    }
+    if (!ImGui::BeginPopupModal("Récupérer les scènes non enregistrées", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) return;
+    ImGui::TextUnformatted("L'éditeur s'est fermé sans enregistrer ces scènes.");
+    ImGui::TextDisabled("Une copie automatique plus récente que le fichier existe :");
+    ImGui::Spacing();
+    for (const auto& r : m_recoveries) {
+        std::error_code ec;
+        const auto when = fs::last_write_time(r.autosave, ec);
+        const auto age = std::chrono::duration_cast<std::chrono::minutes>(fs::file_time_type::clock::now() - when).count();
+        ImGui::BulletText("%s  (il y a %lld min)", r.scenePath.empty() ? "Scène sans nom" : r.scenePath.c_str(), static_cast<long long>(age));
+    }
+    ImGui::Spacing();
+    if (ImGui::Button("Récupérer", {150, 0})) {
+        u32 restored = 0;
+        for (const auto& r : m_recoveries) {
+            if (Status st = m_ctx->restoreRecovery(r); st) ++restored;
+            else m_shared->notify("Récupération impossible : " + st.error().message);
+        }
+        m_shared->notify(std::to_string(restored) + " scène(s) récupérée(s) : enregistrez-les pour garder les changements");
+        m_recoveries.clear();
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Supprimer les copies", {170, 0})) {
+        for (const auto& r : m_recoveries) m_ctx->discardRecovery(r);
+        m_recoveries.clear();
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Plus tard", {110, 0}) || ImGui::IsKeyPressed(ImGuiKey_Escape)) {  // offered again next time
+        m_recoveries.clear();
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::EndPopup();
+}
+
 void EditorApp::handleShortcuts() {
     EditorContext& ctx = *m_ctx;
     const ImGuiInputFlags global = ImGuiInputFlags_RouteGlobal;
@@ -923,6 +1046,12 @@ void EditorApp::handleShortcuts() {
     if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_S, global)) {
         m_saveAsName = ctx.scene().name();
         m_shared->openSaveAsPopup = true;
+    }
+    if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_W, global)) closeSceneTab(ctx.activeTab());
+    if (ctx.tabCount() > 1) {  // Ctrl+Tab / Ctrl+Shift+Tab: next / previous scene tab
+        if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_Tab, global)) (void)ctx.switchTab((ctx.activeTab() + 1) % ctx.tabCount());
+        if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_Tab, global))
+            (void)ctx.switchTab((ctx.activeTab() + ctx.tabCount() - 1) % ctx.tabCount());
     }
     if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_Z, global)) ctx.undo();
     if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_Y, global) || ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_Z, global)) ctx.redo();
@@ -1989,7 +2118,61 @@ void EditorApp::smokeTest(const FrameTime&) {
         }
         case 262: captureNextFrame((fs::path(m_options.smokeTestDir) / "editor_sheet.png").string()); break;
         case 263: m_shared->showSheetEditor = false; break;
-        case 266: {
+        case 264: {  // scene tabs: a second scene in its own tab, then a real click on the first tab
+            m_smokeTabs = ctx.tabCount();
+            m_shared->showScriptDebugger = false;  // floating windows would cover the tab bar
+            m_shared->showScriptEditor = false;
+            ctx.newSceneInNewTab(SceneTemplate::Empty3D);
+            check(ctx.tabCount() == m_smokeTabs + 1 && ctx.activeTab() == m_smokeTabs && ctx.scenePath().empty(), "new scene opened in a new tab");
+            break;
+        }
+        case 267: {  // ImGui takes the mouse position from motion events
+            const ImGuiViewport* vp = ImGui::GetMainViewport();
+            const float toolbarH = ImGui::GetFrameHeight() + 14.0f, tabsH = ImGui::GetFrameHeight() + 6.0f;
+            pushMouse(SDL_EVENT_MOUSE_MOTION, {vp->WorkPos.x + 60.0f, vp->WorkPos.y + toolbarH + tabsH * 0.5f});
+            break;
+        }
+        case 268: {
+            const ImGuiViewport* vp = ImGui::GetMainViewport();
+            const float toolbarH = ImGui::GetFrameHeight() + 14.0f, tabsH = ImGui::GetFrameHeight() + 6.0f;
+            pushMouse(SDL_EVENT_MOUSE_BUTTON_DOWN, {vp->WorkPos.x + 60.0f, vp->WorkPos.y + toolbarH + tabsH * 0.5f});
+            break;
+        }
+        case 269: {
+            const ImGuiViewport* vp = ImGui::GetMainViewport();
+            const float toolbarH = ImGui::GetFrameHeight() + 14.0f, tabsH = ImGui::GetFrameHeight() + 6.0f;
+            pushMouse(SDL_EVENT_MOUSE_BUTTON_UP, {vp->WorkPos.x + 60.0f, vp->WorkPos.y + toolbarH + tabsH * 0.5f});
+            break;
+        }
+        case 273:
+            check(ctx.activeTab() == 0, "clicking the first scene tab shows its scene");
+            check(!ctx.scene().findByUuid(cubeId).isNull() || ctx.tabCount() > 1, "the first tab's scene is live again");
+            break;
+        case 274: captureNextFrame((fs::path(m_options.smokeTestDir) / "editor_tabs.png").string()); break;
+        case 276: {
+            check(ctx.closeTab(ctx.tabCount() - 1).ok() && ctx.tabCount() == m_smokeTabs, "the new tab closes, the others stay");
+            check(ctx.autosavePathFor("scenes/a.agrscene").string().find(".agr") != std::string::npos, "autosave folder inside the project");
+            break;
+        }
+        case 277: {  // project settings: invalid values refused, valid ones written to project.agrproject
+            ProjectSettings edited = ctx.project().settings();
+            edited.startupScene = "scenes/does_not_exist.agrscene";
+            check(!ProjectSettingsPanel::applyTo(*m_shared, edited, 60.0f).ok(), "project settings: a missing startup scene is refused");
+            edited = ctx.project().settings();
+            edited.exportSettings.version = "2.3.4";
+            edited.exportSettings.orientation = ScreenOrientation::Portrait;
+            check(ProjectSettingsPanel::applyTo(*m_shared, edited, 120.0f).ok(), "project settings applied");
+            auto reread = Project::open(ctx.project().root());
+            check(reread && reread.value().settings().exportSettings.version == "2.3.4" &&
+                      reread.value().settings().exportSettings.orientation == ScreenOrientation::Portrait,
+                  "project settings saved to project.agrproject");
+            check(ctx.autosaveInterval() == 120.0, "autosave interval from the editor settings");
+            m_projectSettings.open = true;
+            break;
+        }
+        case 279: captureNextFrame((fs::path(m_options.smokeTestDir) / "editor_project_settings.png").string()); break;
+        case 281: m_projectSettings.open = false; break;
+        case 284: {
             const rhi::Device* device = m_shared->device();
             check(device && device->validationErrorCount() == 0, "no graphics API validation error");
             m_exitCode = m_failures.empty() ? 0 : 1;

@@ -42,6 +42,7 @@ set_target_properties(agr_editor_core PROPERTIES FOLDER "Editor")
 
 add_library(agr_editor_ui STATIC
     ui/src/EditorShared.cpp
+    ui/src/ProjectSettingsPanel.cpp
     ui/src/Theme.cpp
     ui/src/ImGuiRenderer.cpp
     ui/src/HierarchyPanel.cpp

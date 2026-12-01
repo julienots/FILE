@@ -71,6 +71,9 @@ Rien n'est coché sans code compilé, tests qui passent et un exemple qui l'util
 | Tests : logique d'édition (11 cas) + test de bout en bout par entrées réelles sur 3 API, sous ASan | ✅ | `tests/test_editor.cpp`, `--smoke-test` |
 | Prefabs en fichiers, éditeurs de matériaux / shaders / terrain / particules / animation / UI | ✅ | phases 4, 5, 7, 9 (éditeur de shaders en code ; pas de graphe de nœuds) |
 | Panneaux détachables en fenêtres système | ⬜ | rendu multi-fenêtres à ajouter à la RHI |
+| Onglets de scènes : plusieurs scènes ouvertes, chacune avec ses modifications non enregistrées, son historique, sa sélection et sa caméra ; Ctrl+Tab, Ctrl+W, clic du milieu, « + » ; quitter demande pour chaque scène modifiée | ✅ | `EditorContext::openSceneInNewTab` ; test unitaire + clic réel dans le test de bout en bout (3 API) |
+| Sauvegarde automatique (intervalle réglable) et récupération après arrêt brutal (copies dans `.agr/autosave`, écriture atomique) | ✅ | `EditorContext::autosaveNow`, `pendingRecoveries` ; test unitaire |
+| Fenêtre « Paramètres du projet » (application, affichage, mobile, éditeur ; filtre ; validation avant écriture) | ✅ | `ProjectSettingsPanel` ; test de bout en bout |
 
 ## Phase 4 — Systèmes 2D 🟡 (cœur 2D terminé ; physique, squelettes, UI et ombres dans d'autres phases)
 

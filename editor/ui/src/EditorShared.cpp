@@ -16,6 +16,36 @@ void EditorShared::notify(std::string message) {
     statusTime = ImGui::GetTime();
 }
 
+bool EditorShared::anyTabDirty() const {
+    for (const auto& t : ctx.sceneTabs())
+        if (t.dirty) return true;
+    return false;
+}
+
+void EditorShared::runGuardedAllTabs(std::function<void()> action) {
+    const auto tabs = ctx.sceneTabs();
+    usize dirtyTab = tabs.size();
+    if (ctx.activeTab() < tabs.size() && tabs[ctx.activeTab()].dirty) dirtyTab = ctx.activeTab();
+    for (usize i = 0; i < tabs.size() && dirtyTab == tabs.size(); ++i)
+        if (tabs[i].dirty) dirtyTab = i;
+    if (dirtyTab == tabs.size()) {
+        runGuarded(std::move(action));  // still asks the shader editor
+        return;
+    }
+    if (Status st = ctx.switchTab(dirtyTab); !st) {
+        notify(st.error().message);
+        return;
+    }
+    runGuarded([this, action = std::move(action)]() mutable {
+        (void)ctx.closeTab(ctx.activeTab());  // saved or dropped: done with this tab
+        runGuardedAllTabs(std::move(action));
+    });
+}
+
+void EditorShared::openSceneTab(const std::string& path) {
+    if (Status st = ctx.openSceneInNewTab(path); !st) notify("Ouverture impossible : " + st.error().message);
+}
+
 void EditorShared::runGuarded(std::function<void()> action) {
     if (shaderDirty) {  // the shader editor asks first, then runs the guard again
         shaderPendingAction = std::move(action);

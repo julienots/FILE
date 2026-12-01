@@ -84,6 +84,12 @@ struct EditorShared {
     bool openUnsavedPopup = false;
     /// Runs `action` now, or after asking to save when the scene has unsaved changes.
     void runGuarded(std::function<void()> action);
+    /// Like runGuarded, for every scene tab: each modified tab is shown and asked about in turn
+    /// (saved or dropped, then closed), then `action` runs. Quit and close project use it.
+    void runGuardedAllTabs(std::function<void()> action);
+    bool anyTabDirty() const;
+    /// Opens a scene in a tab (or shows its tab) and reports a failure in the status bar.
+    void openSceneTab(const std::string& projectRelativePath);
 
     // --- requests between panels
     bool openSaveAsPopup = false;

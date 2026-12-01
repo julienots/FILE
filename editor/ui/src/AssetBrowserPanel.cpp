@@ -319,9 +319,7 @@ void AssetBrowserPanel::draw(EditorShared& s) {
             const bool current = scene == s.ctx.scenePath();
             if (ImGui::Selectable(fs::path(scene).stem().string().c_str(), current, ImGuiSelectableFlags_AllowDoubleClick) &&
                 ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && !current) {
-                s.runGuarded([&s, scene] {
-                    if (Status st = s.ctx.loadScene(scene); !st) s.notify("Ouverture impossible : " + st.error().message);
-                });
+                s.openSceneTab(scene);
             }
             if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) ImGui::SetTooltip("%s (double-clic pour ouvrir)", scene.c_str());
         }
@@ -486,8 +484,7 @@ void AssetBrowserPanel::draw(EditorShared& s) {
                     // Opens what can be opened: a scene, a script; otherwise the path is copied.
                     const std::string ext = u.file.extension().string();
                     if (ext == ".agrscene") {
-                        if (s.ctx.dirty()) s.notify("Enregistrez d'abord la scène ouverte.");
-                        else if (Status st = s.ctx.loadScene(rel); !st) s.notify(st.error().message);
+                        s.openSceneTab(rel);
                     } else if (ext == ".lua" && rel.rfind("assets/", 0) == 0) {
                         s.openScriptRequest = "assets://" + rel.substr(7);
                     } else {

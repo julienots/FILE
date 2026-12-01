@@ -10,8 +10,11 @@
 #include "agr/ui/UIComponents.hpp"
 #include "agr/physics3d/Physics3DComponents.hpp"
 
+#include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <filesystem>
+#include <fstream>
 
 #include "agr/core/Log.hpp"
 #include "agr/editor/Picking.hpp"
@@ -94,6 +97,8 @@ Status EditorContext::openProject(Project project) {
     vfs.mount("assets", std::make_unique<NativeFileProvider>(project.assetsDirectory().string(), false));
     vfs.mount("project", std::make_unique<NativeFileProvider>(project.root().string(), false));
     m_project = std::move(project);
+    m_tabs.assign(1, Tab{});  // another project: its own tabs
+    m_activeTab = 0;
     m_engine.prefabs().clear();  // another project's prefabs share URIs
     m_engine.reloadGameSettings();  // input actions and texts of this project
     m_camera = EditorCamera{};
@@ -116,6 +121,7 @@ Status EditorContext::loadScene(const std::string& path) {
     m_selection.clear();
     scene().updateTransforms();
     m_undo.reset(scene(), {});
+    activeTabState().untitledId = 0;
     return {};
 }
 
@@ -182,6 +188,11 @@ Status EditorContext::saveSceneAs(const std::string& path) {
     std::string p = path;
     if (std::filesystem::path(p).extension() != ".agrscene") p += ".agrscene";
     if (Status s = m_engine.saveScene("project://" + p); !s) return s;
+    std::error_code ec;
+    if (!m_scenePath.empty()) std::filesystem::remove(autosavePathFor(m_scenePath), ec);
+    if (activeTabState().untitledId != 0) std::filesystem::remove(autosavePathFor({}, activeTabState().untitledId), ec);
+    std::filesystem::remove(autosavePathFor(p), ec);
+    activeTabState().untitledId = 0;
     m_scenePath = p;
     if (scene().name() == "Untitled") scene().setName(std::filesystem::path(p).stem().string());
     m_undo.markSaved();
@@ -199,6 +210,238 @@ void EditorContext::newScene(SceneTemplate tmpl) {
     m_scenePath.clear();
     m_selection.clear();
     m_undo.reset(scene(), {});
+    activeTabState().untitledId = m_nextUntitled++;
+}
+
+// --------------------------------------------------------------- scene tabs
+std::vector<EditorContext::SceneTabInfo> EditorContext::sceneTabs() const {
+    std::vector<SceneTabInfo> out;
+    out.reserve(m_tabs.size());
+    for (usize i = 0; i < m_tabs.size(); ++i) {
+        const bool active = i == m_activeTab;
+        SceneTabInfo info;
+        info.path = active ? m_scenePath : m_tabs[i].path;
+        info.dirty = active ? m_undo.dirty() : m_tabs[i].undo.dirty();
+        info.untitledId = m_tabs[i].untitledId;
+        if (!info.path.empty()) info.title = std::filesystem::path(info.path).stem().string();
+        else info.title = active ? m_engine.scene().name() : m_tabs[i].sceneName;
+        if (info.title.empty()) info.title = "Untitled";
+        if (active && editingPrefab()) info.title += " (prefab)";
+        out.push_back(std::move(info));
+    }
+    return out;
+}
+
+void EditorContext::stashActiveTab() {
+    Tab& t = activeTabState();
+    t.path = m_scenePath;
+    t.sceneName = scene().name();
+    t.scene = SceneSerializer::toBinary(scene());
+    t.undo = std::move(m_undo);
+    t.selection = m_selection.ids();
+    t.camera = m_camera;
+}
+
+void EditorContext::restoreTab(Tab& t) {
+    auto s = std::make_unique<Scene>(t.sceneName.empty() ? std::string("Untitled") : t.sceneName);
+    if (Status st = SceneSerializer::fromBinary(*s, t.scene); !st)
+        AGR_LOG_ERROR("Editor", "could not restore the scene of tab '{}': {}", t.sceneName, st.error().message);
+    m_engine.setScene(std::move(s));
+    m_scenePath = t.path;
+    m_undo = std::move(t.undo);
+    t.undo = UndoStack{};
+    m_selection.assign(std::move(t.selection));
+    t.selection.clear();
+    m_camera = t.camera;
+    t.scene.clear();
+    t.scene.shrink_to_fit();
+    scene().updateTransforms();
+}
+
+Status EditorContext::switchTab(usize index) {
+    if (index >= m_tabs.size()) return makeError(Error::Code::InvalidArgument, "no such scene tab");
+    if (index == m_activeTab) return {};
+    if (m_playState != PlayState::Edit) stop();
+    if (editingPrefab())
+        if (Status s = closePrefab(); !s) return s;
+    stashActiveTab();
+    m_activeTab = index;
+    restoreTab(activeTabState());
+    return {};
+}
+
+Status EditorContext::openSceneInNewTab(const std::string& path) {
+    for (usize i = 0; i < m_tabs.size(); ++i)
+        if ((i == m_activeTab ? m_scenePath : m_tabs[i].path) == path) return switchTab(i);
+    // An untouched, never-saved active tab is simply replaced (like Godot's first empty tab).
+    const bool reuse = m_scenePath.empty() && !m_undo.dirty() && m_undo.size() <= 1 && !editingPrefab();
+    if (reuse) return loadScene(path);
+    if (m_playState != PlayState::Edit) stop();
+    if (editingPrefab())
+        if (Status s = closePrefab(); !s) return s;
+    const usize previous = m_activeTab;
+    stashActiveTab();
+    m_tabs.emplace_back();
+    m_activeTab = m_tabs.size() - 1;
+    if (Status s = loadScene(path); !s) {  // back to the previous tab
+        m_tabs.pop_back();
+        m_activeTab = previous;
+        restoreTab(activeTabState());
+        return s;
+    }
+    m_camera = EditorCamera{};
+    m_camera.mode2D = m_project && m_project->settings().mode == ProjectMode::Mode2D;
+    return {};
+}
+
+void EditorContext::newSceneInNewTab(SceneTemplate tmpl) {
+    if (m_playState != PlayState::Edit) stop();
+    if (editingPrefab()) (void)closePrefab();
+    stashActiveTab();
+    m_tabs.emplace_back();
+    m_activeTab = m_tabs.size() - 1;
+    newScene(tmpl);
+    m_camera = EditorCamera{};
+    m_camera.mode2D = m_project && m_project->settings().mode == ProjectMode::Mode2D;
+}
+
+Status EditorContext::closeTab(usize index) {
+    if (index >= m_tabs.size()) return makeError(Error::Code::InvalidArgument, "no such scene tab");
+    // Its autosaved copy goes with it: the user chose to drop the changes.
+    std::error_code ec;
+    const std::string path = index == m_activeTab ? m_scenePath : m_tabs[index].path;
+    if (!path.empty()) std::filesystem::remove(autosavePathFor(path), ec);
+    if (m_tabs[index].untitledId != 0) std::filesystem::remove(autosavePathFor({}, m_tabs[index].untitledId), ec);
+    if (m_tabs.size() == 1) {
+        newScene(m_project ? defaultTemplateFor(m_project->settings().mode) : SceneTemplate::Empty3D);
+        return {};
+    }
+    if (index != m_activeTab) {
+        m_tabs.erase(m_tabs.begin() + static_cast<std::ptrdiff_t>(index));
+        if (index < m_activeTab) --m_activeTab;
+        return {};
+    }
+    if (m_playState != PlayState::Edit) stop();
+    m_prefabUri.clear();
+    m_prefabReturnScene.clear();
+    m_tabs.erase(m_tabs.begin() + static_cast<std::ptrdiff_t>(index));
+    m_activeTab = std::min(index, m_tabs.size() - 1);
+    restoreTab(activeTabState());
+    return {};
+}
+
+void EditorContext::moveTab(usize from, usize to) {
+    if (from >= m_tabs.size() || to >= m_tabs.size() || from == to) return;
+    Tab moved = std::move(m_tabs[from]);
+    m_tabs.erase(m_tabs.begin() + static_cast<std::ptrdiff_t>(from));
+    m_tabs.insert(m_tabs.begin() + static_cast<std::ptrdiff_t>(to), std::move(moved));
+    if (m_activeTab == from) m_activeTab = to;
+    else if (from < m_activeTab && to >= m_activeTab) --m_activeTab;
+    else if (from > m_activeTab && to <= m_activeTab) ++m_activeTab;
+}
+
+// --------------------------------------------------------- autosave / recovery
+std::filesystem::path EditorContext::autosavePathFor(const std::string& scenePath, usize untitledIndex) const {
+    if (!m_project) return {};
+    const auto dir = m_project->root() / ".agr" / "autosave";
+    if (scenePath.empty()) return dir / ("untitled-" + std::to_string(untitledIndex) + ".agrscene");
+    std::string flat = scenePath;  // "scenes/levels/a.agrscene" -> "scenes__levels__a.agrscene"
+    for (usize pos = 0; (pos = flat.find('/', pos)) != std::string::npos; pos += 2) flat.replace(pos, 1, "__");
+    return dir / flat;
+}
+
+Status EditorContext::writeAutosave(const Scene& s, const std::filesystem::path& file) {
+    std::error_code ec;
+    std::filesystem::create_directories(file.parent_path(), ec);
+    const std::filesystem::path tmp = file.string() + ".tmp";
+    {
+        std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
+        if (!out) return makeError(Error::Code::IOError, "cannot write " + tmp.string());
+        const std::string text = SceneSerializer::toString(s);
+        out.write(text.data(), static_cast<std::streamsize>(text.size()));
+        if (!out) return makeError(Error::Code::IOError, "cannot write " + tmp.string());
+    }
+    std::filesystem::rename(tmp, file, ec);  // atomic: a crash mid-write keeps the previous copy
+    if (ec) return makeError(Error::Code::IOError, "cannot write " + file.string() + ": " + ec.message());
+    return {};
+}
+
+u32 EditorContext::autosaveNow() {
+    if (!m_project || m_playState != PlayState::Edit) return 0;  // play mode: the edited scene is the snapshot
+    u32 written = 0;
+    for (usize i = 0; i < m_tabs.size(); ++i) {
+        const bool active = i == m_activeTab;
+        if (active && editingPrefab()) continue;  // a prefab is not a scene file
+        if (!(active ? m_undo.dirty() : m_tabs[i].undo.dirty())) continue;
+        const std::string& path = active ? m_scenePath : m_tabs[i].path;
+        if (path.empty() && m_tabs[i].untitledId == 0) m_tabs[i].untitledId = m_nextUntitled++;
+        const auto file = autosavePathFor(path, m_tabs[i].untitledId);
+        Status st;
+        if (active) {
+            st = writeAutosave(scene(), file);
+        } else {
+            Scene copy(m_tabs[i].sceneName);
+            st = SceneSerializer::fromBinary(copy, m_tabs[i].scene);
+            if (st) st = writeAutosave(copy, file);
+        }
+        if (st) ++written;
+        else AGR_LOG_WARN("Editor", "autosave failed: {}", st.error().message);
+    }
+    if (written) AGR_LOG_INFO("Editor", "autosave: {} scene(s)", written);
+    return written;
+}
+
+std::vector<EditorContext::Recovery> EditorContext::pendingRecoveries() const {
+    std::vector<Recovery> out;
+    if (!m_project) return out;
+    std::error_code ec;
+    const auto dir = m_project->root() / ".agr" / "autosave";
+    for (auto it = std::filesystem::directory_iterator(dir, ec); !ec && it != std::filesystem::directory_iterator(); it.increment(ec)) {
+        if (!it->is_regular_file(ec) || it->path().extension() != ".agrscene") continue;
+        Recovery r;
+        r.autosave = it->path();
+        const std::string name = it->path().filename().string();
+        if (name.rfind("untitled-", 0) != 0) {
+            std::string path = name;  // undo the "__" flattening
+            for (usize pos = 0; (pos = path.find("__", pos)) != std::string::npos; ++pos) path.replace(pos, 2, "/");
+            r.scenePath = path;
+            const auto sceneFile = m_project->root() / path;
+            std::error_code e2;
+            if (std::filesystem::exists(sceneFile, e2) &&
+                std::filesystem::last_write_time(sceneFile, e2) >= std::filesystem::last_write_time(r.autosave, e2))
+                continue;  // saved after the copy: nothing to recover
+        }
+        out.push_back(std::move(r));
+    }
+    std::sort(out.begin(), out.end(), [](const Recovery& a, const Recovery& b) { return a.autosave < b.autosave; });
+    return out;
+}
+
+Status EditorContext::restoreRecovery(const Recovery& r) {
+    std::ifstream in(r.autosave, std::ios::binary);
+    if (!in) return makeError(Error::Code::NotFound, "autosave copy missing: " + r.autosave.string());
+    const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    auto s = std::make_unique<Scene>("Untitled");
+    if (Status st = SceneSerializer::fromString(*s, text); !st) return st;
+    if (!r.scenePath.empty()) {
+        if (Status st = openSceneInNewTab(r.scenePath); !st) newSceneInNewTab(SceneTemplate::Empty3D);  // file gone: keep the copy as a new scene
+    } else {
+        newSceneInNewTab(SceneTemplate::Empty3D);
+    }
+    m_engine.setScene(std::move(s));
+    m_selection.clear();
+    scene().updateTransforms();
+    m_undo.reset(scene(), {});
+    m_undo.markUnsaved();  // differs from the file until saved
+    std::error_code ec;
+    std::filesystem::remove(r.autosave, ec);  // the tab holds it now; the next autosave rewrites it
+    AGR_LOG_INFO("Editor", "recovered unsaved scene {}", r.scenePath.empty() ? r.autosave.filename().string() : r.scenePath);
+    return {};
+}
+
+void EditorContext::discardRecovery(const Recovery& r) {
+    std::error_code ec;
+    std::filesystem::remove(r.autosave, ec);
 }
 
 // ------------------------------------------------------------------ editing
@@ -722,6 +965,15 @@ void EditorContext::stop() {
 
 void EditorContext::update() {
     m_selection.prune(scene());
+    // Autosave of the modified tabs (wall-clock time: the editor's frame rate varies).
+    const i64 now = std::chrono::steady_clock::now().time_since_epoch().count();
+    if (m_lastUpdateTicks != 0)
+        m_autosaveClock += std::chrono::duration<f64>(std::chrono::steady_clock::duration(now - m_lastUpdateTicks)).count();
+    m_lastUpdateTicks = now;
+    if (m_autosaveInterval > 0.0 && m_autosaveClock >= m_autosaveInterval) {
+        m_autosaveClock = 0.0;
+        autosaveNow();
+    }
     // Prefab files changed by another tool: refresh the open scene's instances (once a second).
     m_prefabPollTimer += 1.0 / 60.0;
     if (m_prefabPollTimer >= 1.0) {

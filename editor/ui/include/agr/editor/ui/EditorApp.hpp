@@ -48,6 +48,11 @@ private:
     void drawToolbar(float height);
     void drawStatusBar(float height);
     void drawModals();
+    /// Scene tabs under the toolbar (click: show, middle click / x: close, +: new scene).
+    void drawSceneTabs(float y, float height);
+    /// Closes a scene tab, asking to save it first when it has unsaved changes.
+    void closeSceneTab(usize index);
+    void drawRecoveryModal();
     /// History panel (undo states) and command palette (EditorCommands.cpp).
     void drawHistory();
     void drawCommandPalette();
@@ -112,6 +117,11 @@ private:
     int m_debugBreaks = 0;  ///< Breaks resumed automatically (smoke test).
     PhysicsLayersPanel m_physicsLayers;
     ExportPanel m_export;
+    ProjectSettingsPanel m_projectSettings;
+    std::vector<EditorContext::Recovery> m_recoveries;  ///< Autosaved scenes found when the project opened.
+    bool m_openRecoveryPopup = false;
+    f64 m_autosaveSeconds = 60.0;
+    usize m_tabsShownActive = static_cast<usize>(-1);  ///< Active tab when the tab bar was last drawn.  ///< Editor preference (editor_prefs.json).
     RecentProjects m_recent;
     std::string m_settingsDir, m_iniPath;
     bool m_layoutBuilt = false;
@@ -154,6 +164,7 @@ private:
     float m_smokeHeroY = 0.0f;
     math::Vec2 m_smokeUiPos{};
     std::string m_smokePrefab;
+    usize m_smokeTabs = 0;
     Uuid m_smokeDeleted;
 };
 

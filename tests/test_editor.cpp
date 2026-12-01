@@ -616,6 +616,130 @@ TEST_CASE("scenes save, load and save-as") {
     CHECK(f.ctx->project().listScenes().size() == 2);
 }
 
+TEST_CASE("scene tabs: several scenes open, each with its own unsaved changes, history and selection") {
+    EditorFixture f;
+    REQUIRE(f.ctx->saveSceneAs("scenes/level1"));
+    f.ctx->newScene(SceneTemplate::Empty3D);
+    f.ctx->create(CreateKind::Cube);
+    REQUIRE(f.ctx->saveSceneAs("scenes/level2"));
+    REQUIRE(f.ctx->loadScene("scenes/level1.agrscene"));
+    CHECK(f.ctx->tabCount() == 1);
+
+    // Opening another scene adds a tab; the first keeps its unsaved sphere and its undo history.
+    f.ctx->create(CreateKind::Sphere);
+    CHECK(f.ctx->dirty());
+    REQUIRE(f.ctx->openSceneInNewTab("scenes/level2.agrscene"));
+    CHECK(f.ctx->tabCount() == 2);
+    CHECK(f.ctx->activeTab() == 1);
+    CHECK(f.ctx->scenePath() == "scenes/level2.agrscene");
+    CHECK_FALSE(f.ctx->dirty());
+    CHECK_FALSE(f.scene().findByName("Cube").isNull());
+    CHECK(f.scene().findByName("Sphere").isNull());
+    auto tabs = f.ctx->sceneTabs();
+    REQUIRE(tabs.size() == 2);
+    CHECK(tabs[0].title == "level1");
+    CHECK(tabs[0].dirty);
+    CHECK_FALSE(tabs[1].dirty);
+
+    // Opening a scene that is already open shows its tab instead of loading it twice.
+    REQUIRE(f.ctx->openSceneInNewTab("scenes/level1.agrscene"));
+    CHECK(f.ctx->tabCount() == 2);
+    CHECK(f.ctx->activeTab() == 0);
+    const ecs::Entity sphere = f.scene().findByName("Sphere");
+    REQUIRE_FALSE(sphere.isNull());
+    CHECK(f.ctx->dirty());
+    CHECK(f.ctx->undo());  // the history came back with the tab
+    CHECK(f.scene().findByName("Sphere").isNull());
+    CHECK(f.ctx->redo());
+
+    // A new scene tab; closing the active tab shows a neighbour.
+    f.ctx->newSceneInNewTab(SceneTemplate::Empty2D);
+    CHECK(f.ctx->tabCount() == 3);
+    CHECK(f.ctx->scenePath().empty());
+    CHECK(f.ctx->sceneTabs()[2].untitledId != 0);
+    REQUIRE(f.ctx->closeTab(2));
+    CHECK(f.ctx->tabCount() == 2);
+    CHECK(f.ctx->activeTab() == 1);
+    CHECK(f.ctx->scenePath() == "scenes/level2.agrscene");
+
+    // Closing an inactive tab keeps the active one live; the last tab becomes an empty scene.
+    REQUIRE(f.ctx->closeTab(0));
+    CHECK(f.ctx->tabCount() == 1);
+    CHECK(f.ctx->activeTab() == 0);
+    CHECK_FALSE(f.scene().findByName("Cube").isNull());
+    REQUIRE(f.ctx->closeTab(0));
+    CHECK(f.ctx->tabCount() == 1);
+    CHECK(f.ctx->scenePath().empty());
+
+    // An untouched, never-saved tab is replaced rather than kept next to the opened scene.
+    REQUIRE(f.ctx->openSceneInNewTab("scenes/level1.agrscene"));
+    CHECK(f.ctx->tabCount() == 1);
+    CHECK(f.ctx->openSceneInNewTab("scenes/missing.agrscene").ok() == false);
+    CHECK(f.ctx->tabCount() == 1);  // a failed open leaves the tabs as they were
+    CHECK(f.ctx->scenePath() == "scenes/level1.agrscene");
+
+    // Play mode is stopped (scene restored) before switching.
+    REQUIRE(f.ctx->openSceneInNewTab("scenes/level2.agrscene"));
+    f.ctx->play();
+    REQUIRE(f.ctx->switchTab(0));
+    CHECK(f.ctx->playState() == PlayState::Edit);
+    REQUIRE(f.ctx->switchTab(1));
+    CHECK_FALSE(f.scene().findByName("Cube").isNull());
+}
+
+TEST_CASE("autosave writes the modified tabs; the copy is offered after a crash and removed by a save") {
+    fs::path projectDir;
+    {
+        EditorFixture f;
+        projectDir = f.ctx->project().root();
+        REQUIRE(f.ctx->saveSceneAs("scenes/level1"));
+        CHECK(f.ctx->autosaveNow() == 0);  // nothing modified
+        f.ctx->create(CreateKind::Sphere);
+        f.ctx->newSceneInNewTab(SceneTemplate::Empty3D);
+        f.ctx->create(CreateKind::Cube);
+        CHECK(f.ctx->autosaveNow() == 2);  // the inactive level1 and the untitled scene
+        const fs::path copy = f.ctx->autosavePathFor("scenes/level1.agrscene");
+        CHECK(copy.filename() == "scenes__level1.agrscene");
+        CHECK(fs::exists(copy));
+
+        // "Crash": a second editor session on the same project finds both copies.
+        EngineConfig config = f.config;
+        auto engine2 = std::make_unique<Engine>(config);
+        REQUIRE(engine2->initialize(nullptr));
+        auto ctx2 = std::make_unique<EditorContext>(*engine2);
+        auto reopened = Project::open(projectDir);
+        REQUIRE(reopened);
+        REQUIRE(ctx2->openProject(std::move(reopened.value())));
+        auto recoveries = ctx2->pendingRecoveries();
+        REQUIRE(recoveries.size() == 2);
+        CHECK(recoveries[0].scenePath == "scenes/level1.agrscene");
+        CHECK(recoveries[1].scenePath.empty());
+        REQUIRE(ctx2->restoreRecovery(recoveries[0]));
+        CHECK(ctx2->scenePath() == "scenes/level1.agrscene");
+        CHECK(ctx2->dirty());  // differs from the file until saved
+        CHECK_FALSE(ctx2->scene().findByName("Sphere").isNull());
+        CHECK_FALSE(fs::exists(recoveries[0].autosave));
+        REQUIRE(ctx2->restoreRecovery(recoveries[1]));
+        CHECK(ctx2->tabCount() == 3);  // the startup scene, level1, the untitled scene
+        CHECK_FALSE(ctx2->scene().findByName("Cube").isNull());
+        CHECK(ctx2->pendingRecoveries().empty());
+
+        // Saving removes the copy; a copy older than its scene file is not offered.
+        CHECK(ctx2->autosaveNow() == 2);
+        REQUIRE(ctx2->switchTab(1));
+        CHECK(ctx2->scenePath() == "scenes/level1.agrscene");
+        REQUIRE(ctx2->saveScene());
+        CHECK_FALSE(fs::exists(ctx2->autosavePathFor("scenes/level1.agrscene")));
+        const auto left = ctx2->pendingRecoveries();
+        REQUIRE(left.size() == 1);
+        ctx2->discardRecovery(left[0]);
+        CHECK(ctx2->pendingRecoveries().empty());
+
+        ctx2.reset();
+        engine2.reset();
+    }
+}
+
 TEST_CASE("picking hits the nearest visible renderable") {
     EditorFixture f;
     Scene& s = f.scene();

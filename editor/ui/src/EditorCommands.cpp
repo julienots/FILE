@@ -66,7 +66,11 @@ std::vector<EditorApp::Command> EditorApp::buildCommands() {
     for (const auto& [label, kind] : createMenuItems())
         if (label) add(std::string("Créer : ") + label, [&ctx, kind = kind] { ctx.create(kind); });
     for (const std::string& scene : ctx.project().listScenes())
-        add("Ouvrir la scène : " + scene, [this, scene] { m_shared->runGuarded([this, scene] { m_ctx->loadScene(scene); }); });
+        add("Ouvrir la scène : " + scene, [this, scene] { m_shared->openSceneTab(scene); });
+    for (usize i = 0; i < ctx.tabCount(); ++i)
+        add("Onglet : " + ctx.sceneTabs()[i].title, [this, i] { (void)m_ctx->switchTab(i); });
+    add("Fermer la scène (onglet)", [this] { closeSceneTab(m_ctx->activeTab()); });
+    add("Paramètres du projet...", [this] { m_projectSettings.open = true; });
     std::error_code ec;
     const auto assets = ctx.project().assetsDirectory();
     usize files = 0;

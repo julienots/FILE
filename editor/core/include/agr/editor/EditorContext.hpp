@@ -57,6 +57,51 @@ public:
     void newScene(SceneTemplate tmpl);
     bool dirty() const { return m_undo.dirty(); }
 
+    // ---------------------------------------------------------- scene tabs
+    /// Several scenes open at once, one tab each (like Godot). The active tab is the live scene;
+    /// the others keep their scene, undo history, selection and camera in memory, unsaved changes
+    /// included. loadScene / newScene replace the active tab; the *InNewTab versions add one.
+    struct SceneTabInfo {
+        std::string path;   ///< Project-relative; empty = never saved.
+        std::string title;  ///< File name without extension, or the scene name.
+        bool dirty = false;
+        usize untitledId = 0;  ///< Stable number of a never-saved scene (0 for saved ones).
+    };
+    std::vector<SceneTabInfo> sceneTabs() const;
+    usize activeTab() const { return m_activeTab; }
+    usize tabCount() const { return m_tabs.size(); }
+    /// Opens `path` in a new tab, or switches to the tab already showing it.
+    Status openSceneInNewTab(const std::string& projectRelativePath);
+    void newSceneInNewTab(SceneTemplate tmpl);
+    /// Makes tab `index` the live scene (stops play mode, closes prefab editing first).
+    Status switchTab(usize index);
+    /// Closes tab `index`, unsaved changes discarded (the UI asks first). The last tab is replaced
+    /// by an empty scene instead of being closed.
+    Status closeTab(usize index);
+    /// Moves a tab (drag in the tab bar).
+    void moveTab(usize from, usize to);
+
+    // ------------------------------------------------- autosave / recovery
+    /// Every `seconds` (0 = off), update() writes each modified scene tab to
+    /// <project>/.agr/autosave/; a normal save removes the copy. After a crash, the copy left
+    /// behind is offered at the next opening.
+    void setAutosaveInterval(f64 seconds) { m_autosaveInterval = seconds; }
+    f64 autosaveInterval() const { return m_autosaveInterval; }
+    /// Writes the modified tabs now. Returns how many scenes were written.
+    u32 autosaveNow();
+    /// Autosave file for a scene path ("" = the untitled scene of tab `untitledIndex`).
+    std::filesystem::path autosavePathFor(const std::string& scenePath, usize untitledIndex = 0) const;
+    struct Recovery {
+        std::string scenePath;            ///< Project-relative ("" = an untitled scene).
+        std::filesystem::path autosave;   ///< The copy to restore.
+    };
+    /// Autosaved copies newer than their scene file (the editor closed without saving them).
+    std::vector<Recovery> pendingRecoveries() const;
+    /// Opens the copy in a tab, marked modified (the scene file is not touched until saved).
+    Status restoreRecovery(const Recovery& r);
+    /// Deletes the copy (the user chose not to restore it, or the scene was saved).
+    void discardRecovery(const Recovery& r);
+
     // ----------------------------------------------------- prefab editing
     /// Edits a prefab on its own (like opening a scene in Godot): the scene is replaced by the
     /// prefab's entities; saveScene() writes the prefab back (its entity ids kept, so instances
@@ -148,6 +193,28 @@ private:
     PlayState m_playState = PlayState::Edit;
     std::vector<u8> m_playSnapshot;  ///< Binary scene taken when Play starts.
     std::vector<Uuid> m_playSelection;
+
+    /// A scene tab. For the active tab only `path`/`untitledId` are meaningful: its scene, history,
+    /// selection and camera are the live members above.
+    struct Tab {
+        std::string path;
+        std::string sceneName;
+        std::vector<u8> scene;  ///< Binary snapshot (inactive tabs).
+        UndoStack undo;
+        std::vector<Uuid> selection;
+        EditorCamera camera;
+        usize untitledId = 0;   ///< Stable number of an unsaved scene (its autosave file).
+    };
+    void stashActiveTab();
+    void restoreTab(Tab& tab);
+    Tab& activeTabState() { return m_tabs[m_activeTab]; }
+    Status writeAutosave(const Scene& scene, const std::filesystem::path& file);
+    std::vector<Tab> m_tabs = std::vector<Tab>(1);
+    usize m_activeTab = 0;
+    usize m_nextUntitled = 1;
+    f64 m_autosaveInterval = 60.0;
+    f64 m_autosaveClock = 0.0;  ///< Seconds since the last autosave pass.
+    i64 m_lastUpdateTicks = 0;  ///< steady_clock time of the previous update().
 };
 
 } // namespace agr::editor

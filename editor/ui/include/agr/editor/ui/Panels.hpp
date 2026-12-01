@@ -762,6 +762,25 @@ private:
 /// Export window: target (PC folder, Android APK / AAB), game settings (identity, version,
 /// orientation, Android levels and ABIs), signing (keystore creation, passwords asked here
 /// and never stored), tool checks, and the export itself on a background thread with its log.
+/// "Paramètres du projet" (ProjectSettingsPanel.cpp): identity, startup scene, targets, display,
+/// mobile options and the editor's autosave interval, applied together after validation.
+class ProjectSettingsPanel {
+public:
+    void draw(EditorShared& s);
+    /// Validates and writes `edited` to the project (export presets and plugins kept as they are
+    /// on disk) and sets the autosave interval. Used by the window and by the tests.
+    static Status applyTo(EditorShared& s, const ProjectSettings& edited, float autosaveSeconds);
+    bool open = false;
+    bool autosaveChanged = false;  ///< Set after "Appliquer": the editor saves its settings.
+
+private:
+    ProjectSettings m_edit;
+    float m_autosaveMinutes = 1.0f;
+    bool m_loaded = false;
+    int m_section = 0;
+    std::string m_filter;
+};
+
 class ExportPanel {
 public:
     ~ExportPanel();
