@@ -210,6 +210,11 @@ struct MeshRendererComponent {
     float lodBias = 1.0f;
     /// Hidden beyond this distance from the camera (shadows included); 0 = always drawn.
     float visibilityRange = 0.0f;
+    /// Distance over which the mesh dissolves before its visibility range (stipple fade, like
+    /// Godot's visibility range fade); 0 = it pops.
+    float visibilityFade = 0.0f;
+    /// Levels of detail cross-fade (stipple) near each switch instead of popping.
+    bool lodCrossFade = true;
     float outlineWidth = 0.0f;         ///< Outline in pixels for every material of the mesh (0: the material's).
     math::Color outlineColor{0.1f, 0.07f, 0.12f, 1.0f};
 };

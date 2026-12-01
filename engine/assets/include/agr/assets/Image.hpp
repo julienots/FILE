@@ -18,9 +18,13 @@ struct Image {
     usize byteSize() const { return pixels.size(); }
 };
 
-/// Decodes PNG, JPEG, TGA, BMP, PSD (flattened), GIF (first frame), HDR (tone-clamped).
-/// WEBP and SVG are not supported yet (planned: libwebp, nanosvg).
+/// Decodes PNG, JPEG, TGA, BMP, PSD (flattened), GIF (first frame), HDR (tone-clamped),
+/// WEBP (lossy, lossless, alpha; libwebp) and SVG (rasterized at its own size; nanosvg).
+/// SVG is recognized by a ".svg" name or an <svg> element at the start of the data.
 Result<Image> decodeImage(std::span<const u8> encoded, std::string_view nameForErrors = "");
+/// Rasterizes an SVG document at `scale` times its size (width / height attributes, else
+/// 100 x 100), at most 8192 pixels per side. Vector shapes, gradients, strokes; no text.
+Result<Image> decodeSvg(std::span<const u8> encoded, float scale = 1.0f, std::string_view nameForErrors = "");
 
 /// CPU image in linear light, RGB float, top row first (HDR environment maps).
 struct ImageF {

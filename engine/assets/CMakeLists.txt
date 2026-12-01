@@ -12,6 +12,8 @@ agr_add_module(assets
         agr::rhi
     PRIVATE_DEPS
         agr::stb
+        agr::webp
+        agr::nanosvg
         agr::cgltf
         agr::ufbx
         nlohmann_json::nlohmann_json)

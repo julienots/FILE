@@ -388,6 +388,11 @@ void registerRenderComponents() {
         .field("visibilityRange", &MeshRendererComponent::visibilityRange,
                {.tooltip = "Hidden beyond this distance from the camera, shadows included (0 = always drawn)", .rangeMin = 0.0f,
                 .rangeMax = 100000.0f, .speed = 0.5f})
+        .field("visibilityFade", &MeshRendererComponent::visibilityFade,
+               {.tooltip = "Distance over which the mesh dissolves before its visibility range (0 = it pops)", .rangeMin = 0.0f,
+                .rangeMax = 10000.0f, .speed = 0.1f})
+        .field("lodCrossFade", &MeshRendererComponent::lodCrossFade,
+               {.tooltip = "Levels of detail cross-fade (stipple) near each switch instead of popping"})
         .field("toon", &MeshRendererComponent::toon,
                {.tooltip = "Cartoon lighting for every material of the mesh: light bands, tinted shadows, rim light"})
         .field("outlineWidth", &MeshRendererComponent::outlineWidth,

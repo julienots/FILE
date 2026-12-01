@@ -4,6 +4,7 @@ agr_add_module(script
         src/Rewind.cpp
         src/ScriptProcgen.cpp
         src/ScriptEngine.cpp
+        src/TypeCheck.cpp
         src/ScriptDebugger.cpp
         src/ScriptBindings.cpp
         src/ScriptPlugin.cpp

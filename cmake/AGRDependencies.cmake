@@ -51,6 +51,43 @@ add_library(agr_stb INTERFACE)
 target_include_directories(agr_stb SYSTEM INTERFACE ${stb_SOURCE_DIR})
 add_library(agr::stb ALIAS agr_stb)
 
+# --- WEBP decoding: libwebp v1.5.0 (BSD-3-Clause), decoder library only.
+#     SVG rasterization: nanosvg (zlib), header-only, pinned to a commit (no release tags).
+set(WEBP_BUILD_ANIM_UTILS OFF CACHE BOOL "" FORCE)
+set(WEBP_BUILD_CWEBP OFF CACHE BOOL "" FORCE)
+set(WEBP_BUILD_DWEBP OFF CACHE BOOL "" FORCE)
+set(WEBP_BUILD_GIF2WEBP OFF CACHE BOOL "" FORCE)
+set(WEBP_BUILD_IMG2WEBP OFF CACHE BOOL "" FORCE)
+set(WEBP_BUILD_VWEBP OFF CACHE BOOL "" FORCE)
+set(WEBP_BUILD_WEBPINFO OFF CACHE BOOL "" FORCE)
+set(WEBP_BUILD_WEBPMUX OFF CACHE BOOL "" FORCE)
+set(WEBP_BUILD_EXTRAS OFF CACHE BOOL "" FORCE)
+set(WEBP_BUILD_LIBWEBPMUX OFF CACHE BOOL "" FORCE)
+set(WEBP_ENABLE_SWAP_16BIT_CSP OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(libwebp
+    GIT_REPOSITORY https://github.com/webmproject/libwebp.git
+    GIT_TAG        v1.5.0
+    GIT_SHALLOW    TRUE)
+FetchContent_MakeAvailable(libwebp)
+foreach(_t webpdecoder webp sharpyuv webpdemux)
+    if(TARGET ${_t})
+        set_target_properties(${_t} PROPERTIES POSITION_INDEPENDENT_CODE ON FOLDER "ThirdParty")
+    endif()
+endforeach()
+add_library(agr_webp INTERFACE)
+target_link_libraries(agr_webp INTERFACE webpdecoder)
+target_include_directories(agr_webp SYSTEM INTERFACE ${libwebp_SOURCE_DIR}/src)
+add_library(agr::webp ALIAS agr_webp)
+
+FetchContent_Declare(nanosvg
+    GIT_REPOSITORY https://github.com/memononen/nanosvg.git
+    GIT_TAG        239e102ec2c691f2902e20ace2ed36ee4a35cfe6
+    SOURCE_SUBDIR  agr-do-not-add)
+FetchContent_MakeAvailable(nanosvg)
+add_library(agr_nanosvg INTERFACE)
+target_include_directories(agr_nanosvg SYSTEM INTERFACE ${nanosvg_SOURCE_DIR}/src)
+add_library(agr::nanosvg ALIAS agr_nanosvg)
+
 # --- 3D model import: cgltf (glTF 2.0 / GLB, MIT) and ufbx (FBX, MIT or public domain).
 #     Pinned to release commits (cgltf v1.15, ufbx v0.23.1).
 FetchContent_Declare(cgltf

@@ -27,11 +27,79 @@
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #define STBI_WRITE_NO_STDIO
 #include <stb_image_write.h>
+#include <cstdio>
+#define NANOSVG_IMPLEMENTATION
+#define NANOSVGRAST_IMPLEMENTATION
+#include <nanosvg.h>
+#include <nanosvgrast.h>
 #if defined(__GNUC__)
     #pragma GCC diagnostic pop
 #endif
+#include <webp/decode.h>
 
 namespace agr {
+
+namespace {
+
+bool isWebp(std::span<const u8> d) {
+    return d.size() >= 12 && std::memcmp(d.data(), "RIFF", 4) == 0 && std::memcmp(d.data() + 8, "WEBP", 4) == 0;
+}
+
+bool endsWithNoCase(std::string_view text, std::string_view suffix) {
+    if (text.size() < suffix.size()) return false;
+    for (usize i = 0; i < suffix.size(); ++i)
+        if (std::tolower(static_cast<unsigned char>(text[text.size() - suffix.size() + i])) != suffix[i]) return false;
+    return true;
+}
+
+/// SVG: by name, or by an "<svg" element near the start (after an XML prolog / comments).
+bool isSvg(std::span<const u8> d, std::string_view name) {
+    if (endsWithNoCase(name, ".svg")) return true;
+    const std::string_view head(reinterpret_cast<const char*>(d.data()), std::min<usize>(d.size(), 1024));
+    return head.find("<svg") != std::string_view::npos;
+}
+
+Result<Image> decodeWebp(std::span<const u8> encoded, std::string_view name) {
+    int w = 0, h = 0;
+    if (!WebPGetInfo(encoded.data(), encoded.size(), &w, &h) || w <= 0 || h <= 0)
+        return makeError(Error::Code::ParseError, "cannot decode image '" + std::string(name) + "': invalid WEBP header");
+    Image img;
+    img.width = static_cast<u32>(w);
+    img.height = static_cast<u32>(h);
+    img.pixels.resize(static_cast<usize>(w) * static_cast<usize>(h) * 4);
+    if (!WebPDecodeRGBAInto(encoded.data(), encoded.size(), img.pixels.data(), img.pixels.size(), w * 4))
+        return makeError(Error::Code::ParseError, "cannot decode image '" + std::string(name) + "': corrupt WEBP data");
+    return img;
+}
+
+} // namespace
+
+Result<Image> decodeSvg(std::span<const u8> encoded, float scale, std::string_view name) {
+    std::string text(reinterpret_cast<const char*>(encoded.data()), encoded.size());  // nanosvg parses in place
+    NSVGimage* doc = nsvgParse(text.data(), "px", 96.0f);
+    if (!doc) return makeError(Error::Code::ParseError, "cannot decode image '" + std::string(name) + "': invalid SVG");
+    if (doc->width <= 0.0f || doc->height <= 0.0f) {  // no size: the 100x100 default of browsers
+        doc->width = doc->width > 0.0f ? doc->width : 100.0f;
+        doc->height = doc->height > 0.0f ? doc->height : 100.0f;
+    }
+    scale = std::max(scale, 0.01f);
+    // Guard against huge documents: at most 8192 pixels per side.
+    scale = std::min(scale, 8192.0f / std::max(doc->width, doc->height));
+    Image img;
+    img.width = std::max<u32>(1, static_cast<u32>(std::lround(doc->width * scale)));
+    img.height = std::max<u32>(1, static_cast<u32>(std::lround(doc->height * scale)));
+    img.pixels.assign(static_cast<usize>(img.width) * img.height * 4, 0);
+    NSVGrasterizer* rast = nsvgCreateRasterizer();
+    if (!rast) {
+        nsvgDelete(doc);
+        return makeError(Error::Code::Unknown, "SVG rasterizer allocation failed");
+    }
+    nsvgRasterize(rast, doc, 0.0f, 0.0f, scale, img.pixels.data(), static_cast<int>(img.width), static_cast<int>(img.height),
+                  static_cast<int>(img.width * 4));
+    nsvgDeleteRasterizer(rast);
+    nsvgDelete(doc);
+    return img;
+}
 
 Result<Image> decodeImage(std::span<const u8> encoded, std::string_view name) {
     if (encoded.empty()) return makeError(Error::Code::ParseError, "empty image data: '" + std::string(name) + "'");
@@ -46,6 +114,8 @@ Result<Image> decodeImage(std::span<const u8> encoded, std::string_view name) {
         etc2::decodeEtc2Rgba(ktx.value().levels[0].data(), img.width, img.height, img.pixels.data());
         return img;
     }
+    if (isWebp(encoded)) return decodeWebp(encoded, name);
+    if (isSvg(encoded, name)) return decodeSvg(encoded, 1.0f, name);
     int w = 0, h = 0, channels = 0;
     stbi_uc* data = stbi_load_from_memory(encoded.data(), static_cast<int>(encoded.size()), &w, &h, &channels, 4);
     if (!data) {

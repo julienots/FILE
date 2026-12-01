@@ -89,6 +89,7 @@ out vec3 v_normal;
 out vec4 v_tangent;
 out vec2 v_uv;
 out vec4 v_color;
+out float v_fade;  // LOD / visibility range cross-fade (i_normal0.w): 0 = opaque, >0 keep, <0 complement
 void main() {
     mat4 model = mat4(i_model0, i_model1, i_model2, i_model3);
 #ifdef AGR_SKINNED
@@ -107,6 +108,7 @@ void main() {
     v_tangent = vec4(mat3(model) * tangent, a_tangent.w);
     v_uv = a_uv * u_uvTransform.xy + u_uvTransform.zw;
     v_color = i_color;
+    v_fade = i_normal0.w;
 #ifdef AGR_CUSTOM_VERTEX
     Vertex vtx;
     vtx.position = world.xyz;
@@ -243,7 +245,17 @@ in vec3 v_normal;
 in vec4 v_tangent;
 in vec2 v_uv;
 in vec4 v_color;
+in float v_fade;
 layout(location = 0) out vec4 o_color;
+
+// Ordered 4x4 dither threshold (0..1) of this pixel: two levels of detail drawn with fades f and
+// -f keep complementary pixels, so the switch is a stipple cross-fade with no hole or overlap.
+float agrDither() {
+    ivec2 p = ivec2(mod(gl_FragCoord.xy, 4.0));
+    int b = (p.x & 1) * 2 + (p.y & 1) * 3 - 4 * ((p.x & 1) * (p.y & 1));  // 2x2 Bayer: 0 2 / 3 1
+    int bb = ((p.x >> 1) & 1) * 2 + ((p.y >> 1) & 1) * 3 - 4 * (((p.x >> 1) & 1) * ((p.y >> 1) & 1));
+    return (float(b * 4 + bb) + 0.5) / 16.0;
+}
 
 const float PI = 3.14159265;
 
@@ -521,6 +533,10 @@ vec3 agrToonShade(vec3 albedo, vec3 N, vec3 V, float occlusion) {
 }
 
 void main() {
+    if (v_fade != 0.0) {
+        float d = agrDither();
+        if (v_fade > 0.0 ? d >= v_fade : d < -v_fade) discard;
+    }
 #ifdef AGR_TERRAIN
     // Terrain: 4 layers (units 0, 1, 3, 4) blended by the splat map; tiling per layer in u_emissive.
     vec4 sw = texture(u_splatMap, v_uv);

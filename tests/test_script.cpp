@@ -20,6 +20,7 @@
 #include "agr/scene/Prefab.hpp"
 #include "agr/scene/SceneSerializer.hpp"
 #include "agr/script/ScriptEngine.hpp"
+#include "agr/script/TypeCheck.hpp"
 #include "agr/net/NetSession.hpp"
 #include "agr/net/Replication.hpp"
 #include <nlohmann/json.hpp>
@@ -1452,6 +1453,93 @@ TEST_CASE("lint: unknown globals and missing agr paths, with their lines; clean 
     CHECK(w[2].message.find("undefinedThing") != std::string::npos);
     CHECK(f.scripts.lint("local x = = 1").empty());  // syntax errors are checkSyntax's job
     CHECK(f.scripts.lint("agr.globals.score = (agr.globals.score or 0) + 1").empty());  // game data, not API
+}
+
+TEST_CASE("gradual typing: ---@param / ---@return / ---@type checked on literals, never on unknown values") {
+    using agr::script::checkTypes;
+    const std::string good = R"(local M = { properties = { speed = 2 } }
+---@param amount number
+---@param who? string
+---@return boolean
+local function heal(amount, who)
+    if amount > 0 then return true end
+    return amount == 0 and who ~= nil
+end
+
+---@param dir "left"|"right"
+---@param e Entity
+function M:turn(dir, e) return dir end
+
+---@type integer
+local lives = 3
+---@type string|nil
+local title = nil
+
+function M:onUpdate(dt)
+    heal(5)
+    heal(2.5, "potion")
+    heal(dt * 2, self.name)       -- not literals: never judged
+    self:turn("left", self.entity)
+    lives = lives - 1
+    lives = 2
+    title = "Niveau 1"
+    local s = "text --[[ not a comment ]] ---@param fake number"
+    print([[ heal("not code") ]], s)
+end
+return M
+)";
+    const auto clean = checkTypes(good);
+    for (const auto& w : clean) FAIL_CHECK("line ", w.line, ": ", w.message);
+
+    const std::string bad = R"(---@param amount number
+---@return boolean
+local function heal(amount)
+    if amount > 100 then return "too much" end
+    return
+end
+---@param count integer
+---@param name string
+function spawn(count, name) end
+---@type integer
+local lives = "three"
+lives = 2.5
+heal("ten")
+heal(1, 2)
+spawn(1.5, "orc")
+spawn(3, true)
+spawn(3)
+spawn(nil, "x")
+---@param ghost number
+function oops(real) end
+)";
+    const auto w = checkTypes(bad);
+    std::vector<int> lines;
+    for (const auto& x : w) lines.push_back(x.line);
+    auto has = [&](int line, const char* text) {
+        for (const auto& x : w)
+            if (x.line == line && x.message.find(text) != std::string::npos) return true;
+        return false;
+    };
+    CHECK(has(4, "retourne une chaîne"));
+    CHECK(has(5, "ne retourne rien"));
+    CHECK(has(11, "reçoit une chaîne"));
+    CHECK(has(12, "nombre décimal"));
+    CHECK(has(13, "'amount' attend number"));
+    CHECK(has(14, "attend 1 argument"));
+    CHECK(has(15, "'count' attend integer"));
+    CHECK(has(16, "'name' attend string, reçoit un booléen"));
+    CHECK(has(17, "'name' (string) manquant"));
+    CHECK(has(18, "reçoit nil"));
+    CHECK(has(20, "ghost"));
+    CHECK_MESSAGE(w.size() == 11, w.size());
+
+    // Through the engine's lint (editor warnings), sorted by line with the other checks.
+    ScriptFixture f;
+    const auto lint = f.scripts.lint("---@param n number\nlocal function f(n) end\nf('x')\nslef.y = 1\n", "t.lua");
+    REQUIRE(lint.size() == 2);
+    CHECK(lint[0].line == 3);
+    CHECK(lint[0].message.find("attend number") != std::string::npos);
+    CHECK(lint[1].line == 4);
 }
 
 TEST_CASE("lint: self fields never defined, unknown self methods and entity methods") {

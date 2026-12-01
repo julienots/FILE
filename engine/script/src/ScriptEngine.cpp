@@ -1,4 +1,5 @@
 #include <set>
+#include "agr/script/TypeCheck.hpp"
 #include <regex>
 #include <algorithm>
 #include <cstring>
@@ -900,6 +901,9 @@ std::vector<ScriptEngine::SyntaxError> ScriptEngine::lint(std::string_view code,
         }
     }
     std::sort(out.begin(), out.end(), [](const SyntaxError& a, const SyntaxError& b) { return a.line < b.line; });
+    // Gradual typing: ---@param / ---@return / ---@type annotations (TypeCheck.hpp).
+    for (auto& w : script::checkTypes(code)) out.push_back({w.line, std::move(w.message)});
+    std::stable_sort(out.begin(), out.end(), [](const SyntaxError& a, const SyntaxError& b) { return a.line < b.line; });
     return out;
 }
 

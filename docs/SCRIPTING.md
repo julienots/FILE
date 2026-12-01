@@ -305,6 +305,33 @@ Affichage → Éditeur de scripts) l'ouvre dans l'onglet **Script** :
 - **Ctrl+S** enregistre : le jeu recharge le script à chaud ; un fichier modifié par un éditeur externe
   est relu tant qu'il n'y a pas de modification en cours.
 
+## Typage graduel (annotations)
+
+Comme les types statiques de GDScript, des annotations facultatives permettent à l'éditeur de
+signaler les erreurs pendant la frappe. Elles suivent la syntaxe LuaLS / EmmyLua (comprise aussi
+par VS Code) et ne changent rien à l'exécution.
+
+```lua
+---@param amount number
+---@param who? string          -- facultatif (nil accepté) ; aussi number|nil
+---@return boolean
+local function heal(amount, who) ... end
+
+---@type integer
+local lives = 3
+
+heal("dix")   -- 'amount' attend number, reçoit une chaîne
+heal(1, 2, 3) -- heal attend 2 argument(s), 3 donné(s)
+lives = 2.5   -- 'lives' est de type integer, reçoit un nombre décimal
+```
+
+Vérifié : arguments écrits en littéraux, nombre d'arguments, arguments obligatoires manquants,
+valeurs retournées, variables locales typées, `@param` sans paramètre correspondant. Types
+intégrés : `number`, `integer`, `string`, `boolean`, `table`, `function`, `nil`, `any` (et `int`,
+`float`, `bool`, `T[]`, `table<K,V>`, `fun(...)`). Les autres types (`Entity`, alias, types
+littéraux comme `"left"|"right"`) et les expressions non littérales ne sont jamais signalés :
+chaque avertissement est certain.
+
 ## Débogueur
 
 *Fenêtre › Débogueur de scripts* ouvre le débogueur Lua intégré :

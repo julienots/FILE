@@ -1,6 +1,9 @@
 #include <doctest/doctest.h>
 
+#include <array>
 #include <chrono>
+#include <span>
+#include <string>
 #include <filesystem>
 #include <thread>
 
@@ -56,6 +59,55 @@ TEST_CASE("PNG encode / decode round trip keeps pixels and orientation") {
     CHECK_FALSE(decodeImage(std::vector<u8>{1, 2, 3, 4}, "garbage"));
     CHECK_FALSE(decodeImage({}, "empty"));
     CHECK_FALSE(encodePng(0, 4, img.pixels));
+}
+
+TEST_CASE("WEBP (lossless, alpha) and SVG (rasterized) images decode") {
+    // 4x2 lossless WEBP: row 0 = red, green, blue, half-transparent white; row 1 reversed.
+    const std::vector<u8> webp = {
+        0x52,0x49,0x46,0x46,0x30,0x00,0x00,0x00,0x57,0x45,0x42,0x50,0x56,0x50,0x38,0x4c,0x23,0x00,0x00,0x00,0x2f,0x03,0x40,0x00,
+        0x10,0x1f,0x20,0x10,0x48,0xde,0x1f,0x3a,0x8d,0xf9,0x17,0x10,0x14,0xfc,0x1f,0x9d,0x80,0xa0,0xe8,0xba,0xe5,0x22,0x66,0x0f,
+        0xc2,0x27,0x8d,0x23,0xfa,0x1f,0x01,0x00};
+    auto img = decodeImage(webp, "tiny.webp");
+    REQUIRE(img);
+    REQUIRE(img.value().width == 4);
+    REQUIRE(img.value().height == 2);
+    auto px = [&](u32 x, u32 y) { const u8* p = &img.value().pixels[(y * 4 + x) * 4]; return std::array<int, 4>{p[0], p[1], p[2], p[3]}; };
+    CHECK(px(0, 0) == std::array<int, 4>{255, 0, 0, 255});
+    CHECK(px(1, 0) == std::array<int, 4>{0, 255, 0, 255});
+    CHECK(px(2, 0) == std::array<int, 4>{0, 0, 255, 255});
+    CHECK(px(3, 0)[3] == 128);
+    CHECK(px(0, 1)[3] == 128);  // second row reversed
+    CHECK(px(3, 1) == std::array<int, 4>{255, 0, 0, 255});
+    std::vector<u8> broken = webp;
+    broken.resize(30);
+    CHECK_FALSE(decodeImage(broken, "broken.webp"));
+
+    // SVG: a 40x20 document, left half red, right half a blue circle on transparency.
+    const std::string svg = R"(<?xml version="1.0"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20" viewBox="0 0 40 20">
+  <rect x="0" y="0" width="20" height="20" fill="#ff0000"/>
+  <circle cx="30" cy="10" r="8" fill="#0000ff"/>
+</svg>)";
+    const std::span<const u8> bytes(reinterpret_cast<const u8*>(svg.data()), svg.size());
+    auto raster = decodeImage(bytes, "icon.svg");
+    REQUIRE(raster);
+    CHECK(raster.value().width == 40);
+    CHECK(raster.value().height == 20);
+    auto at = [&](const Image& im, u32 x, u32 y) { const u8* p = &im.pixels[(y * im.width + x) * 4]; return std::array<int, 4>{p[0], p[1], p[2], p[3]}; };
+    CHECK(at(raster.value(), 5, 10) == std::array<int, 4>{255, 0, 0, 255});
+    CHECK(at(raster.value(), 30, 10) == std::array<int, 4>{0, 0, 255, 255});
+    CHECK(at(raster.value(), 39, 0)[3] == 0);  // outside the circle: transparent
+    // Recognized by content too, and rasterized at a scale (sharp at any size).
+    auto noName = decodeImage(bytes, "");
+    REQUIRE(noName);
+    auto big = decodeSvg(bytes, 4.0f, "icon.svg");
+    REQUIRE(big);
+    CHECK(big.value().width == 160);
+    CHECK(big.value().height == 80);
+    CHECK(at(big.value(), 120, 40) == std::array<int, 4>{0, 0, 255, 255});
+    const std::string bad = "<svg this is not xml";
+    auto garbage = decodeImage(std::span<const u8>(reinterpret_cast<const u8*>(bad.data()), bad.size()), "bad.svg");
+    if (garbage) CHECK(garbage.value().width >= 1);  // nanosvg is lenient: never crashes, at worst an empty picture
 }
 
 TEST_CASE("downscaling averages 2x2 blocks and respects the limit") {

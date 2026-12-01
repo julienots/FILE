@@ -17,6 +17,25 @@
 
 namespace agr {
 
+LodChoice chooseLod(float screen, usize lodCount, bool crossFade) {
+    static constexpr float kSwitch[3] = {0.25f, 0.12f, 0.06f};
+    static constexpr float kMargin = 0.15f;
+    LodChoice c;
+    usize level = 0;
+    while (level < 3 && screen <= kSwitch[level]) ++level;
+    c.level = std::min(level, lodCount);
+    if (!crossFade) return c;
+    for (usize k = 0; k < 3 && k < lodCount; ++k) {  // switch k: between level k and k + 1
+        const float lo = kSwitch[k] * (1.0f - kMargin), hi = kSwitch[k] * (1.0f + kMargin);
+        if (screen > lo && screen < hi) {
+            c.level = k;
+            c.blend = std::clamp((screen - lo) / (hi - lo), 1.0f / 32.0f, 31.0f / 32.0f);
+            break;
+        }
+    }
+    return c;
+}
+
 using math::Mat4;
 using math::Vec2;
 using math::Vec3;
@@ -94,7 +113,7 @@ rhi::VertexLayout instanceLayout(bool full) {
     l.stride = 128;
     for (u32 i = 0; i < 4; ++i) l.attributes.push_back({4 + i, rhi::VertexFormat::Float4, i * 16});
     if (full) {
-        for (u32 i = 0; i < 3; ++i) l.attributes.push_back({8 + i, rhi::VertexFormat::Float3, 64 + i * 16});
+        for (u32 i = 0; i < 3; ++i) l.attributes.push_back({8 + i, rhi::VertexFormat::Float4, 64 + i * 16});  // normal0.w = stipple fade
         l.attributes.push_back({11, rhi::VertexFormat::Float4, 112});
     }
     return l;
@@ -626,18 +645,32 @@ void Renderer::collect3D(Scene& scene, const RenderView& rv, const Mat4& view, c
             ++m_stats.rangeCulled;
             return;
         }
+        // Up to two passes: the level of detail, and during a cross-fade the next level drawn with
+        // the complementary stipple (fade -t). Fade 0 = opaque.
+        struct LodPass {
+            const std::vector<ModelSubmesh>* submeshes;
+            float fade;
+        };
+        LodPass passes[2] = {{submeshes, 0.0f}, {nullptr, 0.0f}};
+        // Visibility range fade: the mesh dissolves over the last `visibilityFade` meters.
+        if (mr.visibilityRange > 0.0f && mr.visibilityFade > 0.0f && camDistance > mr.visibilityRange - mr.visibilityFade)
+            passes[0].fade = std::clamp((mr.visibilityRange - camDistance) / mr.visibilityFade, 1.0f / 32.0f, 1.0f);
         // Automatic LOD: the level follows the object's size on screen (radius / half the view height).
         if (modelMesh && !modelMesh->lods.empty() && mr.lodBias > 0.0f) {
             const float radius = math::length(worldBounds.max - worldBounds.min) * 0.5f;
             const float halfView = rv.projection == Projection::Perspective ? std::max(camDistance, 1e-3f) * std::tan(rv.fieldOfView * 0.5f)
                                                                               : std::max(rv.orthographicSize, 1e-3f);
             const float screen = radius / halfView * mr.lodBias;
-            const usize level = screen > 0.25f ? 0 : screen > 0.12f ? 1 : screen > 0.06f ? 2 : 3;
-            if (level > 0) {
-                submeshes = &modelMesh->lods[std::min(level, modelMesh->lods.size()) - 1];
-                ++m_stats.lodMeshes;
+            const LodChoice lod = chooseLod(screen, modelMesh->lods.size(), mr.lodCrossFade && passes[0].fade == 0.0f);
+            auto levelSubmeshes = [&](usize level) { return level == 0 ? submeshes : &modelMesh->lods[level - 1]; };
+            passes[0].submeshes = levelSubmeshes(lod.level);
+            if (lod.level > 0) ++m_stats.lodMeshes;
+            if (lod.blend > 0.0f) {
+                passes[0].fade = lod.blend;
+                passes[1] = {levelSubmeshes(lod.level + 1), -lod.blend};
             }
         }
+        if (passes[0].fade != 0.0f) ++m_stats.lodCrossFades;
         u32 skinOffset = ~0u;
         if (skinnedMesh) skinOffset = skinPalette(scene, e, mr, *model, w.matrix, bounds, worldBounds);
         bool visible = frustum.intersects(worldBounds);
@@ -666,13 +699,20 @@ void Renderer::collect3D(Scene& scene, const RenderView& rv, const Mat4& view, c
         const Mat4 normalMatrix = math::transpose(math::inverse(w.matrix));
         for (int i = 0; i < 3; ++i) inst.normal[i] = Vec4(normalMatrix.c[i].x, normalMatrix.c[i].y, normalMatrix.c[i].z, 0.0f);
         inst.color = Vec4(detail::srgbToLinear(mr.color), mr.color.w);
-        const u32 instance = static_cast<u32>(m_instances.size());
-        m_instances.push_back(inst);
         const Vec3 center = worldBounds.center();
         const float depth = math::dot(center - camPos, camForward);
 
         const MaterialData* override = mr.material.empty() || !m_materials ? nullptr : m_materials->get(mr.material);
-        for (const ModelSubmesh& sub : *submeshes) {
+        for (const LodPass& pass : passes) {
+        if (!pass.submeshes) continue;
+        inst.normal[0].w = pass.fade;  // read by the PBR shaders (stipple)
+        const u32 instance = static_cast<u32>(m_instances.size());
+        m_instances.push_back(inst);
+        // The complementary level of a cross-fade casts no shadow: the shadow passes draw whole
+        // meshes, the main level already casts it.
+        const u32 passCasterMask = pass.fade < 0.0f ? 0u : casterMask;
+        const u32 passSpotMask = pass.fade < 0.0f ? 0u : spotMask;
+        for (const ModelSubmesh& sub : *pass.submeshes) {
             if (sub.indexCount == 0) continue;
             const MaterialData* mat;
             u64 key;
@@ -726,13 +766,14 @@ void Renderer::collect3D(Scene& scene, const RenderView& rv, const Mat4& view, c
             if (visible) (blend ? m_transparentItems : m_opaqueItems).push_back(item);
             if (!blend)
                 for (u32 c = 0; c < m_shadowCascades; ++c)
-                    if (casterMask & (1u << c)) m_shadowItems[c].push_back(item);
+                    if (passCasterMask & (1u << c)) m_shadowItems[c].push_back(item);
             if (!blend) {
                 for (u32 k = 0; k < m_spotShadowCount; ++k)
-                    if (spotMask & (1u << k)) m_spotShadowItems[k].push_back(item);
+                    if (passSpotMask & (1u << k)) m_spotShadowItems[k].push_back(item);
                 for (u32 f = 0; f < 6; ++f)
-                    if (spotMask & (1u << (2 + f))) m_pointShadowItems[f].push_back(item);
+                    if (passSpotMask & (1u << (2 + f))) m_pointShadowItems[f].push_back(item);
             }
+        }
         }
     });
     // ------------------------------------------------------------ dynamic meshes (soft bodies)

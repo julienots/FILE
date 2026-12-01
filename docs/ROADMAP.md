@@ -38,7 +38,7 @@ Rien n'est coché sans code compilé, tests qui passent et un exemple qui l'util
 | Backend Vulkan 1.1 (volk, VMA, glslang), sélection automatique et repli vers OpenGL | ✅ | `engine/rhi/src/vk` — tests GPU avec *validation layers*, parité d'image avec GL |
 | Gestionnaire de ressources : cache, références, chargement asynchrone, budget d'upload, rechargement à chaud | ✅ | `engine/assets` |
 | Images PNG / JPG / TGA / BMP / PSD / GIF / HDR | ✅ | stb_image |
-| Images WEBP, SVG | ⬜ | libwebp, nanosvg |
+| Images WEBP (avec / sans perte, alpha), SVG (rastérisé à sa taille ou à l'échelle voulue) | ✅ | libwebp 1.5.0, nanosvg ; `decodeImage`, `decodeSvg` ; test unitaire |
 | Caméras perspective / orthographique, lumière directionnelle, ambiance | ✅ | `RenderComponents.hpp` |
 | Maillages intégrés (cube, sphère, plan, quad) éclairés (Lambert + Blinn-Phong) | ✅ | PBR en phase 5 |
 | Sprites : tri par calque/ordre/profondeur, lots par texture, sprite sheets (rectangle UV), miroir, pixel art | ✅ | `Renderer.cpp` |
@@ -134,7 +134,8 @@ Guide : [3D.md](3D.md).
 | Ombres des lumières ponctuelles | ✅ | 1 par image, 6 faces dans l'atlas des lumières locales ; test GPU sur les 3 API |
 | LOD automatique des modèles importés, portée de visibilité | ✅ | regroupement de sommets (3 niveaux), choix par taille à l'écran, `lodBias`, `visibilityRange` |
 | Occlusion culling (composant `Occluder`, tampon de profondeur logiciel) | ✅ | `OcclusionBuffer` ; [3D.md](3D.md) ; test CPU + test GPU sur les 3 API ; rue de ville 131 → 4,5 ms |
-| Fondu entre niveaux de détail, occulteurs générés depuis les maillages | ⬜ | à planifier |
+| Fondu entre niveaux de détail (trame complémentaire, sans trou) et fondu avant la portée de visibilité (`visibilityFade`) | ✅ | `chooseLod`, shader PBR ; tests GPU sur les 3 API |
+| Occulteurs générés depuis les maillages | ⬜ | à planifier |
 
 ## Phase 6 — Physique et scripting 🟡 (physique 2D / 3D avec couches, articulations et personnage, Lua, logique visuelle, formes maillage et débogueur terminés)
 
@@ -164,7 +165,8 @@ Guides : [PHYSICS.md](PHYSICS.md), [SCRIPTING.md](SCRIPTING.md).
 | Requêtes de chevauchement, contrôleur de personnage 2D | ⬜ | à planifier |
 | Débogueur de scripts : points d'arrêt, pause, arrêt sur erreur, pas à pas (principal / détaillé / sortant), pile d'appels, variables, expressions | ✅ | `ScriptEngine::setBreakHandler`, panneau « Débogueur de scripts » ; [SCRIPTING.md](SCRIPTING.md) |
 | Multijoueur de haut niveau : `NetSync` (transform interpolé, champs), propriétaires, apparitions réseau (joueurs arrivés en cours), RPC avec permissions, gros messages fragmentés, découverte en réseau local | ✅ | `net::Replicator`, [NETWORK.md](NETWORK.md) |
-| Liaisons Luau / typage | ⬜ | à planifier |
+| Typage graduel des scripts : annotations `---@param` / `---@return` / `---@type` (syntaxe LuaLS) vérifiées dans l'éditeur (arguments, nombre d'arguments, retours, variables typées) | ✅ | `script/TypeCheck` ; branché sur `lint` ; test unitaire |
+| Liaisons Luau | ⬜ | à planifier |
 
 ## Phase 7 — Animation, audio, UI 🟡 (audio, interface et animation de propriétés terminés ; squelettes, effets audio et widgets avancés à venir)
 

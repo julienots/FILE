@@ -80,7 +80,7 @@ bool isImageFile(const std::string& name) {
     std::string ext = std::filesystem::path(name).extension().string();
     std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     return ext == ".png" || ext == ".jpg" || ext == ".jpeg" || ext == ".tga" || ext == ".bmp" || ext == ".psd" ||
-           ext == ".gif" || ext == ".hdr";
+           ext == ".gif" || ext == ".hdr" || ext == ".webp" || ext == ".svg";
 }
 
 bool isPrefabFile(const std::string& name) { return std::filesystem::path(name).extension() == prefab::kExtension; }

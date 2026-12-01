@@ -93,6 +93,16 @@ public:
 /// Packs an RGBA color (0..1, sRGB) into the RGBA8 vertex format of sprites and overlays.
 u32 packColor(math::Vec4 color);
 
+/// Level of detail for an object covering `screen` (its radius / half the view height, times the
+/// LOD bias) with `lodCount` simplified levels: 0 = full detail, switches at 0.25, 0.12, 0.06.
+/// With `crossFade`, within 15 % of a switch `blend` (0..1) is the share of `level` and
+/// `level + 1` fills the rest (drawn with complementary stipples); outside, blend = 0.
+struct LodChoice {
+    usize level = 0;
+    float blend = 0.0f;
+};
+LodChoice chooseLod(float screen, usize lodCount, bool crossFade);
+
 struct RenderStats {
     u32 drawCalls = 0;
     u64 triangles = 0;
@@ -117,6 +127,7 @@ struct RenderStats {
     u32 spotShadows = 0;     ///< Spot lights with a shadow map this frame (at most 2).
     u32 pointShadows = 0;    ///< Point lights with cube shadows this frame (at most 1).
     u32 lodMeshes = 0;       ///< Meshes drawn with a simplified level of detail.
+    u32 lodCrossFades = 0;   ///< Meshes drawn with two levels of detail cross-fading (or fading out).
     u32 shadowedLights2D = 0;  ///< 2D lights with shadows this frame.
     u32 occluderEdges2D = 0;   ///< Occluder edges tested by them.
     u32 rangeCulled = 0;     ///< Meshes hidden by their visibility range.

@@ -709,7 +709,7 @@ std::set<std::string> usedAssets(const Project& project) {
         if (ext == ".gltf" || ext == ".glb" || ext == ".obj" || ext == ".fbx")
             for (const auto& e : fs::directory_iterator(file.parent_path(), ec)) {
                 const std::string x = e.path().extension().string();
-                if (x == ".png" || x == ".jpg" || x == ".jpeg" || x == ".bin" || x == ".mtl" || x == ".tga" || x == ".ktx2")
+                if (x == ".png" || x == ".jpg" || x == ".jpeg" || x == ".bin" || x == ".mtl" || x == ".tga" || x == ".ktx2" || x == ".webp")
                     add(fs::relative(e.path(), assets, ec).generic_string());
             }
     };
@@ -727,7 +727,7 @@ std::set<std::string> usedAssets(const Project& project) {
         queue.pop_back();
         const std::string ext = file.extension().string();
         // Images, sounds and models carry no references (models: siblings handled above).
-        if (ext == ".png" || ext == ".jpg" || ext == ".jpeg" || ext == ".hdr" || ext == ".wav" || ext == ".ogg" || ext == ".mp3" || ext == ".flac" ||
+        if (ext == ".png" || ext == ".jpg" || ext == ".jpeg" || ext == ".hdr" || ext == ".webp" || ext == ".wav" || ext == ".ogg" || ext == ".mp3" || ext == ".flac" ||
             ext == ".glb" || ext == ".bin" || ext == ".ttf" || ext == ".otf")
             continue;
         auto text = readAll(file);
@@ -768,7 +768,7 @@ u32 compressTexturesInFolder(const fs::path& assetsDir, const std::string& exclu
         if (!it->is_regular_file()) continue;
         std::string ext = it->path().extension().string();
         for (char& c : ext) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-        if (ext != ".png" && ext != ".jpg" && ext != ".jpeg" && ext != ".tga" && ext != ".bmp") continue;
+        if (ext != ".png" && ext != ".jpg" && ext != ".jpeg" && ext != ".tga" && ext != ".bmp" && ext != ".webp" && ext != ".svg") continue;
         const std::string rel = fs::relative(it->path(), assetsDir, ec).generic_string();
         if (std::any_of(excludes.begin(), excludes.end(), [&](const std::string& p) { return exportPatternMatch(p, rel); })) continue;
         images.push_back(it->path());

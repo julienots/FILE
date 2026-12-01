@@ -1019,6 +1019,83 @@ TEST_CASE("automatic LOD of imported models: simplified far away, full near, bia
     CHECK(gpu().device->validationErrorCount() == 0);
 }
 
+TEST_CASE("stipple fades: visibility range fade dissolves a mesh; LOD cross-fade draws two levels with no hole") {
+    Render3DFixture f;
+    f.camera({0, 0, 5}, {0, 0, 0});
+    f.darkEnvironment().ambientIntensity = 1.0f;
+    auto covered = [&] {  // lit pixels (black background)
+        int n = 0;
+        for (u32 y = 0; y < kHeight; ++y)
+            for (u32 x = 0; x < kWidth; ++x) {
+                const Rgba p = pixel(*gpu().device, x, y);
+                n += (p.r + p.g + p.b) > 30 ? 1 : 0;
+            }
+        return n;
+    };
+    const auto cube = f.mesh(PrimitiveMesh::Cube, {0, 0, 0}, Vec3{2.0f}, {0.9f, 0.9f, 0.9f, 1});
+    auto& mr = f.scene.registry().get<MeshRendererComponent>(cube);
+    f.frame();
+    const int full = covered();
+    REQUIRE(full > 200);
+    CHECK(f.renderer.stats().lodCrossFades == 0);
+    // Range 6 m, fade over the last 2 m; the cube's center is 5 m away: half dissolved.
+    mr.visibilityRange = 6.0f;
+    mr.visibilityFade = 2.0f;
+    f.frame();
+    CHECK(f.renderer.stats().lodCrossFades == 1);
+    const int half = covered();
+    CHECK_MESSAGE(half > full * 35 / 100, half, " of ", full);
+    CHECK_MESSAGE(half < full * 65 / 100, half, " of ", full);
+    mr.visibilityFade = 0.5f;  // fade band 5.5 .. 6 m: fully visible at 5 m
+    f.frame();
+    CHECK(covered() == full);
+    CHECK(f.renderer.stats().lodCrossFades == 0);
+    f.scene.destroyEntity(cube);
+
+    // LOD cross-fade: walk the tree away and find a frame in a switch band. Both levels are drawn
+    // (more triangles than either alone) and their stipples complete each other (no holes).
+    std::filesystem::copy_file(std::filesystem::path(AGR_TEST_TEMPLATE_ASSETS) / "games" / "duel" / "tree.glb", f.root / "tree.glb");
+    const auto tree = f.scene.createEntity("Tree");
+    auto& tmr = f.scene.registry().emplace<MeshRendererComponent>(tree);
+    tmr.model = "assets://tree.glb";
+    f.settle();
+    auto& t = f.scene.registry().get<TransformComponent>(tree);
+    bool found = false;
+    for (float z = -2.0f; z > -80.0f && !found; z -= 0.5f) {
+        t.position = {0, -1.5f, z};
+        tmr.lodCrossFade = true;
+        f.frame();
+        if (f.renderer.stats().lodCrossFades != 1) continue;
+        found = true;
+        const u64 fadeTriangles = f.renderer.stats().triangles;
+        const int fadeCover = covered();
+        tmr.lodCrossFade = false;  // the same place without cross-fade: one level, popping
+        f.frame();
+        CHECK(f.renderer.stats().lodCrossFades == 0);
+        CHECK(fadeTriangles > f.renderer.stats().triangles);
+        const int popCover = covered();
+        CHECK_MESSAGE(fadeCover >= popCover * 85 / 100, fadeCover, " vs ", popCover);  // no stipple holes
+    }
+    CHECK(found);
+    CHECK(gpu().device->validationErrorCount() == 0);
+}
+
+TEST_CASE("chooseLod: levels by screen size, cross-fade bands at each switch") {
+    CHECK(chooseLod(0.5f, 3, true).level == 0);
+    CHECK(chooseLod(0.5f, 3, true).blend == 0.0f);
+    CHECK(chooseLod(0.2f, 3, false).level == 1);
+    CHECK(chooseLod(0.01f, 3, false).level == 3);
+    CHECK(chooseLod(0.01f, 1, false).level == 1);  // only one simplified level
+    const LodChoice mid = chooseLod(0.25f, 3, true);  // right on the first switch: half and half
+    CHECK(mid.level == 0);
+    CHECK(mid.blend == doctest::Approx(0.5f).epsilon(0.02));
+    CHECK(chooseLod(0.25f * 1.14f, 3, true).blend > 0.9f);   // near the detailed side
+    CHECK(chooseLod(0.25f * 0.86f, 3, true).blend < 0.1f);   // near the simplified side
+    CHECK(chooseLod(0.12f, 3, true).level == 1);
+    CHECK(chooseLod(0.06f, 1, true).blend == 0.0f);  // no level 2 to fade to
+    CHECK(chooseLod(0.12f, 3, false).blend == 0.0f);
+}
+
 TEST_CASE("occlusion culling: objects behind an occluder are not drawn, shadows and picture unchanged") {
     Render3DFixture f;
     f.camera({0, 1.5f, 8}, {0, 1.5f, 0});
