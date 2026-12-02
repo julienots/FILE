@@ -1186,7 +1186,7 @@ TEST_CASE("CSG block under the editor templates' sky and sun is lit like a built
             gpu().device->endFrame();
         }
         const Rgba cubeTop = f.at({3.0f, 1.5f, 0.0f});
-        MESSAGE("viewport target: cube top ", int(cubeTop.r), " ", int(cubeTop.g), " ", int(cubeTop.b));
+        MESSAGE("viewport target: cube top ", int(cubeTop.r), " ", int(cubeTop.g), " ", int(cubeTop.b), " alpha ", int(cubeTop.a));
         CHECK(cubeTop.r > 120);
         gpu().device->destroyRenderTarget(rt.value());
     }

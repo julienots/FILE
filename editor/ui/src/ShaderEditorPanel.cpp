@@ -327,7 +327,7 @@ void ShaderEditorPanel::draw(EditorShared& s, const MaterialPreview& preview) {
         if (const rhi::TextureHandle tex = preview.texture(s)) {
             const float w = std::min(ImGui::GetContentRegionAvail().x, 256.0f);
             const bool flip = s.device() && s.device()->info().renderTargetsFlipY;
-            ImGui::Image(ImTextureRef(ImGuiRenderer::toImTexture(tex)), {w, w}, {0, flip ? 1.0f : 0.0f}, {1, flip ? 0.0f : 1.0f});
+            ImGui::Image(ImTextureRef(ImGuiRenderer::toImTextureOpaque(tex)), {w, w}, {0, flip ? 1.0f : 0.0f}, {1, flip ? 0.0f : 1.0f});
         }
         ImGui::TextDisabled("Aperçu : paramètres par défaut");
         ImGui::Separator();

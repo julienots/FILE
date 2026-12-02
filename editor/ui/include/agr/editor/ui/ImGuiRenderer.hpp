@@ -25,15 +25,20 @@ public:
     static ImTextureID toImTexture(rhi::TextureHandle h) {
         return h ? (static_cast<ImTextureID>(h.generation) << 32) | h.index : ImTextureID_Invalid;
     }
+    /// A rendered scene shown opaque: its alpha channel is ignored (the 3D renderer stores data
+    /// there, e.g. the reflectance of opaque surfaces for screen-space reflections).
+    static ImTextureID toImTextureOpaque(rhi::TextureHandle h) { return h ? (toImTexture(h) | kOpaqueBit) : ImTextureID_Invalid; }
     static rhi::TextureHandle fromImTexture(ImTextureID id) {
-        return rhi::TextureHandle{static_cast<u32>(id & 0xFFFFFFFFu), static_cast<u32>(id >> 32)};
+        return rhi::TextureHandle{static_cast<u32>(id & 0xFFFFFFFFu), static_cast<u32>((id & ~kOpaqueBit) >> 32)};
     }
+    static constexpr ImTextureID kOpaqueBit = ImTextureID(1) << 63;
 
 private:
     void updateTexture(ImTextureData* tex);
 
     rhi::Device& m_device;
     rhi::PipelineHandle m_pipeline;
+    rhi::PipelineHandle m_opaquePipeline;  ///< Textures flagged opaque: texture alpha ignored.
     rhi::BufferHandle m_vertices, m_indices, m_uniforms;
     usize m_vertexCapacity = 0, m_indexCapacity = 0;
     std::vector<ImDrawVert> m_vertexStaging;

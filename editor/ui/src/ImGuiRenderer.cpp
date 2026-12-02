@@ -30,7 +30,13 @@ uniform sampler2D u_texture;
 in vec2 v_uv;
 in vec4 v_color;
 layout(location = 0) out vec4 o_color;
-void main() { o_color = v_color * texture(u_texture, v_uv); }
+void main() {
+#ifdef AGR_OPAQUE_TEXTURE
+    o_color = vec4(v_color.rgb * texture(u_texture, v_uv).rgb, v_color.a);
+#else
+    o_color = v_color * texture(u_texture, v_uv);
+#endif
+}
 )";
 
 static_assert(sizeof(ImDrawIdx) == 2, "AGR's ImGui renderer expects 16-bit indices");
@@ -39,6 +45,7 @@ static_assert(sizeof(ImDrawIdx) == 2, "AGR's ImGui renderer expects 16-bit indic
 
 ImGuiRenderer::~ImGuiRenderer() {
     m_device.destroyPipeline(m_pipeline);
+    m_device.destroyPipeline(m_opaquePipeline);
     m_device.destroyBuffer(m_vertices);
     m_device.destroyBuffer(m_indices);
     m_device.destroyBuffer(m_uniforms);
@@ -61,6 +68,12 @@ Status ImGuiRenderer::initialize() {
     auto pipe = m_device.createPipeline(p);
     if (!pipe) return pipe.error();
     m_pipeline = pipe.value();
+    p.debugName = "agr.editor.imgui.opaque";
+    const std::string opaqueFragment = std::string("#define AGR_OPAQUE_TEXTURE 1\n") + kFragment;
+    p.shader = {kVertex, opaqueFragment.c_str()};
+    auto opaque = m_device.createPipeline(p);
+    if (!opaque) return opaque.error();
+    m_opaquePipeline = opaque.value();
     auto ubo = m_device.createBuffer({rhi::BufferUsage::Uniform, rhi::BufferMemory::Dynamic, 256, nullptr, "agr.editor.imgui.ubo"});
     if (!ubo) return ubo.error();
     m_uniforms = ubo.value();
@@ -164,6 +177,7 @@ void ImGuiRenderer::render(ImDrawData* data, bool clear) {
         m_device.bindUniformBuffer(0, m_uniforms, 0, sizeof st);
         const ImVec2 scale = data->FramebufferScale;
         u32 vtxBase = 0, idxBase = 0;
+        bool boundOpaque = false;
         for (const ImDrawList* list : data->CmdLists) {
             for (const ImDrawCmd& cmd : list->CmdBuffer) {
                 if (cmd.UserCallback) {
@@ -178,6 +192,14 @@ void ImGuiRenderer::render(ImDrawData* data, bool clear) {
                 // RHI scissors use a bottom-left origin.
                 m_device.setScissor(true, static_cast<i32>(x0), static_cast<i32>(static_cast<float>(fbH) - y1),
                                     static_cast<u32>(x1 - x0), static_cast<u32>(y1 - y0));
+                const bool opaque = (cmd.GetTexID() & kOpaqueBit) != 0;
+                if (opaque != boundOpaque) {  // switch pipelines (bindings set again after the switch)
+                    m_device.bindPipeline(opaque ? m_opaquePipeline : m_pipeline);
+                    m_device.bindVertexBuffer(m_vertices);
+                    m_device.bindIndexBuffer(m_indices, rhi::IndexType::U16);
+                    m_device.bindUniformBuffer(0, m_uniforms, 0, sizeof st);
+                    boundOpaque = opaque;
+                }
                 m_device.bindTexture(0, fromImTexture(cmd.GetTexID()));
                 m_device.drawIndexed(cmd.ElemCount, idxBase + cmd.IdxOffset, static_cast<i32>(vtxBase + cmd.VtxOffset));
             }

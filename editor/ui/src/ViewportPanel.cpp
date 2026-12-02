@@ -1195,7 +1195,7 @@ void ViewportPanel::draw(EditorShared& s, const FrameTime& time) {
 
     const rhi::TextureHandle tex = texture(s);
     const bool flip = s.device() && s.device()->info().renderTargetsFlipY;
-    if (tex) ImGui::Image(ImTextureRef(ImGuiRenderer::toImTexture(tex)), size, {0, flip ? 1.0f : 0.0f}, {1, flip ? 0.0f : 1.0f});
+    if (tex) ImGui::Image(ImTextureRef(ImGuiRenderer::toImTextureOpaque(tex)), size, {0, flip ? 1.0f : 0.0f}, {1, flip ? 0.0f : 1.0f});
     else ImGui::Dummy(size);
     const bool hovered = ImGui::IsItemHovered();
 

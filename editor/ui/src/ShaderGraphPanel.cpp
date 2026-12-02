@@ -229,7 +229,7 @@ void ShaderGraphPanel::draw(EditorShared& s, const MaterialPreview& preview) {
     if (const rhi::TextureHandle tex = preview.texture(s)) {
         const float w = std::min(ImGui::GetContentRegionAvail().x, 256.0f);
         const bool flip = s.device() && s.device()->info().renderTargetsFlipY;
-        ImGui::Image(ImTextureRef(ImGuiRenderer::toImTexture(tex)), {w, w}, {0, flip ? 1.0f : 0.0f}, {1, flip ? 0.0f : 1.0f});
+        ImGui::Image(ImTextureRef(ImGuiRenderer::toImTextureOpaque(tex)), {w, w}, {0, flip ? 1.0f : 0.0f}, {1, flip ? 0.0f : 1.0f});
     }
     for (const std::string& e : m_result.errors) ImGui::TextColored(palette::toVec4(palette::kError), "%s", e.c_str());
     for (const auto& d : m_status.diagnostics) ImGui::TextColored(palette::toVec4(palette::kError), "GPU : %s", d.message.c_str());

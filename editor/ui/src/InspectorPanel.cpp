@@ -1065,7 +1065,7 @@ void InspectorPanel::drawMaterialAsset(EditorShared& s, const MaterialPreview& p
         const float w = std::min(ImGui::GetContentRegionAvail().x, 220.0f);
         const bool flip = s.device() && s.device()->info().renderTargetsFlipY;
         ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (ImGui::GetContentRegionAvail().x - w) * 0.5f);
-        ImGui::Image(ImTextureRef(ImGuiRenderer::toImTexture(tex)), {w, w}, {0, flip ? 1.0f : 0.0f}, {1, flip ? 0.0f : 1.0f});
+        ImGui::Image(ImTextureRef(ImGuiRenderer::toImTextureOpaque(tex)), {w, w}, {0, flip ? 1.0f : 0.0f}, {1, flip ? 0.0f : 1.0f});
     }
     MaterialData& m = m_material;
     bool changed = false, commit = false;
