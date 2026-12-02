@@ -200,7 +200,7 @@ private:
         std::string path;
         std::string sceneName;
         std::vector<u8> scene;  ///< Binary snapshot (inactive tabs).
-        UndoStack undo;
+        UndoStack undo = UndoStack();  // explicit default constructor: named, so Tab{} stays valid on Clang
         std::vector<Uuid> selection;
         EditorCamera camera;
         usize untitledId = 0;   ///< Stable number of an unsaved scene (its autosave file).
