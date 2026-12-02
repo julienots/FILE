@@ -7,6 +7,9 @@
 #include "agr/scene/DynamicMesh.hpp"
 #include "agr/twod/Csg.hpp"
 #include "agr/twod/Paths.hpp"
+#include "agr/render/Shapes2D.hpp"
+#include "agr/physics3d/Physics3DComponents.hpp"
+#include "agr/physics3d/Physics3DWorld.hpp"
 
 using namespace agr;
 using math::Vec3;
@@ -157,6 +160,84 @@ TEST_CASE("CSG roots build a mesh from their children, rebuilt only when somethi
     s.registry().get<TransformComponent>(hole).position = {1, 0, 0};
     CHECK(updateCsg(s) == 1);
     CHECK(s.registry().get<DynamicMeshComponent>(root).version == version + 1);
+}
+
+TEST_CASE("CSG collision: a Mesh collider uses the block's mesh; a ball lands on it and falls through the hole") {
+    registerCsgComponents();
+    registerRenderComponents();
+    registerPhysics3DComponents();
+    Scene s;
+    const auto floor = s.createEntity("Floor");
+    s.registry().emplace<CsgShapeComponent>(floor).size = {8, 1, 8};
+    s.registry().emplace<ColliderComponent>(floor).shape = ColliderShape3D::Mesh;  // static: no RigidBody
+    const auto hole = s.createEntity("Hole", floor);
+    auto& h = s.registry().emplace<CsgShapeComponent>(hole);
+    h.operation = CsgShapeComponent::Operation::Subtract;
+    h.size = {2, 3, 2};
+    s.registry().get<TransformComponent>(hole).position = {2, 0, 2};
+    auto ball = [&](const char* name, Vec3 p) {
+        const auto e = s.createEntity(name);
+        s.registry().get<TransformComponent>(e).position = p;
+        s.registry().emplace<RigidBodyComponent>(e).type = BodyType3D::Dynamic;
+        auto& c = s.registry().emplace<ColliderComponent>(e);
+        c.shape = ColliderShape3D::Sphere;
+        c.radius = 0.3f;
+        return e;
+    };
+    const auto onSolid = ball("OnSolid", {-2, 3, -2});
+    const auto overHole = ball("OverHole", {2, 3, 2});
+    s.updateTransforms();
+    REQUIRE(updateCsg(s) == 1);
+    Physics3DWorld physics;
+    for (int i = 0; i < 180; ++i) {
+        physics.step(s, 1.0f / 60.0f);
+        s.updateTransforms();
+    }
+    const float ySolid = s.registry().get<TransformComponent>(onSolid).position.y;
+    const float yHole = s.registry().get<TransformComponent>(overHole).position.y;
+    CHECK(ySolid == doctest::Approx(0.8f).epsilon(0.05));  // floor top 0.5 + radius 0.3
+    CHECK(yHole < -1.0f);                                     // through the hole
+    // Moving the hole rebuilds both the mesh and its collision.
+    s.registry().get<TransformComponent>(hole).position = {-2, 0, -2};
+    s.updateTransforms();
+    REQUIRE(updateCsg(s) == 1);
+    for (int i = 0; i < 120; ++i) {
+        physics.step(s, 1.0f / 60.0f);
+        s.updateTransforms();
+    }
+    CHECK(s.registry().get<TransformComponent>(onSolid).position.y < -1.0f);  // its support is gone
+}
+
+TEST_CASE("Polygon2D triangulation: concave polygons, either winding, exact area; Line2D miter joins") {
+    auto area = [](const std::vector<Vec3>& p, const std::vector<u32>& t) {
+        double a = 0.0;
+        for (usize i = 0; i + 2 < t.size(); i += 3) {
+            const Vec3 &x = p[t[i]], &y = p[t[i + 1]], &z = p[t[i + 2]];
+            a += std::abs((y.x - x.x) * (z.y - x.y) - (y.y - x.y) * (z.x - x.x)) * 0.5;
+        }
+        return a;
+    };
+    const std::vector<Vec3> L = {{-2, -1, 0}, {2, -1, 0}, {2, 1, 0}, {0, 1, 0}, {0, 0, 0}, {-2, 0, 0}};  // area 4 + 2
+    auto t = triangulatePolygon(L);
+    CHECK(t.size() == 12);  // n - 2 triangles
+    CHECK(area(L, t) == doctest::Approx(6.0));
+    std::vector<Vec3> rev(L.rbegin(), L.rend());  // clockwise
+    CHECK(area(rev, triangulatePolygon(rev)) == doctest::Approx(6.0));
+    // No triangle covers the notch (the concave corner region).
+    for (usize i = 0; i + 2 < t.size(); i += 3) {
+        const Vec3 c = (L[t[i]] + L[t[i + 1]] + L[t[i + 2]]) * (1.0f / 3.0f);
+        CHECK_FALSE((c.x < -0.05f && c.y > 0.05f));
+    }
+    CHECK(triangulatePolygon({{0, 0, 0}, {1, 0, 0}, {2, 0, 0}}).empty());  // flat
+    // Line: a right angle, width 0.2: the corner offset is a miter (0.1 * sqrt 2), not a gap.
+    const auto q = lineQuads({{0, 0, 0}, {2, 0, 0}, {2, 2, 0}}, 0.2f, false);
+    REQUIRE(q.size() == 2);
+    CHECK(near(q[0][1], q[1][0]));  // the two segments share their corner points
+    CHECK(near(q[0][2], q[1][3]));
+    CHECK(math::length(q[0][2] - Vec3{2, 0, 0}) == doctest::Approx(0.1f * std::sqrt(2.0f)).epsilon(0.01));
+    const auto smooth = linePolyline({{0, 0, 0}, {1, 1, 0}, {2, 0, 0}}, false, true);
+    CHECK(smooth.size() > 3);
+    CHECK(near(smooth.back(), {2, 0, 0}));
 }
 
 }

@@ -282,6 +282,12 @@ struct Physics3DWorld::Impl {
         }
         return {model, std::max(index, 0)};
     }
+    struct DynamicCollision {
+        std::shared_ptr<const CollisionMesh> mesh;
+        u32 version = 0;
+        u64 generation = 0;
+    };
+    std::unordered_map<u64, DynamicCollision> dynamicMeshes;  // by entity: DynamicMesh colliders
     std::shared_ptr<const CollisionMesh> loadMesh(const std::string& model, i32 index, const std::string& owner) {
         std::shared_ptr<const CollisionMesh> mesh = meshSource && !model.empty() ? meshSource(model, index) : nullptr;
         if ((!mesh || mesh->indices.size() < 3) && meshWarnings.insert(model + "#" + std::to_string(index)).second)
@@ -901,7 +907,19 @@ struct Physics3DWorld::Impl {
                 const Pose rel = c == o ? Pose{Vec3{0.0f}, Quat::identity(), op.scale} : poseOf(frameInv * s.worldMatrix(c));
                 const ColliderComponent& col = reg.get<ColliderComponent>(c);
                 std::shared_ptr<const CollisionMesh> mesh;
-                if (col.shape == ColliderShape3D::Mesh || col.shape == ColliderShape3D::Convex) {
+                const auto* dyn = col.model.empty() ? reg.tryGet<DynamicMeshComponent>(c) : nullptr;
+                if ((col.shape == ColliderShape3D::Mesh || col.shape == ColliderShape3D::Convex) && dyn && !dyn->worldSpace && dyn->indices.size() >= 3) {
+                    // Procedural geometry (CSG block-outs): the entity's dynamic mesh, rebuilt with it.
+                    auto& cached = dynamicMeshes[c.packed()];
+                    if (!cached.mesh || cached.version != dyn->version || cached.generation != s.generation()) {
+                        auto cm = std::make_shared<CollisionMesh>();
+                        cm->positions = dyn->positions;
+                        cm->indices = dyn->indices;
+                        cached = {std::move(cm), dyn->version, s.generation()};
+                    }
+                    mesh = cached.mesh;
+                    h = mix(h, 0xD1A3ull ^ (static_cast<u64>(dyn->version) << 1) ^ reinterpret_cast<u64>(mesh.get()));
+                } else if (col.shape == ColliderShape3D::Mesh || col.shape == ColliderShape3D::Convex) {
                     const auto [model, index] = meshOf(s, c, col);
                     mesh = loadMesh(model, index, s.nameOf(c));
                     h = mix(h, std::hash<std::string>{}(model));
@@ -920,6 +938,7 @@ struct Physics3DWorld::Impl {
             }
             auto it = bodies.find(key);
             if (it != bodies.end() && it->second.hash == h) continue;
+            const bool rebuilt = it != bodies.end();
             Vec3 keepVel{}, keepAng{};
             bool keep = false;
             if (it != bodies.end()) {
@@ -1049,6 +1068,13 @@ struct Physics3DWorld::Impl {
             if (body.id.IsInvalid()) {
                 AGR_LOG_ERROR("Physics3D", "too many bodies: '{}' has no physics", s.nameOf(o));
                 continue;
+            }
+            if (rebuilt) {
+                // The shape changed (e.g. a CSG block was cut): bodies resting on it may have lost
+                // their support, and sleeping bodies would float. Wake everything around it.
+                JPH::AABox box = bi.GetTransformedShape(body.id).GetWorldSpaceBounds();
+                box.ExpandBy(JPH::Vec3::sReplicate(0.5f));
+                bi.ActivateBodiesInAABox(box, {}, {});
             }
             body.lastPosition = op.position;
             body.lastRotation = op.rotation;

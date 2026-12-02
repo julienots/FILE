@@ -26,6 +26,7 @@
 #include "agr/twod/SpriteAnimator.hpp"
 #include "agr/twod/TilemapEditing.hpp"
 #include "agr/twod/Paths.hpp"
+#include "agr/render/Shapes2D.hpp"
 #include "agr/twod/Csg.hpp"
 
 namespace agr::editor {
@@ -77,6 +78,8 @@ const char* createKindName(CreateKind kind) {
         case CreateKind::SoftBall: return "Soft Ball";
         case CreateKind::Path: return "Path";
         case CreateKind::CsgBox: return "CSG";
+        case CreateKind::Line2D: return "Line 2D";
+        case CreateKind::Polygon2D: return "Polygon 2D";
     }
     return "Entity";
 }
@@ -736,6 +739,20 @@ ecs::Entity EditorContext::create(CreateKind kind, ecs::Entity parent) {
             }
             break;
         }
+        case CreateKind::Line2D:
+        case CreateKind::Polygon2D: {
+            // Points are child entities: a zigzag line, or a concave "L" polygon (ground and a step).
+            const bool line = kind == CreateKind::Line2D;
+            if (line) reg.emplace<Line2DComponent>(e);
+            else reg.emplace<Polygon2DComponent>(e);
+            const std::vector<math::Vec3> pts = line ? std::vector<math::Vec3>{{-2, 0, 0}, {-0.7f, 1, 0}, {0.7f, 0, 0}, {2, 1, 0}}
+                                                     : std::vector<math::Vec3>{{-2, -1, 0}, {2, -1, 0}, {2, 1, 0}, {0, 1, 0}, {0, 0, 0}, {-2, 0, 0}};
+            for (usize i = 0; i < pts.size(); ++i) {
+                const ecs::Entity p = s.createEntity("Point " + std::to_string(i + 1), e);
+                reg.get<TransformComponent>(p).position = pts[i];
+            }
+            break;
+        }
         case CreateKind::CsgBox: {
             // Under another CSG shape: an operand that cuts it (subtract); otherwise a new root
             // block with its mesh renderer.
@@ -746,6 +763,7 @@ ecs::Entity EditorContext::create(CreateKind kind, ecs::Entity parent) {
                 c.size = {1.0f, 3.0f, 1.0f};
             } else {
                 c.size = {4.0f, 2.0f, 4.0f};
+                reg.emplace<ColliderComponent>(e).shape = ColliderShape3D::Mesh;  // walkable block-out (static)
                 auto& mr = reg.emplace<MeshRendererComponent>(e);
                 mr.color = {0.75f, 0.75f, 0.78f, 1.0f};
                 mr.roughness = 0.9f;

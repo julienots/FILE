@@ -2,9 +2,13 @@
 
 Produite par `agr_editor --api-reference docs/API.md` à partir du moteur lui-même : la liste est toujours celle du code. Guides : [SCRIPTING.md](SCRIPTING.md), [ARCHITECTURE.md](ARCHITECTURE.md).
 
-## Composants (79, 784 champs)
+## Composants (84, 813 champs)
 
-**2D** : [Bone2D](#Bone2D), [ChainIK2D](#ChainIK2D), [Light2D](#Light2D), [LightOccluder2D](#LightOccluder2D), [Parallax](#Parallax), [ParticleEmitter2D](#ParticleEmitter2D), [Skeleton2D](#Skeleton2D), [Skin2D](#Skin2D), [SpriteAnimator](#SpriteAnimator), [Tilemap](#Tilemap), [TwoBoneIK2D](#TwoBoneIK2D)
+**2D** : [Bone2D](#Bone2D), [ChainIK2D](#ChainIK2D), [Light2D](#Light2D), [LightOccluder2D](#LightOccluder2D), [Line2D](#Line2D), [Parallax](#Parallax), [ParticleEmitter2D](#ParticleEmitter2D), [Polygon2D](#Polygon2D), [Skeleton2D](#Skeleton2D), [Skin2D](#Skin2D), [SpriteAnimator](#SpriteAnimator), [Tilemap](#Tilemap), [TwoBoneIK2D](#TwoBoneIK2D)
+
+**2D / 3D** : [Path](#Path), [PathFollow](#PathFollow)
+
+**3D** : [CsgShape](#CsgShape)
 
 **Animation** : [Animator](#Animator), [ChainIK3D](#ChainIK3D), [LookAtIK3D](#LookAtIK3D), [TwoBoneIK3D](#TwoBoneIK3D)
 
@@ -88,6 +92,22 @@ Blocks 2D light: a box, or every non-empty cell of the entity's Tilemap.
 | `size` | vec2 |  |
 | `offset` | vec2 |  |
 
+### Line2D
+
+Line through the child entities (in order): ropes, laser beams, trails, outlines, roads.
+
+*2D*
+
+| Champ | Type | Détails |
+|---|---|---|
+| `width` | float | Thickness in world units ; plage 0 .. 100 |
+| `color` | color |  |
+| `closed` | bool | The last point joins the first |
+| `smooth` | bool | Curve through the points |
+| `sortingLayer` | int |  |
+| `orderInLayer` | int |  |
+| `visible` | bool |  |
+
 ### Parallax
 
 Scrolls this entity and its children slower or faster than the world (backgrounds).
@@ -155,6 +175,19 @@ Emits and simulates 2D particles (fire, smoke, sparks, magic...).
 | `orderInLayer` | int |  |
 | `seed` | uint | 0 = random, otherwise reproducible |
 | `gpu` | bool | Simulated on the GPU: hundreds of thousands of particles; no curves, collisions, attractors, lit, sorting layer |
+
+### Polygon2D
+
+Filled polygon through the child entities (convex or concave): platforms, backgrounds, zones.
+
+*2D*
+
+| Champ | Type | Détails |
+|---|---|---|
+| `color` | color |  |
+| `sortingLayer` | int |  |
+| `orderInLayer` | int |  |
+| `visible` | bool |  |
 
 ### Skeleton2D
 
@@ -236,6 +269,48 @@ On an upper bone (arm, thigh): turns it and its child bone so the child's tip re
 | `flipBend` | bool | Bend the other way (elbow / knee) |
 | `weight` | float | plage 0 .. 1 |
 | `enabled` | bool |  |
+
+### Path
+
+Curve through the child entities (in order): patrols, rails, moving platforms, camera paths.
+
+*2D / 3D*
+
+| Champ | Type | Détails |
+|---|---|---|
+| `closed` | bool | The last point joins the first |
+| `smooth` | bool | Curve through the points (Catmull-Rom); off = straight segments |
+| `samplesPerSegment` | uint | Precision of the curve ; plage 1 .. 128 |
+| `color` | color | Color in the editor |
+
+### PathFollow
+
+Moves the entity along a Path at a speed: loop, ping-pong or stop at the end, facing the motion.
+
+*2D / 3D*
+
+| Champ | Type | Détails |
+|---|---|---|
+| `path` | entity | Entity with a Path |
+| `speed` | float | World units per second (negative: backwards) |
+| `offset` | float | Distance travelled along the path |
+| `end` | enum | At the end of an open path ; valeurs : `Loop`, `PingPong`, `Stop` |
+| `orient` | enum | Turn toward the motion ; valeurs : `None`, `Face2D`, `Face3D` |
+| `active` | bool |  |
+
+### CsgShape
+
+Constructive solid geometry: boxes, spheres and cylinders combined (union, subtract, intersect) to block out levels.
+
+*3D*
+
+| Champ | Type | Détails |
+|---|---|---|
+| `shape` | enum | valeurs : `Box`, `Sphere`, `Cylinder` |
+| `operation` | enum | How this shape combines with its parent CsgShape (ignored on a root) ; valeurs : `Union`, `Subtract`, `Intersect` |
+| `size` | vec3 | Full size (sphere / cylinder: diameter on X and Z, height on Y) |
+| `segments` | uint | Smoothness of spheres and cylinders ; plage 3 .. 128 |
+| `uvScale` | float | Texture repeats per unit ; plage 0.01 .. 100 |
 
 ### Animator
 
@@ -928,6 +1003,8 @@ Draws a built-in mesh or a mesh of an imported model (glTF, OBJ, FBX) with PBR m
 | `visible` | bool |  |
 | `lodBias` | float | Automatic LOD of imported models: > 1 keeps detail longer, 0 = always full detail ; plage 0 .. 8 |
 | `visibilityRange` | float | Hidden beyond this distance from the camera, shadows included (0 = always drawn) ; plage 0 .. 100000 |
+| `visibilityFade` | float | Distance over which the mesh dissolves before its visibility range (0 = it pops) ; plage 0 .. 10000 |
+| `lodCrossFade` | bool | Levels of detail cross-fade (stipple) near each switch instead of popping |
 | `toon` | bool | Cartoon lighting for every material of the mesh: light bands, tinted shadows, rim light |
 | `outlineWidth` | float | Outline in pixels (0: the material's). Best on smooth meshes ; plage 0 .. 16 |
 | `outlineColor` | color |  |
@@ -1194,6 +1271,7 @@ Lua script: onStart, onUpdate, onFixedUpdate, onCollision, onTrigger, onDestroy.
 | `script` | asset | Lua file, e.g. assets://scripts/player.lua |
 | `properties` | string | Values of the script's properties (JSON) |
 | `enabled` | bool |  |
+| `connections` | string | Signal connections made in the editor |
 
 ### UIButton
 
@@ -1512,7 +1590,7 @@ Help text shown near the pointer when it rests on the element.
 
 Modules de `agr` (et leurs fonctions), puis les méthodes d'entité (`e:nom(...)`). Détails et exemples : [SCRIPTING.md](SCRIPTING.md).
 
-285 fonctions.
+296 fonctions.
 
 - `agr.after`
 - **`agr.audio`** : `addBusEffect`, `busEffectCount`, `busMuted`, `busParent`, `busVolume`, `clearBusEffects`, `createBus`, `generator`, `isPlaying`, `isRecording`, `play`, `push`, `queued`, `recordingLevel`, `setBusEffect`, `setBusMuted`, `setBusParent`, `setBusVolume`, `setPitch`, `setVolume`, `spectrum`, `startMicrophone`, `startRecording`, `stop`, `stopMicrophone`, `stopRecording`
@@ -1527,6 +1605,7 @@ Modules de `agr` (et leurs fonctions), puis les méthodes d'entité (`e:nom(...)
 - **`agr.file`** : `exists`, `read`, `write`
 - `agr.find`
 - **`agr.fx`** : `burst`, `fade`, `flash`, `hitStop`, `popup`, `shake`
+- **`agr.game`** : `delete`, `exists`, `load`, `save`
 - `agr.globals`
 - `agr.group`
 - **`agr.http`** : `cancel`, `get`, `pending`, `post`, `progress`, `request`
@@ -1544,6 +1623,7 @@ Modules de `agr` (et leurs fonctions), puis les méthodes d'entité (`e:nom(...)
 - **`agr.net`** : `advertise`, `broadcast`, `despawn`, `discover`, `encrypted`, `games`, `host`, `id`, `join`, `joinError`, `leave`, `peers`, `ping`, `poll`, `port`, `positionAt`, `role`, `send`, `sender`, `setCompression`, `setController`, `setEncryption`, `setOwner`, `setPassword`, `setTransport`, `setVisible`, `spawn`, `stats`, `stopDiscovery`, `time`, `viewTime`
 - **`agr.physics2d`** : `castBox`, `castCircle`, `gravity`, `layer`, `mask`, `overlapBox`, `overlapCircle`, `raycast`, `setGravity`
 - **`agr.physics3d`** : `castSphere`, `layer`, `mask`, `overlapBox`, `overlapSphere`, `raycast`, `setGravity`
+- **`agr.procgen`** : `caves`, `dungeon`, `wfc`
 - **`agr.profile`** : `begin`, `finish`
 - **`agr.rewind`** : `available`, `capture`, `ghostPlaying`, `isRewinding`, `playGhost`, `setSpeed`, `start`, `stop`
 - **`agr.save`** : `clear`, `flush`, `get`, `has`, `remove`, `set`
@@ -1571,4 +1651,4 @@ Modules de `agr` (et leurs fonctions), puis les méthodes d'entité (`e:nom(...)
 - **`agr.ws`** : `close`, `connect`, `send`, `state`
 - **`agr.wsserver`** : `broadcast`, `clients`, `close`, `listen`, `poll`, `send`
 
-**Méthodes d'entité** (62) : `add`, `addToGroup`, `applyForce`, `applyImpulse`, `children`, `connect`, `currentState`, `destroy`, `disconnect`, `emit`, `find`, `forward`, `get`, `getParameter`, `groundNormal`, `groups`, `has`, `inGroup`, `isActive`, `isGrounded`, `isOwner`, `isSoundPlaying`, `isValid`, `jointValue`, `key`, `layerWeight`, `name`, `navigateTo`, `navigationPath`, `navigationStatus`, `netInput`, `owner`, `parent`, `playSound`, `playState`, `position`, `remove`, `removeFromGroup`, `rotate`, `rotation`, `rpc`, `rpcTo`, `scale`, `script`, `set`, `setActive`, `setAngularVelocity`, `setLayerWeight`, `setName`, `setParameter`, `setPosition`, `setRotation`, `setScale`, `setText`, `setTrigger`, `setVelocity`, `stopNavigation`, `stopSound`, `text`, `translate`, `velocity`, `worldPosition`
+**Méthodes d'entité** (66) : `add`, `addToGroup`, `applyForce`, `applyImpulse`, `children`, `connect`, `currentState`, `destroy`, `disconnect`, `emit`, `find`, `forward`, `get`, `getParameter`, `groundNormal`, `groups`, `has`, `inGroup`, `isActive`, `isGrounded`, `isOwner`, `isSoundPlaying`, `isValid`, `jointValue`, `key`, `layerWeight`, `name`, `navigateTo`, `navigationPath`, `navigationStatus`, `netInput`, `owner`, `parent`, `playSound`, `playState`, `position`, `remove`, `removeFromGroup`, `rotate`, `rotation`, `rpc`, `rpcTo`, `scale`, `script`, `set`, `setActive`, `setAngularVelocity`, `setLayerWeight`, `setName`, `setParameter`, `setPosition`, `setRotation`, `setScale`, `setText`, `setTile`, `setTiles`, `setTrigger`, `setVelocity`, `stopNavigation`, `stopSound`, `text`, `tile`, `tilemapSize`, `translate`, `velocity`, `worldPosition`

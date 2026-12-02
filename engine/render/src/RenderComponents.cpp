@@ -1,3 +1,4 @@
+#include "agr/render/Shapes2D.hpp"
 #include "agr/render/RenderComponents.hpp"
 
 #include <algorithm>
@@ -159,6 +160,7 @@ i32 TileRules::resolve(const TilemapComponent& tm, u32 x, u32 y, double time) co
 
 void registerRenderComponents() {
     auto& reg = ComponentRegistry::instance();
+    registerShape2DComponents();
     if (reg.find<CameraComponent>()) return;
 
     reg.add<CameraComponent>("Camera")

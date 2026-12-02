@@ -1,5 +1,6 @@
 #include "agr/render/Renderer.hpp"
 #include "agr/render/Skin2D.hpp"
+#include "agr/render/Shapes2D.hpp"
 #include "agr/core/Profiler.hpp"
 #include <optional>
 
@@ -815,6 +816,52 @@ void Renderer::renderView(Scene& scene, const RenderView& rv, rhi::RenderTargetH
                 m_spriteItems.push_back(item);
             }
     });
+
+    // ------------------------------------------------------------ Line2D / Polygon2D
+    // Quads of the sprite batch (white texture): line segments joined with miters, polygon
+    // triangles as degenerate quads (the 4th corner repeats the 3rd).
+    {
+        const rhi::TextureHandle white = m_assets.whiteTexture();
+        auto push = [&](const Vec3 (&c)[4], i32 layer, i32 order, float depth, u32 color) {
+            SpriteItem item;
+            for (int k = 0; k < 4; ++k) item.corners[k] = c[k];
+            item.uv = {0.0f, 0.0f, 1.0f, 1.0f};
+            item.layer = layer;
+            item.order = order;
+            item.depth = depth;
+            item.color = color;
+            item.pipeline = 0;
+            item.texture = white;
+            m_spriteItems.push_back(item);
+        };
+        reg.view<Line2DComponent, WorldTransformComponent>().each([&](ecs::Entity e, Line2DComponent& l, WorldTransformComponent& w) {
+            if (!l.visible || !w.activeInHierarchy || hiddenInEditor(e)) return;
+            const std::vector<Vec3> poly = linePolyline(shapePoints(scene, e), l.closed, l.smooth);
+            math::Aabb box;
+            for (const Vec3& p : poly) box.expand(p);
+            if (poly.size() < 2 || !frustum.intersects(box)) return;
+            const float depth = view.transformPoint(box.center()).z;
+            const u32 color = packColor(l.color);
+            for (const auto& q : lineQuads(poly, l.width, l.closed)) {
+                const Vec3 c[4] = {q[0], q[1], q[2], q[3]};
+                push(c, l.sortingLayer, l.orderInLayer, depth, color);
+            }
+        });
+        reg.view<Polygon2DComponent, WorldTransformComponent>().each([&](ecs::Entity e, Polygon2DComponent& pg, WorldTransformComponent& w) {
+            if (!pg.visible || !w.activeInHierarchy || hiddenInEditor(e)) return;
+            const std::vector<Vec3> pts = shapePoints(scene, e);
+            math::Aabb box;
+            for (const Vec3& p : pts) box.expand(p);
+            if (pts.size() < 3 || !frustum.intersects(box)) return;
+            const float depth = view.transformPoint(box.center()).z;
+            const u32 color = packColor(pg.color);
+            const std::vector<u32> tri = triangulatePolygon(pts);
+            for (usize i = 0; i + 2 < tri.size(); i += 3) {
+                const Vec3 c[4] = {pts[tri[i]], pts[tri[i + 1]], pts[tri[i + 2]], pts[tri[i + 2]]};
+                push(c, pg.sortingLayer, pg.orderInLayer, depth, color);
+            }
+        });
+    }
 
     // ------------------------------------------------------------ tilemaps
     // Only cells inside the view are generated: cost follows the screen, not the map.

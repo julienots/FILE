@@ -1,3 +1,4 @@
+#include "agr/render/Shapes2D.hpp"
 // 2D rendering: lit sprites (Light2D), tilemaps, sprite sheet frames, particles,
 // parallax and camera scale modes, on every graphics backend.
 #include <array>
@@ -90,6 +91,35 @@ struct Render2DFixture {
 }  // namespace
 
 TEST_SUITE("gpu.renderer2d") {
+
+TEST_CASE("Line2D and Polygon2D: a concave polygon filled except its notch, a thick line between two points") {
+    Render2DFixture f;
+    f.camera();
+    const auto poly = f.scene.createEntity("Ground");
+    f.scene.registry().emplace<Polygon2DComponent>(poly).color = {0, 1, 0, 1};
+    for (Vec3 p : {Vec3{-4, -4, 0}, Vec3{4, -4, 0}, Vec3{4, 0, 0}, Vec3{0, 0, 0}, Vec3{0, -2, 0}, Vec3{-4, -2, 0}}) {
+        const auto pt = f.scene.createEntity("P", poly);
+        f.scene.registry().get<TransformComponent>(pt).position = p;
+    }
+    const auto line = f.scene.createEntity("Laser");
+    auto& l = f.scene.registry().emplace<Line2DComponent>(line);
+    l.color = {1, 0, 0, 1};
+    l.width = 0.6f;
+    for (Vec3 p : {Vec3{-4, 3, 0}, Vec3{4, 3, 0}}) {
+        const auto pt = f.scene.createEntity("P", line);
+        f.scene.registry().get<TransformComponent>(pt).position = p;
+    }
+    f.settle();
+    // 6.4 px per unit, origin at the center of the 64 x 64 image (y down).
+    auto px = [&](float x, float y) { return pixel(*gpu().device, static_cast<u32>(32 + x * 6.4f), static_cast<u32>(32 - y * 6.4f)); };
+    CHECK(px(2, -3).g > 200);   // inside
+    CHECK(px(-2, -3).g > 200);  // inside the low part
+    CHECK(px(-2, -1).g < 30);   // the notch (top-left) stays empty
+    CHECK(px(2, -1).g > 200);   // the step (top-right) is filled
+    CHECK(px(0, 3).r > 200);    // on the line
+    CHECK(px(0, 4).r < 30);     // beside it
+    CHECK(gpu().device->validationErrorCount() == 0);
+}
 
 TEST_CASE("lit sprites: ambient only, then a Light2D with distance falloff") {
     Render2DFixture f;

@@ -9,6 +9,8 @@
 #include "agr/physics3d/Physics3DComponents.hpp"
 #include "agr/script/ScriptComponent.hpp"
 #include "agr/twod/SpriteAnimator.hpp"
+#include "agr/twod/Csg.hpp"
+#include "agr/twod/Paths.hpp"
 #include "agr/twod/TilemapEditing.hpp"
 #include "agr/animation/AnimationSystem.hpp"
 #include "agr/audio/AudioComponents.hpp"
@@ -564,6 +566,8 @@ void registerAllComponentTypes() {
     registerSceneComponents();
     registerRenderComponents();
     registerSpriteAnimatorComponent();
+    registerPathComponents();
+    registerCsgComponents();
     registerPhysics2DComponents();
     registerPhysics3DComponents();
     registerScriptComponent();

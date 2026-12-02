@@ -9,6 +9,7 @@ agr_add_module(render
         src/OcclusionBuffer.cpp
         src/ReflectionProbes.cpp
         src/Skin2D.cpp
+        src/Shapes2D.cpp
         src/ParticleCurves.cpp
         src/EnvironmentLibrary.cpp
         src/ModelLibrary.cpp
