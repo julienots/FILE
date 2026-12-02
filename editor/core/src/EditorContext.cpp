@@ -28,6 +28,7 @@
 #include "agr/twod/Paths.hpp"
 #include "agr/render/Shapes2D.hpp"
 #include "agr/twod/Csg.hpp"
+#include "agr/twod/GridMap.hpp"
 
 namespace agr::editor {
 
@@ -80,6 +81,7 @@ const char* createKindName(CreateKind kind) {
         case CreateKind::CsgBox: return "CSG";
         case CreateKind::Line2D: return "Line 2D";
         case CreateKind::Polygon2D: return "Polygon 2D";
+        case CreateKind::GridMap: return "GridMap";
     }
     return "Entity";
 }
@@ -753,6 +755,7 @@ ecs::Entity EditorContext::create(CreateKind kind, ecs::Entity parent) {
             }
             break;
         }
+        case CreateKind::GridMap: reg.emplace<GridMapComponent>(e).palette = "cube, sphere, plane"; break;
         case CreateKind::CsgBox: {
             // Under another CSG shape: an operand that cuts it (subtract); otherwise a new root
             // block with its mesh renderer.

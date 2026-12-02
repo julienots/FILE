@@ -6,6 +6,7 @@ agr_add_module(twod
         src/Trails.cpp
         src/Paths.cpp
         src/Csg.cpp
+        src/GridMap.cpp
         src/TilemapEditing.cpp
         src/Atlas.cpp
         src/TwoDPlugin.cpp

@@ -7,6 +7,7 @@
 
 #include "agr/twod/Csg.hpp"
 #include "agr/twod/Paths.hpp"
+#include "agr/editor/GridMapEditing.hpp"
 #include <ImGuizmo.h>
 #include <imgui_internal.h>
 
@@ -973,6 +974,74 @@ bool ViewportPanel::handleTerrainSculpting(EditorShared& s, ImVec2 origin, ImVec
     return true;
 }
 
+bool ViewportPanel::handleGridMapPainting(EditorShared& s, ImVec2 origin, ImVec2 size, bool hovered) {
+    Scene& scene = s.ctx.scene();
+    const ecs::Entity grid = scene.findByUuid(s.ctx.selection().primary());
+    GridMapComponent* g = s.gridPaint && !grid.isNull() ? scene.registry().tryGet<GridMapComponent>(grid) : nullptr;
+    if (!g || s.ctx.playState() != PlayState::Edit) {
+        if (m_gridStroke && m_gridStrokeChanged) s.ctx.commit("Paint GridMap");
+        m_gridStroke = false;
+        s.gridPaint = false;
+        return false;
+    }
+    ImGuiIO& io = ImGui::GetIO();
+    if (hovered && !io.WantTextInput && !io.KeyCtrl) {
+        if (ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
+            s.gridPaint = false;
+            return false;
+        }
+        if (ImGui::IsKeyPressed(ImGuiKey_B, false)) s.gridErase = false;
+        if (ImGui::IsKeyPressed(ImGuiKey_E, false)) s.gridErase = true;
+        if (ImGui::IsKeyPressed(ImGuiKey_PageUp, false)) ++g->floor;
+        if (ImGui::IsKeyPressed(ImGuiKey_PageDown, false)) --g->floor;
+    }
+    const Mat4 world = scene.registry().get<WorldTransformComponent>(grid).matrix;
+    const float aspect = size.x / std::max(size.y, 1.0f);
+    const Mat4 vp = projectionGL(s, aspect) * viewMatrix(s);
+    const math::Ray ray = rayFromScreen(vp, {(io.MousePos.x - origin.x) / size.x, (io.MousePos.y - origin.y) / size.y});
+    const auto cell = gridMapCellAt(world, *g, ray);
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    // The painted floor around the cell (11 x 11) and the cell itself as a box.
+    if (cell && hovered) {
+        const Vec3 cs = g->cellSize;
+        auto toScreen = [&](Vec3 local, ImVec2& out) { return project(vp, world.transformPoint(local), origin, size, out); };
+        const float y0 = static_cast<float>(g->floor) * cs.y;
+        for (int k = -5; k <= 6; ++k) {
+            ImVec2 a, b;
+            const float x = static_cast<float>((*cell)[0] + k) * cs.x, z = static_cast<float>((*cell)[2] + k) * cs.z;
+            const float zMin = static_cast<float>((*cell)[2] - 5) * cs.z, zMax = static_cast<float>((*cell)[2] + 6) * cs.z;
+            const float xMin = static_cast<float>((*cell)[0] - 5) * cs.x, xMax = static_cast<float>((*cell)[0] + 6) * cs.x;
+            if (toScreen({x, y0, zMin}, a) && toScreen({x, y0, zMax}, b)) dl->AddLine(a, b, IM_COL32(245, 165, 36, 60));
+            if (toScreen({xMin, y0, z}, a) && toScreen({xMax, y0, z}, b)) dl->AddLine(a, b, IM_COL32(245, 165, 36, 60));
+        }
+        const Vec3 c0{static_cast<float>((*cell)[0]) * cs.x, y0, static_cast<float>((*cell)[2]) * cs.z};
+        ImVec2 sp[8];
+        bool ok = true;
+        for (int i = 0; i < 8 && ok; ++i) ok = toScreen(c0 + Vec3{i & 1 ? cs.x : 0.0f, i & 2 ? cs.y : 0.0f, i & 4 ? cs.z : 0.0f}, sp[i]);
+        if (ok) {
+            static const int edges[12][2] = {{0, 1}, {2, 3}, {4, 5}, {6, 7}, {0, 2}, {1, 3}, {4, 6}, {5, 7}, {0, 4}, {1, 5}, {2, 6}, {3, 7}};
+            for (const auto& ed : edges) dl->AddLine(sp[ed[0]], sp[ed[1]], s.gridErase ? palette::kError : palette::kAmber, 2.0f);
+        }
+    }
+    auto apply = [&](const GridCell& c) {
+        const bool changed = s.gridErase ? gridMapErase(scene, grid, c) : !gridMapPlace(scene, grid, c, g->item).isNull();
+        m_gridStrokeChanged |= changed;
+        g = scene.registry().tryGet<GridMapComponent>(grid);  // creating entities may move components
+    };
+    if (hovered && !io.KeyAlt && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && cell) {
+        m_gridStroke = true;
+        m_gridStrokeChanged = false;
+        apply(*cell);
+    } else if (m_gridStroke && ImGui::IsMouseDown(ImGuiMouseButton_Left) && cell) {
+        if (s.gridErase ? !gridMapPieceAt(scene, grid, *cell).isNull() : gridMapPieceAt(scene, grid, *cell).isNull()) apply(*cell);
+    }
+    if (m_gridStroke && !ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+        if (m_gridStrokeChanged) s.ctx.commit(s.gridErase ? "Erase GridMap" : "Paint GridMap");
+        m_gridStroke = false;
+    }
+    return true;
+}
+
 bool ViewportPanel::handleTilemapPainting(EditorShared& s, ImVec2 origin, ImVec2 size, bool hovered) {
     TilemapBrush& brush = s.brush;
     Scene& scene = s.ctx.scene();
@@ -1240,7 +1309,8 @@ void ViewportPanel::draw(EditorShared& s, const FrameTime& time) {
     // Overlays stay inside the (possibly letterboxed) view.
     ImGui::PushClipRect(origin, {origin.x + size.x, origin.y + size.y}, true);
     drawOverlays(s, origin, size);
-    const bool painting = handleTilemapPainting(s, origin, size, hovered) || handleTerrainSculpting(s, origin, size, hovered);
+    const bool painting = handleTilemapPainting(s, origin, size, hovered) || handleTerrainSculpting(s, origin, size, hovered) ||
+                          handleGridMapPainting(s, origin, size, hovered);
     const bool uiEditing = !painting && handleUIEditing(s, origin, size, hovered);
     const bool fingerMode = gameView && simulateTouch && s.ctx.playState() != PlayState::Edit;  // clicks are touches, not picks
     if (!painting && !uiEditing && !fingerMode) {

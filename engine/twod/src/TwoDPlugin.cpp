@@ -3,6 +3,7 @@
 #include "agr/runtime/Engine.hpp"
 #include "agr/twod/SpriteAnimator.hpp"
 #include "agr/twod/Csg.hpp"
+#include "agr/twod/GridMap.hpp"
 #include "agr/twod/Paths.hpp"
 
 namespace agr {
@@ -16,6 +17,7 @@ Status TwoDPlugin::onLoad(Engine& engine) {
     registerSpriteAnimatorComponent();
     registerPathComponents();
     registerCsgComponents();
+    registerGridMapComponents();
     engine.registerService<TwoDPlugin>(this);
     return {};
 }

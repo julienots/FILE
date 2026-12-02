@@ -17,6 +17,7 @@
 #include "agr/editor/ui/Panels.hpp"
 #include "agr/render/ModelLibrary.hpp"
 #include "agr/script/ScriptComponent.hpp"
+#include "agr/twod/GridMap.hpp"
 #include "agr/animation/AnimationSystem.hpp"
 #include "agr/audio/AudioComponents.hpp"
 #include "agr/ui/UIComponents.hpp"
@@ -837,6 +838,24 @@ Edit drawComponentTools(EditorShared& s, const ComponentInfo& info, void* comp, 
         }
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))
             ImGui::SetTooltip("Ouvre le script dans l'éditeur de texte du système ; il est rechargé à chaud quand vous l'enregistrez");
+        ImGui::PopID();
+    } else if (info.name == "GridMap") {
+        auto& g = *static_cast<GridMapComponent*>(comp);
+        ImGui::PushID("gridTools");
+        const auto palette = gridMapPalette(g);
+        for (usize i = 0; i < palette.size(); ++i) {
+            if (i) ImGui::SameLine();
+            const std::string label = palette[i].rfind("assets://", 0) == 0 ? palette[i].substr(palette[i].find_last_of('/') + 1) : palette[i];
+            if (ImGui::Selectable((label + "##p" + std::to_string(i)).c_str(), g.item == static_cast<i32>(i), 0, ImGui::CalcTextSize(label.c_str()))) {
+                g.item = static_cast<i32>(i);
+                s.gridErase = false;
+            }
+        }
+        if (ImGui::Button(s.gridPaint ? "Arrêter de peindre" : "Peindre dans la vue")) s.gridPaint = !s.gridPaint;
+        ImGui::SameLine();
+        ImGui::Checkbox("Gommer (E)", &s.gridErase);
+        ImGui::TextDisabled("Étage %d (Page préc. / suiv.) · clic : poser · glisser : remplir · Échap : arrêter", g.floor);
+        ImGui::TextDisabled("%zu pièce(s)", s.ctx.scene().children(e).size());
         ImGui::PopID();
     } else if (info.name == "AudioSource") {
         auto& as = *static_cast<AudioSourceComponent*>(comp);

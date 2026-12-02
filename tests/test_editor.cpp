@@ -1,4 +1,5 @@
 #include <doctest/doctest.h>
+#include "agr/editor/GridMapEditing.hpp"
 #include "agr/scene/DynamicMesh.hpp"
 #include "agr/twod/Paths.hpp"
 #include "agr/twod/Csg.hpp"
@@ -835,6 +836,51 @@ TEST_CASE("Create > CSG: a block with a mesh renderer, a shape created under it 
     const auto path = f.ctx->create(CreateKind::Path);
     CHECK(s.children(path).size() == 4);
     CHECK(buildPathCurve(s, path).length() > 5.0f);
+}
+
+TEST_CASE("GridMap: the cell under a ray on the painted floor; place, replace, erase pieces; prefab pieces") {
+    EditorFixture f;
+    const auto grid = f.ctx->create(CreateKind::GridMap);
+    Scene& s = f.scene();
+    s.registry().get<TransformComponent>(grid).position = {0, 0, 0};
+    auto& g = s.registry().get<GridMapComponent>(grid);
+    g.cellSize = {2, 1, 2};
+    s.updateTransforms();
+    const math::Mat4 world = s.worldMatrix(grid);
+    auto cell = gridMapCellAt(world, g, math::Ray{{3.0f, 10.0f, -1.0f}, {0, -1, 0}});
+    REQUIRE(cell);
+    CHECK(*cell == GridCell{1, 0, -1});
+    g.floor = 2;  // a ray from above lands on the floor's plane (y = 2)
+    cell = gridMapCellAt(world, g, math::Ray{{3.0f, 10.0f, 5.0f}, {0, -1, 0}});
+    REQUIRE(cell);
+    CHECK(*cell == GridCell{1, 2, 2});
+    CHECK_FALSE(gridMapCellAt(world, g, math::Ray{{0, 10, 0}, {0, 1, 0}}));  // pointing away
+    // Place a cube, then a sphere in the same cell (replaces it), a third piece elsewhere.
+    const auto cube = gridMapPlace(s, grid, {0, 0, 0}, 0);
+    REQUIRE_FALSE(cube.isNull());
+    CHECK(s.registry().get<TransformComponent>(cube).position.x == doctest::Approx(1.0f));  // cell center
+    CHECK(s.registry().get<TransformComponent>(cube).scale.x == doctest::Approx(2.0f));     // fills the cell
+    CHECK(s.registry().has<ColliderComponent>(cube));
+    const auto sphere = gridMapPlace(s, grid, {0, 0, 0}, 1);
+    CHECK(s.children(grid).size() == 1);
+    CHECK(s.registry().get<MeshRendererComponent>(sphere).mesh == PrimitiveMesh::Sphere);
+    gridMapPlace(s, grid, {3, 1, -2}, 0);
+    CHECK(s.children(grid).size() == 2);
+    CHECK(gridMapPieceAt(s, grid, {3, 1, -2}) != ecs::Entity{});
+    CHECK(gridMapErase(s, grid, {0, 0, 0}));
+    CHECK_FALSE(gridMapErase(s, grid, {0, 0, 0}));
+    CHECK(s.children(grid).size() == 1);
+    CHECK(gridMapPlace(s, grid, {0, 0, 0}, 9).isNull());  // no such palette entry
+    // A prefab as a piece.
+    const auto crate = s.createEntity("Crate");
+    s.registry().emplace<MeshRendererComponent>(crate).color = {0.6f, 0.4f, 0.2f, 1};
+    auto uri = f.ctx->createPrefab(crate);
+    REQUIRE(uri);
+    s.registry().get<GridMapComponent>(grid).palette = "cube, " + uri.value();
+    const auto piece = gridMapPlace(s, grid, {5, 0, 5}, 1);
+    REQUIRE_FALSE(piece.isNull());
+    CHECK(s.registry().has<PrefabInstanceComponent>(piece));
+    CHECK(s.parent(piece) == grid);
 }
 
 TEST_CASE("autosave writes the modified tabs; the copy is offered after a crash and removed by a save") {

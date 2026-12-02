@@ -37,6 +37,7 @@
 #include "agr/ui/UIComponents.hpp"
 #include "agr/twod/SpriteAnimator.hpp"
 #include "agr/twod/Csg.hpp"
+#include "agr/editor/GridMapEditing.hpp"
 #include "agr/scene/DynamicMesh.hpp"
 
 namespace agr::editor {
@@ -53,7 +54,7 @@ std::span<const std::pair<const char*, CreateKind>> createMenuItems() {
         {"Couche de parallaxe", CreateKind::ParallaxLayer}, {"Squelette 2D", CreateKind::Skeleton2D}, {nullptr, {}}, {"Caméra", CreateKind::Camera},
         {"Lumière directionnelle", CreateKind::DirectionalLight}, {"Lumière ponctuelle", CreateKind::PointLight},
         {"Projecteur (spot)", CreateKind::SpotLight}, {"Environnement", CreateKind::Environment}, {"Terrain", CreateKind::Terrain},
-        {"Eau", CreateKind::Water}, {"Particules 3D", CreateKind::Particles3D}, {"Décalque", CreateKind::Decal}, {"Véhicule", CreateKind::Vehicle}, {"Tissu (corps mou)", CreateKind::Cloth}, {"Balle molle", CreateKind::SoftBall}, {"Chemin (Path)", CreateKind::Path}, {"Forme CSG (boîte)", CreateKind::CsgBox},
+        {"Eau", CreateKind::Water}, {"Particules 3D", CreateKind::Particles3D}, {"Décalque", CreateKind::Decal}, {"Véhicule", CreateKind::Vehicle}, {"Tissu (corps mou)", CreateKind::Cloth}, {"Balle molle", CreateKind::SoftBall}, {"Chemin (Path)", CreateKind::Path}, {"Forme CSG (boîte)", CreateKind::CsgBox}, {"GridMap (grille 3D)", CreateKind::GridMap},
         {"Sonde de réflexion", CreateKind::ReflectionProbe}, {nullptr, {}}, {"UI : Canvas", CreateKind::UICanvas},
         {"UI : Panneau", CreateKind::UIPanel}, {"UI : Texte", CreateKind::UIText}, {"UI : Bouton", CreateKind::UIButton},
         {"UI : Curseur", CreateKind::UISlider}, {"UI : Colonne", CreateKind::UIColumn}, {"UI : Case à cocher", CreateKind::UIToggle},
@@ -2228,8 +2229,24 @@ void EditorApp::smokeTest(const FrameTime&) {
             ctx.focusSelection();  // framed on the built mesh
             break;
         case 290: captureNextFrame((fs::path(m_options.smokeTestDir) / "editor_csg_path.png").string()); break;
-        case 291: (void)ctx.closeTab(ctx.activeTab()); break;
-        case 293: {
+        case 291: {  // GridMap: an L of walls and a floor, painted with the brush functions
+            const ecs::Entity grid = ctx.create(CreateKind::GridMap);
+            ctx.scene().registry().get<TransformComponent>(grid).position = {-6.0f, 0.0f, 2.0f};
+            ctx.scene().updateTransforms();
+            for (i32 x = 0; x < 4; ++x) gridMapPlace(ctx.scene(), grid, {x, 0, 0}, 0);
+            for (i32 z = 1; z < 3; ++z) gridMapPlace(ctx.scene(), grid, {0, 0, z}, 0);
+            gridMapPlace(ctx.scene(), grid, {2, 0, 2}, 1);
+            ctx.commit("Paint GridMap");
+            check(ctx.scene().children(grid).size() == 7, "GridMap pieces placed as child entities");
+            m_shared->gridPaint = true;  // the brush shows in the view
+            ctx.camera().yaw = math::radians(-150.0f);
+            ctx.focusSelection();
+            ctx.camera().distance *= 2.2f;
+            break;
+        }
+        case 293: captureNextFrame((fs::path(m_options.smokeTestDir) / "editor_gridmap.png").string()); break;
+        case 295: m_shared->gridPaint = false; (void)ctx.closeTab(ctx.activeTab()); break;
+        case 297: {
             const rhi::Device* device = m_shared->device();
             check(device && device->validationErrorCount() == 0, "no graphics API validation error");
             m_exitCode = m_failures.empty() ? 0 : 1;

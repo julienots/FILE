@@ -10,6 +10,7 @@ add_library(agr_editor_core STATIC
     core/src/AssetRefactor.cpp
     core/src/SymbolRefactor.cpp
     core/src/MobileBudget.cpp
+    core/src/GridMapEditing.cpp
     core/src/ScriptDocs.cpp
     core/src/PackageRepository.cpp
     core/src/SceneTemplates.cpp

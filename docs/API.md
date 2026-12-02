@@ -2,13 +2,13 @@
 
 Produite par `agr_editor --api-reference docs/API.md` à partir du moteur lui-même : la liste est toujours celle du code. Guides : [SCRIPTING.md](SCRIPTING.md), [ARCHITECTURE.md](ARCHITECTURE.md).
 
-## Composants (84, 813 champs)
+## Composants (85, 817 champs)
 
 **2D** : [Bone2D](#Bone2D), [ChainIK2D](#ChainIK2D), [Light2D](#Light2D), [LightOccluder2D](#LightOccluder2D), [Line2D](#Line2D), [Parallax](#Parallax), [ParticleEmitter2D](#ParticleEmitter2D), [Polygon2D](#Polygon2D), [Skeleton2D](#Skeleton2D), [Skin2D](#Skin2D), [SpriteAnimator](#SpriteAnimator), [Tilemap](#Tilemap), [TwoBoneIK2D](#TwoBoneIK2D)
 
 **2D / 3D** : [Path](#Path), [PathFollow](#PathFollow)
 
-**3D** : [CsgShape](#CsgShape)
+**3D** : [CsgShape](#CsgShape), [GridMap](#GridMap)
 
 **Animation** : [Animator](#Animator), [ChainIK3D](#ChainIK3D), [LookAtIK3D](#LookAtIK3D), [TwoBoneIK3D](#TwoBoneIK3D)
 
@@ -311,6 +311,19 @@ Constructive solid geometry: boxes, spheres and cylinders combined (union, subtr
 | `size` | vec3 | Full size (sphere / cylinder: diameter on X and Z, height on Y) |
 | `segments` | uint | Smoothness of spheres and cylinders ; plage 3 .. 128 |
 | `uvScale` | float | Texture repeats per unit ; plage 0.01 .. 100 |
+
+### GridMap
+
+3D grid of pieces (models, prefabs, cubes) painted cell by cell, floor by floor: walls, floors, dungeons, cities.
+
+*3D*
+
+| Champ | Type | Détails |
+|---|---|---|
+| `cellSize` | vec3 | Size of a cell |
+| `palette` | string | Pieces, comma-separated: cube, sphere, plane, assets://model.glb, assets://piece.agrprefab |
+| `item` | int | Palette entry painted (editor) ; plage 0 .. 255 |
+| `floor` | int | Level painted (editor; Page Up / Page Down) ; plage -64 .. 64 |
 
 ### Animator
 

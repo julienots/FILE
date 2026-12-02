@@ -115,6 +115,8 @@ struct EditorShared {
     std::string openSheetRequest;  ///< .agrsheet to open in the sprite sheet editor.
     bool showPhysicsLayers = false;  ///< Collision layer names panel.
     bool showMobileBudget = false;   ///< Mobile performance budget panel.
+    bool gridPaint = false;          ///< GridMap painting in the scene view (inspector toggle).
+    bool gridErase = false;          ///< GridMap brush erases instead of placing.
     PhysicsLayers physicsLayers;     ///< Names of assets://physics_layers.json, refreshed by the inspector.
     std::string openDocRequest;    ///< Guide to show ("LOGIC.md"): contextual help.
     std::string assetFolder;       ///< Current folder of the asset browser, relative to assets://

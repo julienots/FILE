@@ -271,6 +271,8 @@ private:
     bool handleUIEditing(EditorShared& s, ImVec2 origin, ImVec2 size, bool hovered);
     /// Tilemap brush: returns true while it owns the left mouse button (no picking, no gizmo).
     bool handleTilemapPainting(EditorShared& s, ImVec2 origin, ImVec2 size, bool hovered);
+    bool handleGridMapPainting(EditorShared& s, ImVec2 origin, ImVec2 size, bool hovered);
+    bool m_gridStroke = false, m_gridStrokeChanged = false;
     math::Mat4 viewMatrix(EditorShared& s) const;
     math::Mat4 projectionGL(EditorShared& s, float aspect) const;
 

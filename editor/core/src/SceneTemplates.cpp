@@ -10,6 +10,7 @@
 #include "agr/script/ScriptComponent.hpp"
 #include "agr/twod/SpriteAnimator.hpp"
 #include "agr/twod/Csg.hpp"
+#include "agr/twod/GridMap.hpp"
 #include "agr/twod/Paths.hpp"
 #include "agr/twod/TilemapEditing.hpp"
 #include "agr/animation/AnimationSystem.hpp"
@@ -568,6 +569,7 @@ void registerAllComponentTypes() {
     registerSpriteAnimatorComponent();
     registerPathComponents();
     registerCsgComponents();
+    registerGridMapComponents();
     registerPhysics2DComponents();
     registerPhysics3DComponents();
     registerScriptComponent();
