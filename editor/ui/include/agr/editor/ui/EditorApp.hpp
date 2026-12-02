@@ -126,6 +126,7 @@ private:
     RecentProjects m_recent;
     std::string m_settingsDir, m_iniPath;
     bool m_layoutBuilt = false;
+    ImVec2 m_layoutSize{0.0f, 0.0f};  ///< Mobile: usable size the layout was built for.
     bool m_resetLayout = false;
     bool m_showDemo = false;
     bool m_showHistory = false;

@@ -585,11 +585,12 @@ void EditorApp::drawHub() {
 void EditorApp::buildDefaultLayout(unsigned int dockspace) {
     ImGui::DockBuilderRemoveNode(dockspace);
     ImGui::DockBuilderAddNode(dockspace, ImGuiDockNodeFlags_DockSpace);
-    ImGui::DockBuilderSetNodeSize(dockspace, ImGui::GetMainViewport()->WorkSize);
+    ImGui::DockBuilderSetNodeSize(dockspace, ImGui::GetWindowSize());  // the dock host, below the toolbar and tabs
     ImGuiID center = dockspace;
     if (m_options.mobile) {  // small screens: the scene view, and every panel as a tab on the right
         const ImGuiID side = ImGui::DockBuilderSplitNode(center, ImGuiDir_Right, 0.40f, nullptr, &center);
-        for (const char* w : {"Statistiques", "Profileur", "Console", "Assets", "Animation", "Machine à états", "Mixeur audio", "Hiérarchie", "Inspecteur"})
+        for (const char* w : {"Statistiques", "Profileur", "Console", "Assets", "Animation", "Machine à états", "Mixeur audio", "Budget mobile",
+                              "Historique", "Débogueur de scripts", "Effets de particules", "Entrées", "Localisation", "Hiérarchie", "Inspecteur"})
             ImGui::DockBuilderDockWindow(w, side);
         ImGui::DockBuilderDockWindow("Logique visuelle", center);
         ImGui::DockBuilderDockWindow("Documentation", center);
@@ -635,6 +636,16 @@ void EditorApp::drawEditor(const FrameTime& time) {
                      ImGuiWindowFlags_NoNavFocus | ImGuiWindowFlags_NoDocking);
     ImGui::PopStyleVar();
     const ImGuiID dockspace = ImGui::GetID("AgrDockspace");
+    // Phones: the window starts in one orientation and turns, and a layout saved on another
+    // screen does not fit: rebuild it when the usable size changes a lot (and once at start).
+    if (m_options.mobile && vp->WorkSize.y > 200.0f) {
+        const ImVec2 now = vp->WorkSize;
+        const bool changed = std::fabs(now.x - m_layoutSize.x) > 0.15f * now.x || std::fabs(now.y - m_layoutSize.y) > 0.15f * now.y;
+        if (changed) {
+            m_resetLayout = true;
+            m_layoutSize = now;
+        }
+    }
     if (!m_layoutBuilt || m_resetLayout) {
         buildDefaultLayout(dockspace);
         m_layoutBuilt = true;
@@ -814,16 +825,45 @@ void EditorApp::drawMenuBar() {
         ImGui::EndMenu();
     }
     if (ImGui::BeginMenu("Créer")) {
-        for (const auto& [label, kind] : createMenuItems()) {
-            if (!label) ImGui::Separator();
-            else if (ImGui::MenuItem(label)) {
-                // A CSG shape created with a CSG shape selected becomes its operand (child).
-                ecs::Entity parent{};
-                if (kind == CreateKind::CsgBox && !ctx.selection().empty()) {
-                    const ecs::Entity sel = ctx.scene().findByUuid(ctx.selection().primary());
-                    if (!sel.isNull() && ctx.scene().registry().has<CsgShapeComponent>(sel)) parent = sel;
+        auto createItem = [&](const char* label, CreateKind kind) {
+            if (!ImGui::MenuItem(label)) return;
+            // A CSG shape created with a CSG shape selected becomes its operand (child).
+            ecs::Entity parent{};
+            if (kind == CreateKind::CsgBox && !ctx.selection().empty()) {
+                const ecs::Entity sel = ctx.scene().findByUuid(ctx.selection().primary());
+                if (!sel.isNull() && ctx.scene().registry().has<CsgShapeComponent>(sel)) parent = sel;
+            }
+            ctx.create(kind, parent);
+        };
+        if (!m_options.mobile) {
+            for (const auto& [label, kind] : createMenuItems()) {
+                if (!label) ImGui::Separator();
+                else createItem(label, kind);
+            }
+        } else {
+            // Phones: one short submenu per group (a long menu does not fit the screen height and
+            // a finger cannot scroll it reliably), at most 9 entries each.
+            static const char* kGroups[] = {"Entité", "Formes 3D", "2D", "3D", "Interface (UI)", "Audio"};
+            std::vector<std::vector<std::pair<const char*, CreateKind>>> groups(1);
+            for (const auto& item : createMenuItems()) {
+                if (!item.first) groups.emplace_back();
+                else groups.back().push_back(item);
+            }
+            for (usize gi = 0; gi < groups.size(); ++gi) {
+                const auto& g = groups[gi];
+                const std::string name = gi < std::size(kGroups) ? kGroups[gi] : "Autres";
+                const usize parts = (g.size() + 8) / 9;
+                for (usize part = 0; part < parts; ++part) {
+                    const std::string title = parts > 1 ? name + " (" + std::to_string(part + 1) + "/" + std::to_string(parts) + ")" : name;
+                    if (g.size() == 1 && parts == 1) {
+                        createItem(g[0].first, g[0].second);
+                        continue;
+                    }
+                    if (ImGui::BeginMenu(title.c_str())) {
+                        for (usize k = part * 9; k < std::min(g.size(), (part + 1) * 9); ++k) createItem(g[k].first, g[k].second);
+                        ImGui::EndMenu();
+                    }
                 }
-                ctx.create(kind, parent);
             }
         }
         ImGui::EndMenu();

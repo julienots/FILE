@@ -25,6 +25,56 @@ void TouchSupport::update() {
         m_rightPhase = 0;
         return;
     }
+    // A tap that turned into a swipe must not click what is under the finger when it lifts:
+    // the editor may run few frames per second on a phone (power saving), so the whole swipe can
+    // sit in the event queue of one frame. Scan it: once the finger moved far enough since it went
+    // down, move the pointer away right before the release, so nothing is hovered when it ends.
+    {
+        ImVector<ImGuiInputEvent>& q = g.InputEventsQueue;
+        const float threshold = 14.0f * unit;
+        // Called after NewFrame: this frame's press may already be consumed, and the rest of the
+        // gesture still queued (ImGui hands out one button change per frame).
+        if (io.MouseClicked[ImGuiMouseButton_Left]) {
+            m_fingerDown = true;
+            m_swiped = false;
+            m_downPos = io.MouseClickedPos[ImGuiMouseButton_Left];
+            m_lastPos = io.MousePos;
+        }
+        if (m_fingerDown && io.MouseDown[ImGuiMouseButton_Left] && !m_swiped) {
+            const float dx = io.MousePos.x - m_downPos.x, dy = io.MousePos.y - m_downPos.y;
+            m_swiped = std::sqrt(dx * dx + dy * dy) > threshold;
+        }
+        for (int i = 0; i < q.Size; ++i) {
+            ImGuiInputEvent& ev = q[i];
+            if (ev.Type == ImGuiInputEventType_MousePos) {
+                m_lastPos = {ev.MousePos.PosX, ev.MousePos.PosY};
+                if (m_fingerDown && !m_swiped) {
+                    const float dx = m_lastPos.x - m_downPos.x, dy = m_lastPos.y - m_downPos.y;
+                    m_swiped = std::sqrt(dx * dx + dy * dy) > threshold;
+                }
+            } else if (ev.Type == ImGuiInputEventType_MouseButton && ev.MouseButton.Button == ImGuiMouseButton_Left) {
+                if (ev.MouseButton.Down) {
+                    m_fingerDown = true;
+                    m_swiped = false;
+                    m_downPos = m_lastPos;
+                } else {
+                    if (m_fingerDown && (m_swiped || m_scrolling)) {
+                        ImGuiInputEvent away = {};
+                        away.Type = ImGuiInputEventType_MousePos;
+                        away.Source = ev.Source;
+                        away.EventId = ev.EventId;
+                        away.MousePos.PosX = -FLT_MAX;
+                        away.MousePos.PosY = -FLT_MAX;
+                        away.MousePos.MouseSource = ev.MouseButton.MouseSource;
+                        q.insert(q.Data + i, away);
+                        ++i;  // the release itself
+                        ++swipesCancelled;
+                    }
+                    m_fingerDown = m_swiped = false;
+                }
+            }
+        }
+    }
     if (!io.MouseDown[ImGuiMouseButton_Left]) {
         m_longPressed = m_scrolling = false;
         m_scrollWindow = nullptr;

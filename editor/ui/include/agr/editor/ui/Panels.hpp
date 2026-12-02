@@ -202,9 +202,12 @@ public:
     void update();
     float longPressSeconds = 0.55f;
     u32 longPresses = 0;  ///< Count (automated tests).
+    u32 swipesCancelled = 0;  ///< Swipes whose final release clicked nothing (automated tests).
 
 private:
     bool m_longPressed = false, m_scrolling = false;
+    bool m_fingerDown = false, m_swiped = false;  // tracked in the input queue
+    ImVec2 m_downPos{0.0f, 0.0f}, m_lastPos{0.0f, 0.0f};
     int m_rightPhase = 0;
     ::ImGuiWindow* m_scrollWindow = nullptr;
 };
