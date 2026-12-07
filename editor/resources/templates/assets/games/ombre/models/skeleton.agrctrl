@@ -1,0 +1,73 @@
+{
+  "version": 1,
+  "entry": "Locomotion",
+  "parameters": [
+    {
+      "name": "speed",
+      "type": "float",
+      "default": 0.0
+    },
+    {
+      "name": "attack",
+      "type": "trigger",
+      "default": 0.0
+    }
+  ],
+  "states": [
+    {
+      "name": "Locomotion",
+      "clip": "",
+      "spriteClip": "",
+      "speed": 1.0,
+      "position": [
+        0,
+        0
+      ],
+      "blend": {
+        "parameter": "speed",
+        "motions": [
+          {
+            "clip": "assets://games/ombre/models/skeleton.glb#Idle",
+            "threshold": 0.0
+          },
+          {
+            "clip": "assets://games/ombre/models/skeleton.glb#Walk",
+            "threshold": 2.5
+          }
+        ]
+      }
+    },
+    {
+      "name": "Attack",
+      "clip": "assets://games/ombre/models/skeleton.glb#Attack",
+      "spriteClip": "",
+      "speed": 1.6,
+      "position": [
+        240,
+        0
+      ]
+    }
+  ],
+  "transitions": [
+    {
+      "from": "*",
+      "to": "Attack",
+      "conditions": [
+        {
+          "param": "attack",
+          "op": "true",
+          "value": 0.0
+        }
+      ],
+      "exitTime": -1.0,
+      "duration": 0.04
+    },
+    {
+      "from": "Attack",
+      "to": "Locomotion",
+      "conditions": [],
+      "exitTime": 0.9,
+      "duration": 0.12
+    }
+  ]
+}

@@ -8,6 +8,7 @@
 --   spikes : piège à pics (rentrés, ils tremblent, puis sortent) ;
 --   plate  : dalle de l'énigme du Sanctuaire.
 local G = require("assets://games/scripts/common.lua")
+local M = require("assets://games/scripts/ombre_model.lua")
 
 local Prop = { properties = { kind = "pot", text = "", npc = "", phase = 0, index = 0, spacing = 90 } }
 
@@ -29,8 +30,9 @@ function Prop:reset()
     self.opened = self.kind == "chest" and self.game and self.game:isChestOpened(self.region, self.entity:name()) or false
     self.t = self.phase + (self.t or 0)
     self.state = "down"
-    if self.kind == "chest" and self.sprite then
-        self.sprite:set("SpriteRenderer", "texture", self.opened and "assets://games/chest_open.png" or "assets://games/chest.png")
+    if self.kind == "chest" then
+        self.lid = self.lid or self.entity:find("Lid")
+        if self.lid then agr.stopTweens(self.lid); self.lid:setRotation(self.opened and -110 or 0, 0, 0) end
     end
     if self.kind == "spikes" and self.sprite then self.sprite:setScale(1, 0.12, 1) end
 end
@@ -43,9 +45,10 @@ function Prop:onUpdate(dt)
     self.t = self.t + dt
     if self.kind == "npc" and self.sprite then  -- respiration, regard vers le héros
         self.sprite:setScale(1, 1 + math.sin(self.t * 2.2) * 0.025, 1)
-        local hx = agr.find("Hero"):position()
-        local x = self.entity:worldPosition()
-        self.sprite:set("SpriteRenderer", "flipX", hx < x - 0.2)
+        local hx, _, hz = agr.find("Hero"):position()
+        local x, _, z = self.entity:worldPosition()
+        if G.distance(x, z, hx, hz) < 7 then M.face(self, self.sprite, hx - x, hz - z, dt, 5)
+        else M.face(self, self.sprite, 0, 1, dt, 3) end
     elseif self.kind == "shrine" then
         self.entity:set("PointLight", "intensity", 3.5 + math.sin(self.t * 2) * 1.2)
     end
@@ -105,10 +108,9 @@ end
 function Prop:open()
     self.opened = true
     local x, y, z = self.entity:worldPosition()
-    if self.sprite then
-        self.sprite:set("SpriteRenderer", "texture", "assets://games/chest_open.png")
-        agr.tween(self.sprite, { scale = { 1, 1, 1 } }, 0.4, { from = { 1.3, 0.7, 1 }, ease = "outElastic" })
-    end
+    self.lid = self.lid or self.entity:find("Lid")
+    if self.lid then agr.tween(self.lid, { rotation = { -110, 0, 0 } }, 0.45, { from = { 0, 0, 0 }, ease = "outBack" }) end
+    if self.sprite then agr.tween(self.sprite, { scale = { 1, 1, 1 } }, 0.4, { from = { 1.2, 0.8, 1.2 }, ease = "outElastic" }) end
     agr.audio.play("assets://audio/gem.wav", { volume = 0.7, pitch = 1.1 })
     agr.fx.burst(x, y + 0.8, z, { count = 40, color = { 1, 0.85, 0.3 }, speed = 5, life = 0.9, size = 0.3, spread = "up",
                                   texture = "assets://games/sparkle.png" })
@@ -117,7 +119,7 @@ function Prop:open()
 end
 
 function Prop:setLit(lit)
-    if self.sprite then self.sprite:set("SpriteRenderer", "color", lit and { 0.85, 0.7, 1, 1 } or { 0.5, 0.45, 0.55, 1 }) end
+    M.tint(self, self.sprite, lit and { 0.85, 0.7, 1, 1 } or { 0.5, 0.45, 0.55, 1 })
     self.entity:set("PointLight", "intensity", lit and 4 or 0)
 end
 

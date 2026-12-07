@@ -11,6 +11,8 @@
 -- Rangées dans « Region N/Enemies » : positions du monde par worldPosition(), positions locales
 -- (setPosition) = monde - décalage de la région.
 local G = require("assets://games/scripts/common.lua")
+local M = require("assets://games/scripts/ombre_model.lua")
+local ANIMATED = { wolf = true, bat = true, minion = true, archer = true, brute = true, mage = true, boss = true }
 
 local HP = { slime = 5, wolf = 7, bat = 3, minion = 3, archer = 6, brute = 18, mage = 9, boss = 140 }
 local HIT = { slime = 1, wolf = 2, bat = 1, minion = 1, archer = 1, brute = 3, mage = 1, boss = 3 }
@@ -54,7 +56,26 @@ function Enemy:reset()
 end
 
 function Enemy:tint(c)
-    if self.sprite then self.sprite:set("SpriteRenderer", "color", c) end
+    local key = c[1] .. "," .. c[2] .. "," .. c[3]
+    if key == self.tintKey then return end
+    self.tintKey = key
+    M.tint(self, self.sprite, c)
+end
+
+-- Animation du modèle 3D : vitesse au sol (Idle / Walk) et coup (trigger « attack »).
+function Enemy:animate(dt, x, z, hx, hz)
+    if not self.sprite then return end
+    local speed = 0
+    if self.lastX and dt > 0 then speed = G.distance(x, z, self.lastX, self.lastZ) / dt end
+    self.lastX, self.lastZ = x, z
+    local mx, mz = hx - x, hz - z
+    if self.phase == "lunge" or self.phase == "charge" then mx, mz = self.cx or mx, self.cz or mz end
+    M.face(self, self.sprite, mx, mz, dt, self.kind == "boss" and 5 or 9)
+    if ANIMATED[self.kind] then self.sprite:setParameter("speed", math.min(speed, 8)) end
+end
+
+function Enemy:strike()
+    if self.sprite and ANIMATED[self.kind] then self.sprite:setTrigger("attack") end
 end
 
 function Enemy:setWorld(wx, y, wz)
@@ -81,10 +102,6 @@ function Enemy:onUpdate(dt)
             local side = math.sin(self.t * 3) * 0.45
             self:setWorld(x + (nx - nz * side) * 3.4 * dt, 1.2 + math.sin(self.t * 5) * 0.3, z + (nz + nx * side) * 3.4 * dt)
         end
-        if self.sprite then
-            local f = math.abs(math.sin(self.t * 14))
-            self.sprite:setScale(0.8 + 0.35 * f, 1.1 - 0.2 * f, 1)
-        end
         if self.shadow then self.shadow:setPosition(0, -y + 0.02, 0) end
     elseif self.kind == "boss" then self:bossUpdate(dt, d, hx, hz)
     elseif self.kind == "archer" then self:rangedUpdate(dt, d, x, z, hx, hz, 5, 9)
@@ -100,7 +117,7 @@ function Enemy:onUpdate(dt)
         if self.sprite then
             local h = math.abs(math.sin(self.t * 7))
             self.sprite:setPosition(0, h * 0.3, 0)
-            self.sprite:setScale(1.15 - 0.25 * h, 0.85 + 0.25 * h, 1)
+            self.sprite:setScale(1.15 - 0.25 * h, 0.85 + 0.25 * h, 1.15 - 0.25 * h)
         end
     end
     local base = { 1, 1, 1, 1 }
@@ -108,15 +125,18 @@ function Enemy:onUpdate(dt)
     elseif self.phase == "windup" then base = { 1, 0.55, 0.3, 1 }
     elseif self.phase == "stunned" then base = { 0.7, 0.7, 1, 1 } end
     self:tint(self.flash > 0 and { 1, 0.25, 0.25, 1 } or base)
+    self:animate(dt, x, z, hx, hz)
     -- contact
     local reach = self.kind == "boss" and 2.2 or (self.kind == "brute" and 1.3 or 0.95)
     if self.kind ~= "archer" and self.kind ~= "mage" and self.phase ~= "stunned" and d < reach and math.abs(hy - y) < 1.6 and self.cooldown <= 0 then
         hero:script():damage(HIT[self.kind] or 1, self.entity)
+        self:strike()
         self.cooldown = 1
     end
 end
 
 function Enemy:shoot(proto, x, z, yaw, height)
+    self:strike()
     local s = agr.clone(agr.find(proto), false)
     s:setName("Shot")
     s:setRotation(0, yaw, 0)
@@ -207,7 +227,6 @@ function Enemy:wolfUpdate(dt, d, x, z, hx, hz)
             self.repath = 0.3
         end
         if self.sprite then
-            self.sprite:set("SpriteRenderer", "flipX", hx < x)
             self.sprite:setPosition(0, math.abs(math.sin(self.t * 10)) * 0.12, 0)
         end
         if d < 5 and self.lungeIn <= 0 then
@@ -219,6 +238,7 @@ function Enemy:wolfUpdate(dt, d, x, z, hx, hz)
         if self.sprite then self.sprite:setScale(1.1, 0.85, 1) end
         if self.phaseTime >= 0.5 then
             self.phase, self.phaseTime = "lunge", 0
+            self:strike()
             agr.audio.play("assets://audio/swing.wav", { volume = 0.4, pitch = 0.7 })
         end
     elseif self.phase == "lunge" then
@@ -324,6 +344,7 @@ function Enemy:bossUpdate(dt, d, hx, hz)
 end
 
 function Enemy:slam()
+    self:strike()
     local x, _, z = self.entity:worldPosition()
     agr.audio.play("assets://audio/slam.wav", { volume = 0.9 })
     agr.fx.shake(0.75, 0.6)
@@ -435,7 +456,7 @@ function Enemy:die(wx, wy, wz, silent)
         if not entity:isValid() then return end
         if transient then entity:destroy() else entity:setActive(false) end
     end
-    if self.sprite then agr.tween(self.sprite, { scale = { 1.6, 0.05, 1 } }, boss and 0.9 or 0.2, { ease = "inBack", onDone = gone })
+    if self.sprite then agr.tween(self.sprite, { scale = { 1.6, 0.05, 1.6 } }, boss and 0.9 or 0.2, { ease = "inBack", onDone = gone })
     else gone() end
     if boss then self.game:bossDefeated() end
 end

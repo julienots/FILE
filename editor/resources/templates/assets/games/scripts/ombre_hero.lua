@@ -3,6 +3,7 @@
 -- « Roulade » ; magie (2 mana, projectile) : K, bouton Y ou « Magie » ; potion : H, R ou « Potion ».
 -- Vie, mana (se recharge seul) et dégâts viennent du niveau et de l'équipement (ombre_game.lua).
 local G = require("assets://games/scripts/common.lua")
+local M = require("assets://games/scripts/ombre_model.lua")
 
 local Hero = {
     properties = { speed = 6, attackRange = 2.1, attackCooldown = 0.22, comboWindow = 0.5, dashSpeed = 15, dashTime = 0.2,
@@ -47,7 +48,7 @@ end
 
 function Hero:squash(sx, sy)
     if not self.sprite then return end
-    agr.tween(self.sprite, { scale = { 1, 1, 1 } }, 0.25, { from = { sx, sy, 1 }, ease = "outBack" })
+    agr.tween(self.sprite, { scale = { 1, 1, 1 } }, 0.25, { from = { sx, sy, sx }, ease = "outBack" })
 end
 
 function Hero:onUpdate(dt)
@@ -95,11 +96,10 @@ function Hero:onUpdate(dt)
     if agr.input.keyPressed("K") or agr.input.gamepadPressed("North") or self:button("Magic") then self:cast() end
     if agr.input.keyPressed("H") or agr.input.keyPressed("R") or self:button("PotionButton") then self:drink() end
     if self.sprite then
-        self.sprite:set("SpriteRenderer", "flipX", self.facing < 0)
-        self.sprite:setParameter("speed", len > 0.1 and 1 or 0)
-        self.sprite:setParameter("grounded", true)
+        M.face(self, self.sprite, self.aimX, self.aimZ, dt, 16)
+        self.sprite:setParameter("speed", self.dash > 0 and 4 or len * self.speed * slow)
         local blink = self.invulnerable > 0 and self.dash <= 0 and math.floor(self.invulnerable * 14) % 2 == 0
-        self.sprite:set("SpriteRenderer", "color", blink and { 1, 1, 1, 0.3 } or { 1, 1, 1, 1 })
+        M.visible(self, self.sprite, not blink)
     end
     if y < -5 then  -- tombé hors du monde : retour au dernier sanctuaire
         self.game:respawn()
@@ -130,6 +130,10 @@ function Hero:attack()
         agr.tween(self.slash, { scale = { s, s, 1 } }, 0.15, { from = { 0.5, 0.5, 1 }, ease = "outBack" })
     end
     self:squash(1.2, 0.9)
+    if self.sprite then
+        M.face(self, self.sprite, ax, az)
+        self.sprite:setTrigger("attack")
+    end
     if finisher then  -- petit élan vers l'avant
         self.entity:setVelocity(ax * 7, 0, az * 7)
         self.knock = 0.1
@@ -183,6 +187,10 @@ function Hero:cast()
     end
     self.mana = self.mana - self.boltCost
     self.castCd = 0.35
+    if self.sprite then
+        M.face(self, self.sprite, self.aimX, self.aimZ)
+        self.sprite:setTrigger("attack")
+    end
     local x, _, z = self.entity:position()
     local yaw = math.deg(math.atan(-self.aimZ, self.aimX))
     self.game.heroBoltDamage = self.power + 1

@@ -145,8 +145,12 @@ function Game:decorate()
             local sprite = item:find("Sprite")
             if sprite then
                 local o = { loop = "yoyo", ease = "inOutSine", delay = (i % 5) * 0.13 }
-                if item:name():find("^Coin") then agr.tween(sprite, { scale = { 0.15, 1, 1 } }, 0.45, o)
-                else agr.tween(sprite, { position = { 0, 0.3, 0 } }, 0.9, o) end
+                agr.tween(sprite, { position = { 0, 0.3, 0 } }, 0.9, o)
+                local model = sprite:find("Model")  -- les objets 3D tournent sur eux-mêmes
+                if model then
+                    agr.tween(model, { rotation = { 0, 360, 0 } }, item:name():find("^Coin") and 1.6 or 3.2,
+                              { from = { 0, 0, 0 }, loop = "repeat", ease = "linear" })
+                end
             end
         end
     end

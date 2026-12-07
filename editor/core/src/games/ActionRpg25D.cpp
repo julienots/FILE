@@ -171,17 +171,60 @@ ecs::Entity block(Builder& b, const std::string& name, Vec3 center, Vec3 size, V
     return e;
 }
 
-/// Sprite on a child entity, feet at the parent's origin, leaning toward the camera.
-ecs::Entity billboard(Builder& b, ecs::Entity parent, const std::string& texture, float size, Vec4 color = {1, 1, 1, 1}, float height = 0.0f) {
-    const auto s = b.entity("Sprite", {}, parent);
-    b.reg.get<TransformComponent>(s).rotation = math::Quat::fromEuler({math::radians(kLean), 0.0f, 0.0f});
-    auto& sr = b.reg.emplace<SpriteRendererComponent>(s);
-    sr.texture = texture;
-    sr.size = {size, height > 0.0f ? height : size};
-    sr.pivot = {0.5f, 0.0f};
-    sr.color = color;
-    sr.sortingLayer = 1;
-    return s;
+/// Skeletons of tools/generate_ombreval_models.py: name, parent index, translation relative to the
+/// parent. The entities below "Model" mirror the glTF nodes so the skin and the clips find them.
+struct JointDef {
+    const char* name;
+    int parent;
+    Vec3 local;
+};
+constexpr JointDef kHumanoid[] = {{"Hips", -1, {0.0f, 0.50f, 0.0f}},  {"Spine", 0, {0.0f, 0.22f, 0.0f}}, {"Head", 1, {0.0f, 0.28f, 0.0f}},
+                                  {"ArmL", 1, {0.31f, 0.18f, 0.0f}},  {"ArmR", 1, {-0.31f, 0.18f, 0.0f}},
+                                  {"LegL", 0, {0.13f, -0.04f, 0.0f}}, {"LegR", 0, {-0.13f, -0.04f, 0.0f}}};
+constexpr JointDef kWolf[] = {{"Body", -1, {0.0f, 0.55f, 0.0f}},     {"Head", 0, {0.0f, 0.13f, 0.42f}},    {"LegFL", 0, {0.14f, -0.10f, 0.28f}},
+                              {"LegFR", 0, {-0.14f, -0.10f, 0.28f}}, {"LegBL", 0, {0.14f, -0.10f, -0.28f}}, {"LegBR", 0, {-0.14f, -0.10f, -0.28f}},
+                              {"Tail", 0, {0.0f, 0.07f, -0.42f}}};
+constexpr JointDef kBat[] = {{"Body", -1, {0.0f, 0.0f, 0.0f}}, {"WingL", 0, {0.12f, 0.05f, 0.0f}}, {"WingR", 0, {-0.12f, 0.05f, 0.0f}}};
+
+std::string modelUri(const std::string& file) { return "assets://games/ombre/models/" + file + ".glb"; }
+
+bool animated(const std::string& file) {
+    return file == "hero" || file == "elder" || file == "smith" || file == "merchant" || file == "skeleton" || file == "mage" || file == "golem" ||
+           file == "guardian" || file == "wolf" || file == "bat";
+}
+
+/// A 3D model of tools/generate_ombreval_models.py on a "Sprite" pivot (the name the scripts look
+/// for: squash, bob, facing, tint), feet at the parent's origin. Skinned characters get their
+/// joints and an Animator (parameter "speed", trigger "attack") on the pivot.
+ecs::Entity model3d(Builder& b, ecs::Entity parent, const std::string& file, float scale, Vec4 tint = {1, 1, 1, 1}) {
+    auto& reg = b.reg;
+    const auto pivot = b.entity("Sprite", {}, parent);
+    const auto model = b.entity("Model", {}, pivot);
+    reg.get<TransformComponent>(model).scale = Vec3{scale};
+    const bool rig = animated(file);
+    auto mesh = [&](const char* name, int index, Vec3 pos) {
+        const auto e = b.entity(name, pos, model);
+        auto& mr = reg.emplace<MeshRendererComponent>(e);
+        mr.model = modelUri(file);
+        mr.meshIndex = index;
+        mr.skin = rig ? 0 : -1;
+        mr.color = tint;
+        return e;
+    };
+    if (file == "chest") {
+        mesh("Base", 0, {});
+        mesh("Lid", 1, {0.0f, 0.555f, -0.325f});  // hinge: back top edge (ombre_prop.lua opens it)
+    } else {
+        mesh("Skin", 0, {});
+    }
+    if (rig) {
+        const JointDef* defs = file == "wolf" ? kWolf : file == "bat" ? kBat : kHumanoid;
+        const usize count = file == "wolf" ? std::size(kWolf) : file == "bat" ? std::size(kBat) : std::size(kHumanoid);
+        std::vector<ecs::Entity> joints(count);
+        for (usize j = 0; j < count; ++j) joints[j] = b.entity(defs[j].name, defs[j].local, defs[j].parent < 0 ? model : joints[static_cast<usize>(defs[j].parent)]);
+        reg.emplace<AnimatorComponent>(pivot).controller = "assets://games/ombre/models/" + file + ".agrctrl";
+    }
+    return pivot;
 }
 
 /// Sprite lying on the ground (shadows, plates, danger zones).
@@ -234,14 +277,16 @@ void fire(Builder& b, ecs::Entity e, Vec4 from, Vec4 to, float size, float rate)
     f.additive = true;
 }
 
-const char* foeTexture(const std::string& kind) {
-    if (kind == "bat") return "assets://games/bat.png";
-    if (kind == "archer") return "assets://games/archer.png";
-    if (kind == "brute") return "assets://games/brute.png";
-    if (kind == "wolf") return "assets://games/ombre/wolf.png";
-    if (kind == "mage") return "assets://games/ombre/mage.png";
-    if (kind == "boss") return "assets://games/ombre/guardian.png";
-    return "assets://games/slime.png";
+/// Model file and scale of each enemy kind.
+std::pair<const char*, float> foeModel(const std::string& kind) {
+    if (kind == "bat") return {"bat", 1.6f};
+    if (kind == "archer") return {"skeleton", 1.15f};
+    if (kind == "brute") return {"golem", 1.5f};
+    if (kind == "wolf") return {"wolf", 1.3f};
+    if (kind == "mage") return {"mage", 1.25f};
+    if (kind == "boss") return {"guardian", 2.8f};
+    if (kind == "minion") return {"skeleton", 0.8f};
+    return {"slime", 1.1f};
 }
 
 ecs::Entity enemy(Builder& b, const std::string& name, ecs::Entity parent, Vec3 pos, const std::string& kind) {
@@ -250,7 +295,8 @@ ecs::Entity enemy(Builder& b, const std::string& name, ecs::Entity parent, Vec3 
     const float size = boss ? 4.6f : kind == "brute" ? 2.2f : kind == "wolf" ? 1.6f : kind == "mage" ? 1.9f : kind == "archer" ? 1.7f
                      : bat ? 1.3f : kind == "minion" ? 0.9f : 1.2f;
     groundShadow(b, e, boss ? 3.8f : size * 0.85f, bat ? 0.35f : 0.55f);
-    billboard(b, e, foeTexture(kind), size);
+    const auto [file, scale] = foeModel(kind);
+    model3d(b, e, file, scale, kind == "minion" ? Vec4{0.7f, 0.6f, 0.9f, 1.0f} : Vec4{1.0f, 1.0f, 1.0f, 1.0f});
     if (boss) flat(b, "Telegraph", e, "assets://games/disc.png", {7.0f, 7.0f}, {1.0f, 0.2f, 0.1f, 0.0f}, 0.03f);  // the slam's danger zone
     if (!bat) {
         auto& agent = b.reg.emplace<NavAgentComponent>(e);
@@ -308,7 +354,7 @@ void buildRegion(Builder& b, ecs::Entity world, int k, const Region& a) {
     {
         const auto s = prop(b, "Shrine", area, {-kHalfW + 4.0f, 0.0f, -5.0f}, "shrine");
         groundShadow(b, s, 2.0f, 0.5f);
-        billboard(b, s, "assets://games/ombre/shrine.png", 2.6f);
+        model3d(b, s, "shrine", 1.1f);
         post(b, s, 0.6f);
         pointLight(b, s, {0.5f, 0.8f, 1.0f, 1.0f}, 4.0f, 6.0f);
     }
@@ -317,8 +363,10 @@ void buildRegion(Builder& b, ecs::Entity world, int k, const Region& a) {
         ++n;
         const auto e = block(b, (h.roof ? "House " : "Block ") + std::to_string(n), {h.x, h.h * 0.5f, h.z}, {h.w, h.h, h.d}, h.color, "", area);
         if (h.roof) {
-            const auto roof = b.mesh("Roof", PrimitiveMesh::Cube, {0.0f, 0.62f, 0.0f}, {1.12f, 0.3f, 1.2f}, {0.62f, 0.24f, 0.18f, 1.0f}, e);
-            reg.get<MeshRendererComponent>(roof).roughness = 0.7f;
+            const auto roof = b.entity("Roof", {0.0f, 0.5f, 0.0f}, e);  // gable roof model (unit size, scaled with the house)
+            reg.get<TransformComponent>(roof).scale = {1.16f, 0.42f, 1.24f};
+            auto& rm = reg.emplace<MeshRendererComponent>(roof);
+            rm.model = modelUri("roof");
             const auto door = b.mesh("Door", PrimitiveMesh::Cube, {0.0f, -0.18f, 0.51f}, {0.16f, 0.62f, 0.02f}, {0.35f, 0.22f, 0.14f, 1.0f}, e);
             reg.get<MeshRendererComponent>(door).castShadows = false;
             for (int w = -1; w <= 1; w += 2) {
@@ -335,30 +383,33 @@ void buildRegion(Builder& b, ecs::Entity world, int k, const Region& a) {
     for (const Spot& t : a.trees) {
         const auto e = b.entity("Tree " + std::to_string(++n), {t.x, 0.0f, t.z}, decor);
         groundShadow(b, e, 2.6f, 0.5f);
-        billboard(b, e, "assets://games/tree.png", 3.6f);
+        model3d(b, e, k == 1 && n % 2 == 0 ? "pine" : "tree", 1.0f + 0.12f * static_cast<float>(n % 3));
+        b.reg.get<TransformComponent>(e).rotation = math::Quat::fromEuler({0.0f, static_cast<float>(n) * 1.7f, 0.0f});
         post(b, e, 0.45f);
     }
     n = 0;
     for (const Spot& t : a.bushes) {
         const auto e = b.entity("Bush " + std::to_string(++n), {t.x, 0.0f, t.z}, decor);
         groundShadow(b, e, 1.2f, 0.4f);
-        billboard(b, e, "assets://games/bush.png", 1.3f);
+        model3d(b, e, "bush", 0.9f);
+        b.reg.get<TransformComponent>(e).rotation = math::Quat::fromEuler({0.0f, static_cast<float>(n) * 2.3f, 0.0f});
     }
     n = 0;
     for (const Spot& t : a.crystals) {
         const auto e = b.entity("Crystal " + std::to_string(++n), {t.x, 0.0f, t.z}, decor);
-        billboard(b, e, "assets://games/crystal.png", 1.6f);
+        model3d(b, e, "crystal", 1.2f);
+        b.reg.get<TransformComponent>(e).rotation = math::Quat::fromEuler({0.0f, static_cast<float>(n) * 1.3f, 0.0f});
         pointLight(b, e, a.light, 3.0f, 5.0f);
     }
     if (a.hasWell) {
         const auto e = b.entity("Well", {a.well.x, 0.0f, a.well.z}, decor);
         groundShadow(b, e, 2.4f, 0.5f);
-        billboard(b, e, "assets://games/ombre/well.png", 2.4f);
+        model3d(b, e, "well", 1.0f);
         post(b, e, 1.0f);
     }
     if (a.hasCampfire) {
         const auto e = b.entity("Campfire", {a.campfire.x, 0.0f, a.campfire.z}, decor);
-        billboard(b, e, "assets://games/campfire.png", 1.3f);
+        model3d(b, e, "campfire", 1.0f);
         const auto flame = b.entity("Flame", {0.0f, 0.5f, 0.0f}, e);
         pointLight(b, flame, {1.0f, 0.6f, 0.25f, 1.0f}, 5.0f, 7.0f);
         fire(b, flame, {1.0f, 0.75f, 0.3f, 1.0f}, {1.0f, 0.3f, 0.1f, 0.0f}, 0.4f, 22.0f);
@@ -371,28 +422,28 @@ void buildRegion(Builder& b, ecs::Entity world, int k, const Region& a) {
     }
     // Items picked up on contact: coins, potions, moon herbs, amberiron shards, the Echo.
     const auto items = b.entity("Items", {}, area);
-    auto item = [&](const std::string& name, Spot s, const char* tex, float size) {
+    auto item = [&](const std::string& name, Spot s, const char* file, float size) {
         const auto e = b.entity(name, {s.x, 0.3f, s.z}, items);
         reg.get<TransformComponent>(groundShadow(b, e, size * 0.8f, 0.35f)).position.y = -0.28f;
-        billboard(b, e, tex, size);
+        model3d(b, e, file, size);  // spun by ombre_game.lua
         return e;
     };
     n = 0;
-    for (const Spot& s : a.coins) item("Coin " + std::to_string(++n), s, "assets://games/coin.png", 0.6f);
+    for (const Spot& s : a.coins) item("Coin " + std::to_string(++n), s, "coin", 1.0f);
     n = 0;
-    for (const Spot& s : a.potions) item("Potion " + std::to_string(++n), s, "assets://games/icon_potion.png", 0.75f);
+    for (const Spot& s : a.potions) item("Potion " + std::to_string(++n), s, "potion", 1.0f);
     n = 0;
     for (const Spot& s : a.herbs) {
-        const auto e = item("Herb " + std::to_string(++n), s, "assets://games/ombre/herb.png", 0.9f);
+        const auto e = item("Herb " + std::to_string(++n), s, "herb", 1.0f);
         pointLight(b, e, {0.7f, 1.0f, 0.8f, 1.0f}, 1.5f, 2.5f);
     }
     n = 0;
     for (const Spot& s : a.shards) {
-        const auto e = item("Shard " + std::to_string(++n), s, "assets://games/ombre/shard.png", 0.9f);
+        const auto e = item("Shard " + std::to_string(++n), s, "shard", 1.0f);
         pointLight(b, e, {0.6f, 0.85f, 1.0f, 1.0f}, 2.0f, 3.0f);
     }
     if (a.hasEcho) {
-        const auto e = item("Echo", a.echo, "assets://games/ombre/echo.png", 1.1f);
+        const auto e = item("Echo", a.echo, "echo", 1.0f);
         pointLight(b, e, {1.0f, 0.9f, 0.6f, 1.0f}, 4.0f, 5.0f);
         b.hide(e);  // appears when the region's trial is done
     }
@@ -401,11 +452,10 @@ void buildRegion(Builder& b, ecs::Entity world, int k, const Region& a) {
     n = 0;
     for (const Named& p : a.npcs) {
         const std::string id = p.what;
-        const char* tex = id == "elder" ? "assets://games/ombre/elder.png" : id == "smith" ? "assets://games/ombre/smith.png" : "assets://games/ombre/merchant.png";
         const char* name = id == "elder" ? "Maelle" : id == "smith" ? "Bram" : "Lio";
         const auto e = prop(b, name, props, {p.x, 0.0f, p.z}, "npc", ", \"npc\": \"" + id + "\"");
         groundShadow(b, e, 1.2f, 0.5f);
-        billboard(b, e, tex, 1.9f);
+        model3d(b, e, id, 1.25f);
         const auto mark = b.entity("Mark", {0.0f, 2.35f, 0.0f}, e);  // "!" over villagers with something to say
         reg.get<TransformComponent>(mark).rotation = math::Quat::fromEuler({math::radians(kLean), 0.0f, 0.0f});
         auto& sr = reg.emplace<SpriteRendererComponent>(mark);
@@ -417,32 +467,32 @@ void buildRegion(Builder& b, ecs::Entity world, int k, const Region& a) {
     for (const Spot& p : a.pots) {
         const auto e = prop(b, "Pot " + std::to_string(++n), props, {p.x, 0.0f, p.z}, "pot");
         groundShadow(b, e, 0.9f, 0.45f);
-        billboard(b, e, "assets://games/pot.png", 0.9f);
+        model3d(b, e, "pot", 1.0f);
     }
     n = 0;
     for (const Spot& p : a.chests) {
         const auto e = prop(b, "Chest " + std::to_string(++n), props, {p.x, 0.0f, p.z}, "chest");
         groundShadow(b, e, 1.5f, 0.5f);
-        billboard(b, e, "assets://games/chest.png", 1.3f);
+        model3d(b, e, "chest", 1.0f);
     }
     n = 0;
     for (const Named& s : a.signs) {
         const auto e = prop(b, "Sign " + std::to_string(++n), props, {s.x, 0.0f, s.z}, "sign", ", \"text\": \"" + jsonText(s.what) + "\"");
         groundShadow(b, e, 0.9f, 0.4f);
-        billboard(b, e, "assets://games/sign.png", 1.1f);
+        model3d(b, e, "sign", 1.0f);
     }
     n = 0;
     for (const Spot& s : a.spikes) {
         const float phase = static_cast<float>(n % 3) * 0.6f;
         const auto e = prop(b, "Spikes " + std::to_string(++n), props, {s.x, 0.0f, s.z}, "spikes", ", \"phase\": " + std::to_string(phase));
         flat(b, "Base", e, "assets://games/plate.png", {1.9f, 1.9f}, {0.35f, 0.32f, 0.3f, 1.0f});
-        billboard(b, e, "assets://games/spikes.png", 1.8f, {1, 1, 1, 1}, 1.2f);
+        model3d(b, e, "spikes", 1.0f);
     }
     n = 0;
     for (const Spot& p : a.plates) {
         ++n;
         const auto e = prop(b, "Plate " + std::to_string(n), props, {p.x, 0.0f, p.z}, "plate", ", \"index\": " + std::to_string(n));
-        flat(b, "Sprite", e, "assets://games/plate.png", {1.8f, 1.8f}, {0.5f, 0.45f, 0.55f, 1.0f}, 0.03f);
+        model3d(b, e, "plate", 1.0f, {0.5f, 0.45f, 0.55f, 1.0f});
         pointLight(b, e, {0.7f, 0.55f, 1.0f, 1.0f}, 0.0f, 3.0f);  // lit by the puzzle
     }
     // Enemies.
@@ -459,7 +509,7 @@ void buildRegion(Builder& b, ecs::Entity world, int k, const Region& a) {
         for (int i = 0; i < 4; ++i) {
             const auto r = b.entity("Boulder " + std::to_string(i + 1), {}, foes);
             flat(b, "Zone", r, "assets://games/disc.png", {2.6f, 2.6f}, {1.0f, 0.2f, 0.1f, 0.0f}, 0.03f);
-            const auto stone = billboard(b, r, "assets://games/boulder.png", 1.4f);
+            const auto stone = model3d(b, r, "boulder", 1.0f);
             reg.get<TransformComponent>(stone).position.y = 12.0f;
             b.hide(r);
         }
@@ -530,13 +580,7 @@ void buildActionRpg25D(Scene& scene) {
         col.friction = 0.0f;
     }
     groundShadow(b, hero, 1.2f);
-    const auto heroSprite = billboard(b, hero, "", 1.8f);
-    {
-        auto& sr = reg.get<SpriteRendererComponent>(heroSprite);
-        sr.sheet = "assets://2d/hero.agrsheet";
-        reg.emplace<SpriteAnimatorComponent>(heroSprite).clip = "idle";
-        reg.emplace<AnimatorComponent>(heroSprite).controller = "assets://animations/hero.agrctrl";
-    }
+    model3d(b, hero, "hero", 1.2f);
     {  // sword swing: a crescent of light in front of the hero
         const auto slash = b.entity("Slash", {0.9f, 0.75f, 0.0f}, hero);
         reg.get<TransformComponent>(slash).rotation = math::Quat::fromEuler({math::radians(kLean), 0.0f, math::radians(-90.0f)});
@@ -554,20 +598,15 @@ void buildActionRpg25D(Scene& scene) {
     b.hide(prototypes);
     enemy(b, "Minion Prototype", prototypes, {}, "minion");
     enemy(b, "Wolf Prototype", prototypes, {}, "wolf");
-    auto shot = [&](const std::string& name, const char* tex, Vec2 size, const std::string& props, Vec4 light) {
+    auto shot = [&](const std::string& name, const char* file, float size, const std::string& props, Vec4 light) {
         const auto e = b.entity(name, {}, prototypes);
-        const auto s = b.entity("Sprite", {}, e);
-        reg.get<TransformComponent>(s).rotation = math::Quat::fromEuler({math::radians(-60.0f), 0.0f, 0.0f});
-        auto& sr = reg.emplace<SpriteRendererComponent>(s);
-        sr.texture = tex;
-        sr.size = size;
-        sr.sortingLayer = 2;
+        reg.get<MeshRendererComponent>(b.scene.children(b.scene.children(model3d(b, e, file, size)).front()).front()).castShadows = false;
         if (light.w > 0.0f) pointLight(b, e, light, 2.5f, 3.5f);
         b.script(e, "assets://games/scripts/ombre_shot.lua", props);
     };
-    shot("Bolt Prototype", "assets://games/ombre/bolt.png", {1.0f, 1.0f}, "{\"owner\": \"hero\", \"speed\": 16, \"damage\": 3}", {0.4f, 0.7f, 1.0f, 1.0f});
-    shot("Arrow Prototype", "assets://games/arrow.png", {1.1f, 0.28f}, "{\"owner\": \"foe\", \"speed\": 10, \"damage\": 2}", {0, 0, 0, 0});
-    shot("Orb Prototype", "assets://games/ombre/orb.png", {0.9f, 0.9f}, "{\"owner\": \"foe\", \"speed\": 7, \"damage\": 2}", {0.8f, 0.4f, 1.0f, 1.0f});
+    shot("Bolt Prototype", "bolt", 1.0f, "{\"owner\": \"hero\", \"speed\": 16, \"damage\": 3}", {0.4f, 0.7f, 1.0f, 1.0f});
+    shot("Arrow Prototype", "arrow", 1.2f, "{\"owner\": \"foe\", \"speed\": 10, \"damage\": 2}", {0, 0, 0, 0});
+    shot("Orb Prototype", "orb", 1.0f, "{\"owner\": \"foe\", \"speed\": 7, \"damage\": 2}", {0.8f, 0.4f, 1.0f, 1.0f});
 
     const auto nav = b.entity("Navigation");
     auto& ns = reg.emplace<NavigationSettingsComponent>(nav);
