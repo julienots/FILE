@@ -1942,3 +1942,249 @@ TEST_CASE("agr.game: a whole-game save brings back entities, components, velocit
     h.lua("assert(agr.game.delete('slot1') and not agr.game.exists('slot1') and agr.game.load('slot1') == false)");
     h.noScriptErrors();
 }
+
+TEST_SUITE("game_templates") {
+
+TEST_CASE("2.5D action-RPG Ombreval: title, story, quests, dialogue, gates, combo, magic, potions, echoes, puzzle, forge, shrine travel, boss, victory, game over, save") {
+    GameHarness h(SceneTemplate::GameActionRpg25D);
+    h.frames(5);
+    auto ok = [&](const std::string& lua) { h.lua("assert(" + lua + ")"); };
+    auto num = [&](const std::string& expr) {
+        h.lua("agr.find('Game'):script().probe = " + expr);
+        return h.number("Game", "probe");
+    };
+    auto menuClick = [&](const char* button) {
+        h.seconds(0.5);
+        h.clickUI(button);
+        h.frames(2);
+    };
+    auto put = [&](int region, const std::string& name, float dx = 0.0f, float dz = 0.0f) {
+        h.lua("local e = agr.find('Region " + std::to_string(region) + "'):find('" + name + "'); local x, y, z = e:worldPosition();"
+              " agr.find('Hero'):setPosition(x + " + std::to_string(dx) + ", 0.05, z + " + std::to_string(dz) + "); agr.find('Hero'):setVelocity(0, 0, 0)");
+        h.frames(3);
+    };
+    auto talk = [&](int region, const std::string& npc) {
+        put(region, npc, 1.2f);
+        h.pressKey(Key::E);
+        REQUIRE(h.field("Game", "state") == "dialog");
+        for (int i = 0; i < 8 && h.field("Game", "state") == "dialog"; ++i) menuClick("DialogNext");
+    };
+    auto killAll = [&]() {
+        h.lua("for _, e in ipairs(agr.find('Game'):script():enemies()) do e:script():hit(999, agr.find('Hero')) end");
+        h.seconds(1.2);
+    };
+    auto walkEast = [&](int region) {  // through the east doorway into the next region
+        h.lua("local x = (" + std::to_string(region - 1) + ") * 90 + 21; agr.find('Hero'):setPosition(x, 0.05, 0)");
+        h.holdKey(Key::Right, 0.7);
+    };
+    // ---- title, options, story.
+    CHECK(h.field("Game", "state") == "menu");
+    CHECK(h.field("Game", "page") == "title");
+    CHECK_FALSE(h.active("ContinueButton"));
+    CHECK_FALSE(h.active("Attack"));
+    menuClick("OptionsButton");
+    menuClick("MusicButton");
+    ok("math.abs(agr.audio.busVolume('Music') - 0.75) < 0.01");
+    menuClick("BackButton");
+    menuClick("NewGameButton");
+    CHECK(h.field("Game", "page") == "story");
+    menuClick("NextButton");
+    CHECK(h.field("Game", "state") == "playing");
+    CHECK(h.active("Attack"));
+    CHECK(h.active("Magic"));
+    CHECK(h.text("RegionText").find("Brumeval") != std::string::npos);
+    CHECK(h.text("QuestText").find("Maëlle") != std::string::npos);
+    CHECK(h.number("Hero", "health") == doctest::Approx(10));
+    const math::Vec3 start = h.position("Hero");
+    h.holdKey(Key::Right, 0.8);
+    CHECK(h.position("Hero").x > start.x + 2.5f);
+    // ---- Maëlle: the dialogue opens the gate to the forest.
+    ok("agr.find('Region 1'):find('Gate'):isActive()");
+    ok("agr.find('Maelle'):find('Mark'):isActive()");
+    put(1, "Maelle", 1.2f);
+    CHECK(h.active("PromptPanel"));
+    CHECK(h.text("Prompt").find("Maëlle") != std::string::npos);
+    h.pressKey(Key::E);
+    CHECK(h.field("Game", "state") == "dialog");
+    CHECK(h.text("DialogText").find("Échos") != std::string::npos);
+    CHECK_FALSE(h.active("Attack"));
+    for (int i = 0; i < 3; ++i) menuClick("DialogNext");
+    ok("agr.find('DialogNext'):find('Label'):text() == 'Au revoir'");
+    menuClick("DialogNext");
+    CHECK(h.field("Game", "state") == "playing");
+    CHECK(num("agr.find('Game'):script().data.main") == 1);
+    CHECK(num("agr.find('Game'):script().data.potions") == 3);
+    h.seconds(1.5);
+    ok("not agr.find('Region 1'):find('Gate'):isActive()");
+    ok("not agr.find('Maelle'):find('Mark'):isActive()");
+    CHECK(h.text("QuestTitle").find("0 / 3") != std::string::npos);
+    // Side quests are offered by Lio and Bram; the forge sells equipment.
+    talk(1, "Lio");
+    CHECK(num("agr.find('Game'):script().data.herbQuest") == 1);
+    put(1, "Bram", 1.2f);
+    h.pressKey(Key::E);
+    for (int i = 0; i < 2; ++i) menuClick("DialogNext");
+    CHECK(h.active("DialogShop"));
+    menuClick("DialogShop");
+    CHECK(h.field("Game", "state") == "shop");
+    CHECK(h.text("ShopTitle").find("forge") != std::string::npos);
+    ok("agr.find('Ware 1'):get('UIButton', 'interactable') == false");  // no gold yet
+    h.lua("agr.find('Game'):script().data.gold = 100; agr.find('Game'):script():refreshShop()");
+    menuClick("Ware 2");  // leather armor: +4 max health
+    CHECK(num("agr.find('Game'):script().data.armor") == 2);
+    CHECK(num("agr.find('Game'):script().data.gold") == 65);
+    CHECK(h.number("Hero", "maxHealth") == doctest::Approx(14));
+    ok("agr.find('Ware 2'):find('Label'):text():find('Possédé')");
+    menuClick("ShopClose");
+    CHECK(h.field("Game", "state") == "playing");
+    CHECK(num("agr.find('Game'):script().data.shardQuest") == 1);
+    // A pot breaks under the sword.
+    put(1, "Pot 1", -1.0f);
+    h.lua("local hs = agr.find('Hero'):script(); hs.aimX, hs.aimZ = 1, 0");
+    h.pressKey(Key::J);
+    ok("not agr.find('Region 1'):find('Pot 1'):isActive()");
+    // ---- the forest: walking through the east doorway.
+    walkEast(1);
+    CHECK(num("agr.find('Game'):script().region") == 2);
+    CHECK(h.text("RegionText").find("Bois") != std::string::npos);
+    CHECK(h.position("Hero").x > 60.0f);
+    ok("not agr.find('Region 2'):find('Echo'):isActive()");  // hidden while its guardians live
+    // A slime: three-hit combo (the third hit counts double) and experience.
+    h.lua("for _, e in ipairs(agr.find('Region 2'):find('Enemies'):children()) do e:setActive(false) end");
+    h.lua("local s = agr.find('Region 2'):find('Slime 1'); s:setActive(true)");
+    h.frames(2);
+    const double xp0 = num("agr.find('Game'):script().data.xp");
+    for (int i = 0; i < 3; ++i) {
+        h.lua("local s = agr.find('Region 2'):find('Slime 1'); if s:isActive() then local x, y, z = agr.find('Hero'):position();"
+              " local ox = s:worldPosition() - s:position(); s:setPosition(x + 1.2 - ox, 0, z); local hs = agr.find('Hero'):script(); hs.aimX, hs.aimZ = 1, 0 end");
+        h.pressKey(Key::J);
+        h.seconds(0.3);
+    }
+    h.seconds(0.5);
+    ok("not agr.find('Region 2'):find('Slime 1'):isActive()");
+    CHECK(num("agr.find('Game'):script().data.xp") > xp0);
+    // Magic bolt: costs mana, flies and hurts a wolf.
+    h.lua("local w = agr.find('Region 2'):find('Wolf 1'); w:setActive(true)");
+    h.frames(2);
+    h.lua("local w = agr.find('Region 2'):find('Wolf 1'); local x, y, z = agr.find('Hero'):position(); local ox = w:worldPosition() - w:position();"
+          " w:setPosition(x + 5 - ox, 0, z); local hs = agr.find('Hero'):script(); hs.aimX, hs.aimZ = 1, 0; hs.mana = 10");
+    h.pressKey(Key::K);
+    CHECK(h.number("Hero", "mana") < 9.0);
+    h.seconds(0.4);
+    ok("agr.find('Region 2'):find('Wolf 1'):script().life < 7");
+    // Potions heal.
+    h.lua("agr.find('Hero'):script().health = 3");
+    h.pressKey(Key::H);
+    CHECK(h.number("Hero", "health") == doctest::Approx(13));
+    CHECK(num("agr.find('Game'):script().data.potions") == 2);
+    // Moon herbs for Lio (saved as picked).
+    for (int i = 1; i <= 5; ++i) put(2, "Herb " + std::to_string(i));
+    CHECK(num("agr.find('Game'):script().data.herbs") == 5);
+    // The Echo appears once the forest is cleared; it opens the gate to the mines.
+    h.lua("for _, e in ipairs(agr.find('Region 2'):find('Enemies'):children()) do if not e:script() or not e:script().dead then e:setActive(true) end end");
+    h.frames(2);
+    killAll();
+    ok("agr.find('Region 2'):find('Echo'):isActive()");
+    put(2, "Echo");
+    CHECK(num("agr.find('Game'):script():echoCount()") == 1);
+    h.seconds(1.5);
+    ok("not agr.find('Region 2'):find('Gate'):isActive()");
+    CHECK(h.text("QuestTitle").find("1 / 3") != std::string::npos);
+    // ---- the mines: an archer's arrow hurts, the sword parries; shards for Bram.
+    walkEast(2);
+    CHECK(num("agr.find('Game'):script().region") == 3);
+    h.lua("for _, e in ipairs(agr.find('Region 3'):find('Enemies'):children()) do e:setActive(false) end");
+    h.lua("local hs = agr.find('Hero'):script(); hs.invulnerable = 0; _G.hp0 = hs.health;"
+          " local x, y, z = agr.find('Hero'):position(); local a = agr.clone(agr.find('Arrow Prototype'), false); a:setRotation(0, 0, 0); a:setPosition(x - 3, 1, z)");
+    h.seconds(0.6);
+    ok("agr.find('Hero'):script().health < _G.hp0");
+    for (int i = 1; i <= 3; ++i) put(3, "Shard " + std::to_string(i));
+    CHECK(num("agr.find('Game'):script().data.shards") == 3);
+    h.lua("for _, e in ipairs(agr.find('Region 3'):find('Enemies'):children()) do e:setActive(true) end");
+    h.frames(2);
+    killAll();
+    put(3, "Echo");
+    CHECK(num("agr.find('Game'):script():echoCount()") == 2);
+    // ---- shrine: rest, save, fast travel to the village; the quests are turned in.
+    h.lua("agr.find('Hero'):script().health = 2");
+    put(3, "Shrine", 1.5f);
+    h.pressKey(Key::E);
+    CHECK(h.field("Game", "page") == "rest");
+    CHECK(h.number("Hero", "health") == doctest::Approx(h.number("Hero", "maxHealth")));
+    CHECK(num("agr.find('Game'):script().data.shrine") == 3);
+    CHECK(h.active("Travel 1"));
+    CHECK(h.active("Travel 2"));
+    CHECK_FALSE(h.active("Travel 4"));
+    menuClick("Travel 1");
+    CHECK(num("agr.find('Game'):script().region") == 1);
+    ok("agr.find('Lio'):find('Mark'):isActive()");
+    talk(1, "Lio");
+    CHECK(num("agr.find('Game'):script().data.herbQuest") == 2);
+    talk(1, "Bram");
+    CHECK(num("agr.find('Game'):script().data.sword") == 3);
+    CHECK(h.number("Hero", "power") >= 5);
+    // ---- the sanctuary: the plates puzzle and the mages.
+    h.lua("agr.find('Game'):script():travel(3)");
+    walkEast(3);
+    CHECK(num("agr.find('Game'):script().region") == 4);
+    h.lua("for _, e in ipairs(agr.find('Region 4'):find('Enemies'):children()) do e:setActive(false) end");
+    h.lua("local m = agr.find('Region 4'):find('Mage 1'); m:setActive(true)");
+    h.seconds(4.0);  // the mage casts orbs
+    ok("agr.find('Game'):script().shotSeq > 0");
+    h.lua("for _, e in ipairs(agr.find('Region 4'):find('Enemies'):children()) do e:setActive(true) end");
+    h.frames(2);
+    killAll();
+    ok("not agr.find('Region 4'):find('Echo'):isActive()");  // the puzzle is not solved
+    put(4, "Plate 1");  // false, true, true, false -> plate 1 flips 1, 2, 3
+    put(4, "Sign 1");
+    put(4, "Plate 4");  // flips 4, 2, 3 -> all lit
+    ok("agr.find('Game'):script().data.puzzle == true");
+    ok("agr.find('Region 4'):find('Echo'):isActive()");
+    put(4, "Echo");
+    CHECK(num("agr.find('Game'):script():echoCount()") == 3);
+    CHECK(num("agr.find('Game'):script().data.main") == 2);
+    h.seconds(1.5);
+    // ---- the Guardian: boss bar, fury at half health, then victory.
+    walkEast(4);
+    CHECK(num("agr.find('Game'):script().region") == 5);
+    CHECK(h.active("BossBar"));
+    ok("agr.find('Guardian'):isActive()");
+    h.lua("local g = agr.find('Guardian'):script(); g:hit(80, agr.find('Hero'))");
+    ok("agr.find('Guardian'):script().furious == true");
+    h.lua("agr.find('Hero'):script().invulnerable = 100");
+    h.seconds(5.0);  // fury: rocks, orbs, summons
+    h.lua("local g = agr.find('Guardian'):script(); g:hit(999, agr.find('Hero'))");
+    h.seconds(1.5);
+    ok("agr.find('Game'):script().data.bossDown == true");
+    CHECK_FALSE(h.active("BossBar"));
+    CHECK(num("agr.find('Game'):script().data.main") == 3);
+    h.lua("agr.find('Game'):script():travel(1)");
+    talk(1, "Maelle");
+    CHECK(h.field("Game", "state") == "victory");
+    CHECK(h.field("Game", "page") == "victory");
+    menuClick("NextButton");
+    CHECK(h.field("Game", "state") == "playing");
+    // ---- game over: back to the last shrine with some gold lost.
+    h.lua("agr.find('Game'):script().data.gold = 100; local hs = agr.find('Hero'):script(); hs.invulnerable = 0; hs:damage(999)");
+    h.seconds(2.0);
+    CHECK(h.field("Game", "page") == "gameover");
+    menuClick("RetryButton");
+    CHECK(h.field("Game", "state") == "playing");
+    CHECK(num("agr.find('Game'):script().data.gold") == 90);
+    // ---- pause, journal, save and quit, continue.
+    h.pressKey(Key::Escape);
+    CHECK(h.field("Game", "page") == "pause");
+    menuClick("JournalButton");
+    CHECK(h.text("MenuText").find("Herbes de lune") != std::string::npos);
+    menuClick("BackButton");
+    menuClick("MenuButton");
+    CHECK(h.field("Game", "page") == "title");
+    CHECK(h.active("ContinueButton"));
+    ok("agr.save.get('ombreval').finished == true");
+    menuClick("ContinueButton");
+    CHECK(h.field("Game", "state") == "playing");
+    CHECK(num("agr.find('Game'):script().data.level") >= 3);
+    h.noScriptErrors();
+}
+
+}

@@ -136,5 +136,6 @@ void buildTycoon(Scene& scene);
 void buildArena(Scene& scene);
 void buildAdventure25D(Scene& scene);
 void buildArenaBattle(Scene& scene);
+void buildActionRpg25D(Scene& scene);
 
 } // namespace agr::editor::games

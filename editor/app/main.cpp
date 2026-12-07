@@ -35,7 +35,7 @@
 namespace {
 
 /// Command-line tasks without a window (continuous integration, scripts):
-///   agr_editor --create-project DIR [--template showcase2d|showcase3d|empty2d|empty25d|empty3d|duel|rpg3d|platformer|rpg2d|towerdefense|cards|farm|idle|tycoon|survival|strategy|racing|arena|adventure25d] [--name NAME]
+///   agr_editor --create-project DIR [--template showcase2d|showcase3d|empty2d|empty25d|empty3d|duel|rpg3d|platformer|rpg2d|towerdefense|cards|farm|idle|tycoon|survival|strategy|racing|arena|adventure25d|ombreval] [--name NAME]
 ///   agr_editor --project DIR --export desktop|windows|server|windows-server|android-apk|android-release-apk|android-aab --output DIR
 ///   agr_editor --project DIR --export patch --base OLD.agrpak --output PATCH.agrpak
 ///   agr_editor --compile-shader-graph FILE.agrshadergraph   (writes the .agrshader next to it)
@@ -206,7 +206,8 @@ namespace {
                                           {"strategy", SceneTemplate::GameStrategy, ProjectMode::Mode2D},
                                           {"racing", SceneTemplate::GameRacing, ProjectMode::Mode3D},
                                           {"arena", SceneTemplate::GameArena, ProjectMode::Mode2D},
-                                          {"adventure25d", SceneTemplate::GameAdventure25D, ProjectMode::Mode25D}};
+                                          {"adventure25d", SceneTemplate::GameAdventure25D, ProjectMode::Mode25D},
+                                          {"ombreval", SceneTemplate::GameActionRpg25D, ProjectMode::Mode25D}};
         const Named* chosen = nullptr;
         for (const Named& t : templates)
             if (tmplName == t.name) chosen = &t;
