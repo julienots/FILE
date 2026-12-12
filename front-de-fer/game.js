@@ -89,7 +89,7 @@ function soldierGeo(team){if(GEO[team])return GEO[team];const k=KIT[team],g={},d
  g.rifle=mergeG([part(boxG(.04,.1,.3),WOODC,0,-.045,-.16,-.12),part(boxG(.04,.06,.52),WOODC,0,0,.2),part(cylG(.011,.011,.5),STEEL,0,.018,.66,Math.PI/2),part(boxG(.044,.05,.18),STEEL,0,.03,.06),part(boxG(.008,.03,.008),STEEL,0,.04,.88),part(boxG(.05,.02,.02),STEEL,0,.0,.42),part(boxG(.012,.012,.6),k.lt,.026,-.03,.1)]);
  g.smg=mergeG([part(cylG(.022,.022,.36,10),STEEL,0,.02,.12,Math.PI/2),part(cylG(.011,.011,.22),STEEL,0,.02,.4,Math.PI/2),part(boxG(.022,.19,.035),STEEL,0,-.09,.22),part(boxG(.03,.09,.04),WOODC,0,-.05,0,.25),part(boxG(.02,.03,.26),STEEL,0,-.01,-.2),part(boxG(.03,.07,.02),STEEL,0,-.03,-.33),part(boxG(.03,.04,.2),WOODC,0,-.01,.08)]);
  return GEO[team]=g}
-function makeSoldier(team,wpn){const g=soldierGeo(team),mk=(geo,par,x,y,z)=>{const m=new THREE.Mesh(geo,solMat);m.position.set(x||0,y||0,z||0);m.castShadow=true;par.add(m);return m};
+function makeSoldier(team,wpn){const sk=makeSoldierSk(team,wpn);if(sk)return sk;const g=soldierGeo(team),mk=(geo,par,x,y,z)=>{const m=new THREE.Mesh(geo,solMat);m.position.set(x||0,y||0,z||0);m.castShadow=true;par.add(m);return m};
  const root=new THREE.Group(),body=new THREE.Group();root.rotation.order='YXZ';root.add(body);const s={root,body};
  s.hips=mk(g.hips,body,0,.98,0);s.chest=mk(g.chest,s.hips,0,.08,0);s.head=mk(g.head,s.chest,0,.56,0);
  s.aL=mk(g.arm,s.chest,.215,.44,0);s.fL=mk(g.fore,s.aL,0,-.3,0);s.aR=mk(g.arm,s.chest,-.215,.44,0);s.fR=mk(g.fore,s.aR,0,-.3,0);
@@ -99,7 +99,7 @@ const DN=new V3(0,-1,0),_q=new THREE.Quaternion(),_q2=new THREE.Quaternion(),_e=
 function ik(up,lo,sx,sy,tx,ty,tz,hx,hy,hz){const a=.3,b=.29;_s.set(sx,sy,0);_t.set(tx,ty,tz).sub(_s);let d=_t.length();const dd=Math.min(d,a+b-.005);_t.divideScalar(d||1);const x=(a*a-b*b+dd*dd)/(2*dd),h=Math.sqrt(Math.max(0,a*a-x*x));
  _e.set(hx,hy,hz);_e.addScaledVector(_t,-_e.dot(_t)).normalize();_v.copy(_t).multiplyScalar(x).addScaledVector(_e,h);up.quaternion.setFromUnitVectors(DN,_v2.copy(_v).normalize());
  _v3.copy(_t).multiplyScalar(dd).sub(_v).normalize();_q.copy(up.quaternion).invert();_v3.applyQuaternion(_q);lo.quaternion.setFromUnitVectors(DN,_v3)}
-function pose(s,st){const cr=st.cr,ph=st.ph,amt=clamp(st.speed/4,0,1.25),dead=st.dead,al=1-dead;
+function pose(s,st){if(s.sk)return poseSk(s,st);const cr=st.cr,ph=st.ph,amt=clamp(st.speed/4,0,1.25),dead=st.dead,al=1-dead;
  s.body.position.y=(-cr*.4+Math.abs(Math.sin(ph))*.035*amt)*al+dead*.14;s.body.rotation.x=st.fall*1.52*dead;s.body.rotation.z=st.roll*dead;
  const sw=Math.sin(ph)*.78*amt;
  s.tL.rotation.x=lerp(-sw,-1.35,cr)*al+dead*st.j1;s.sL.rotation.x=lerp(Math.max(0,Math.cos(ph))*1.05*amt+.04,1.5,cr)*al+dead*.5;
@@ -110,19 +110,19 @@ function pose(s,st){const cr=st.cr,ph=st.ph,amt=clamp(st.speed/4,0,1.25),dead=st
  else{s.aL.rotation.set(-2.6*dead*st.j2,0,.9*dead);s.aR.rotation.set(-.6*dead,0,-1.1*dead*st.j2);s.fL.rotation.set(-.5*dead,0,0);s.fR.rotation.set(-.8*dead,0,0);s.gun.position.set(-.3,.2,.3);s.gun.rotation.set(.2,1.2,1.4)}}
 // ---------- combattants ----------
 const ents=[],bots=[],covers=losBoxes.filter(b=>!b.trench&&b.hx>=.5&&b.top-b.bot>.55&&b.top-b.bot<3.2&&Math.abs(b.x)<92&&Math.abs(b.z)<80);
-const P={isPlayer:true,team:'A',name:'Toi',pos:new V3(0,0,90),vel:new V3(),yaw:0,pitch:0,rc:0,vy:0,onGround:true,hp:100,armor:100,alive:false,crouch:false,ads:false,adsK:0,eye:1.62,camY:0,bobT:0,speed:0,
+const P={isPlayer:true,team:'A',name:'Toi',pos:new V3(0,0,40),vel:new V3(),yaw:0,pitch:0,rc:0,vy:0,onGround:true,hp:100,armor:100,alive:false,crouch:false,ads:false,adsK:0,eye:1.62,camY:0,bobT:0,speed:0,
  w:[],cur:0,fireCD:0,reloadT:0,reloadMax:1,swapT:0,bloom:0,kick:0,gren:3,med:2,lastHit:-9,kills:0,deaths:0,deadT:0,safe:0,grenCD:0,lastFire:-9,killer:null,swx:0,swy:0,boltT:0,meleeT:0,streak:0,supT:0,snapT:0,slideT:0,sdx:0,sdz:0,sprinting:false,vaultCD:0,uav:false,strike:false};
 ents.push(P);
-function spawnPos(team,out){for(let i=0;i<40;i++){const x=R(-52,52),z=(team==='A'?1:-1)*R(84,96);out.set(x,H(x,z),z);_v.copy(out);collide(_v,.6,out.y);if(Math.abs(_v.x-x)+Math.abs(_v.z-z)<.01)break}return out}
+function spawnPos(team,out){for(let i=0;i<40;i++){const x=R(-34,34),z=(team==='A'?1:-1)*R(36,43);out.set(x,H(x,z),z);_v.copy(out);collide(_v,.6,out.y);if(Math.abs(_v.x-x)+Math.abs(_v.z-z)<.01)break}return out}
 class Bot{constructor(team,name,wpn){this.team=team;this.name=name;this.wpn=wpn;this.m=makeSoldier(team,wpn);this.pos=new V3();this.dest=new V3();this.last=new V3();this.kills=0;this.deaths=0;this.alive=false;
   this.st={speed:0,ph:Math.random()*6,cr:0,aim:0,pitch:0,dead:0,fall:1,roll:0,j1:.3,j2:1,flinch:0,kick:0};this.m.root.visible=false;ents.push(this);bots.push(this)}
  spawn(){spawnPos(this.team,this.pos);this.hp=100;this.alive=true;this.yaw=this.team==='A'?Math.PI:0;this.target=null;this.crouch=false;this.react=0;this.fireCD=R(.5,1.5);this.burst=0;this.thinkT=Math.random()*.3;this.strafeT=0;this.strafe=0;
   this.rng=(this.wpn==='smg'?R(15,22):R(24,32))*[.85,1,1.15][G.diff];this.stuckT=0;this.covT=0;this.cov=null;this.grenCD=R(8,22);this.lastFire=-9;this.alertT=-9;this.safe=2;this.speed=0;this.deadT=0;this.st.dead=0;this.st.cr=0;this.st.aim=0;this.last.copy(this.pos);this.newDest();this.m.root.visible=true}
- newDest(side){const s=this.team==='A'?-1:1,back=Math.random()<.22;this.dest.set(clamp(this.pos.x+(side?R(-25,25):R(-32,32)),-90,90),0,clamp(this.pos.z+(back?-s:s)*R(8,42),-64,64));this.run=Math.random()<.65;this.stuckT=0}
+ newDest(side){const s=this.team==='A'?-1:1,back=Math.random()<.22;this.dest.set(clamp(this.pos.x+(side?R(-25,25):R(-32,32)),-PLAY.x+3,PLAY.x-3),0,clamp(this.pos.z+(back?-s:s)*R(8,30),-PLAY.z+6,PLAY.z-6));this.run=Math.random()<.65;this.stuckT=0}
  eyeY(){return this.pos.y+(this.crouch?1.12:1.62)}
  alert(by){this.alertT=G.t;if(by&&!by.isArty&&by.alive&&by.team!==this.team&&(!this.target||Math.random()<.6)){this.target=by;this.react=Math.min(this.react,.25)}}
  think(){let best=null,bd=1e9;const sy=Math.sin(this.yaw),cy=Math.cos(this.yaw),alerted=G.t-this.alertT<3;
-  for(const e of ents){if(e.team===this.team||!e.alive)continue;const dx=e.pos.x-this.pos.x,dz=e.pos.z-this.pos.z,d=Math.hypot(dx,dz);if(d>(this.wpn==='smg'?38:48))continue;
+  for(const e of ents){if(e.team===this.team||!e.alive)continue;const dx=e.pos.x-this.pos.x,dz=e.pos.z-this.pos.z,d=Math.hypot(dx,dz);if(d>(this.wpn==='smg'?34:42))continue;
    if(e!==this.target&&!alerted&&d>14&&(dx*sy+dz*cy)/d<-.15)continue;const sc=d*(e===this.target?.6:1);if(sc>=bd)continue;
    if(los(this.pos.x,this.eyeY(),this.pos.z,e.pos.x,e.pos.y+(e.crouch?1:1.4),e.pos.z)){bd=sc;best=e}}
   if(best!==this.target){this.target=best;if(best)this.react=R(.4,.85)/DIFFS[G.diff].react}}
@@ -153,13 +153,13 @@ class Bot{constructor(team,name,wpn){this.team=team;this.name=name;this.wpn=wpn;
    this.stuckT+=dt;if(this.stuckT>1.2){if(this.pos.distanceTo(this.last)<.7)this.newDest(true);this.last.copy(this.pos);this.stuckT=0}}
   let dy=wantYaw-this.yaw;dy=Math.atan2(Math.sin(dy),Math.cos(dy));this.yaw+=clamp(dy,-dt*(aim?7:4.5),dt*(aim?7:4.5));
   if(sp){this.pos.x+=mx*sp*dt;this.pos.z+=mz*sp*dt;for(const o of bots){if(o===this||!o.alive)continue;const ex=this.pos.x-o.pos.x,ez=this.pos.z-o.pos.z,ed=Math.hypot(ex,ez);if(ed<.8&&ed>.01){this.pos.x+=ex/ed*(.8-ed)*.5;this.pos.z+=ez/ed*(.8-ed)*.5}}
-   collide(this.pos,.35,this.pos.y,true)}
+   collide(this.pos,.35,this.pos.y,true);this.pos.x=clamp(this.pos.x,-PLAY.x,PLAY.x);this.pos.z=clamp(this.pos.z,-PLAY.z,PLAY.z)}
   const gy=H(this.pos.x,this.pos.z);this.pos.y+=clamp(gy-this.pos.y,-dt*7,dt*4.5);this.speed=sp;
   st.speed+=(sp-st.speed)*Math.min(1,dt*8);st.ph+=st.speed*dt*2.3;st.cr+=((this.crouch?1:0)-st.cr)*Math.min(1,dt*7);st.aim+=(aim-st.aim)*Math.min(1,dt*7);st.flinch*=Math.max(0,1-dt*7);st.kick*=Math.max(0,1-dt*14);this.place()}
  place(){this.m.root.position.copy(this.pos);this.m.root.rotation.y=this.yaw;pose(this.m,this.st)}}
 const NAMES={A:['Moreau','Lefèvre','Garnier','O’Brien','Kowalski'],B:['Krüger','Vogel','Brandt','Hartmann','Seidel','Lange']};
 NAMES.A.forEach((n,i)=>new Bot('A',n,i%3===1?'rifle':'smg'));NAMES.B.forEach((n,i)=>new Bot('B',n,i%3===1?'rifle':'smg'));
-const show=[['A','smg',-1.3,88.2,2.6,0,0],['A','rifle',.5,87.3,3.3,0,1],['A','smg',2,88.6,3.9,1,1]].map(a=>{const m=makeSoldier(a[0],a[1]);m.root.position.set(a[2],H(a[2],a[3]),a[3]);m.root.rotation.y=a[4];
+const show=[['A','smg',-1.3,LZ+.2,2.6,0,0],['A','rifle',.5,LZ-.7,3.3,0,1],['A','smg',2,LZ+.6,3.9,1,1]].map(a=>{const m=makeSoldier(a[0],a[1]);m.root.position.set(a[2],H(a[2],a[3]),a[3]);m.root.rotation.y=a[4];
  m.st={speed:0,ph:0,cr:a[5],aim:a[6],pitch:0,dead:0,fall:1,roll:0,j1:0,j2:0,flinch:0,kick:0};pose(m,m.st);return m});
 // ---------- dégâts ----------
 function damage(e,amt,by,head,from){if(!e.alive||G.state!=='play'||e.safe>0)return;
@@ -328,7 +328,7 @@ function updPlayer(dt){const w=W[P.w[P.cur].id];
  const sprint=(K.ShiftLeft||PAD.sprint||(!PAD.on&&Math.hypot(I.jx,I.jy)>.93))&&f>.6&&!P.crouch&&!P.ads;if(PAD.sprint&&f<.3)PAD.sprint=false;
  const sp=P.crouch?2.1:P.ads?2.4:sprint?6.3:4.2,sy=Math.sin(P.yaw),cy=Math.cos(P.yaw),tx=(-sy*f+cy*s)*sp,tz=(-cy*f-sy*s)*sp,k=Math.min(1,dt*(P.onGround?11:2.5));
  P.sprinting=sprint;if(P.slideT>0){P.slideT-=dt;const sv=3+8*Math.max(0,P.slideT)/.7;P.vel.x=P.sdx*sv;P.vel.z=P.sdz*sv;if(P.slideT<=0){P.crouch=false;$('bCrouch').classList.remove('on')}}else{P.vel.x+=(tx-P.vel.x)*k;P.vel.z+=(tz-P.vel.z)*k}
- const ox=P.pos.x,oz=P.pos.z,vv=Math.hypot(P.vel.x,P.vel.z);P.pos.x+=P.vel.x*dt;P.pos.z+=P.vel.z*dt;collide(P.pos,.35,P.pos.y);
+ const ox=P.pos.x,oz=P.pos.z,vv=Math.hypot(P.vel.x,P.vel.z);P.pos.x+=P.vel.x*dt;P.pos.z+=P.vel.z*dt;collide(P.pos,.35,P.pos.y);P.pos.x=clamp(P.pos.x,-PLAY.x,PLAY.x);P.pos.z=clamp(P.pos.z,-PLAY.z,PLAY.z);
  P.vaultCD-=dt;if(m>.5&&vv>2&&P.onGround&&P.vaultCD<=0&&Math.hypot(P.pos.x-ox,P.pos.z-oz)<vv*dt*.35){P.vy=5.1;P.onGround=false;P.vaultCD=.7;P.slideT=0}
  aimAssist(dt);
  const gy=H(P.pos.x,P.pos.z);if(P.onGround){if(gy<P.pos.y-.4){P.onGround=false;P.vy=0}else P.pos.y=gy}
@@ -368,10 +368,10 @@ const ARTY={team:'N',name:'Artillerie',isArty:true,kills:0,deaths:0,pos:new V3()
 function callStrike(){let c=null,bn=-1;for(const e of bots){if(!e.alive||e.team!=='B'||e.pos.distanceTo(P.pos)<16)continue;let n=0;for(const o of bots)if(o.alive&&o.team==='B'&&o.pos.distanceTo(e.pos)<16)n++;if(n>bn){bn=n;c=e}}
  const cx=c?c.pos.x:P.pos.x-Math.sin(P.yaw)*45,cz=c?c.pos.z:P.pos.z-Math.cos(P.yaw)*45;for(let i=0;i<7;i++){const x=cx+R(-9,9),z=cz+R(-9,9);strikes.push({t:1.3+i*.38,p:new V3(x,H(x,z),z)})}
  note('Barrage d’artillerie','obus en approche');tone(.35,2400,380,1.3,0,'sawtooth')}
-function updWar(dt){G.artT-=dt;if(G.artT<=0&&!artP){let x,z,n=0;do{x=R(-80,80);z=R(-45,45)}while(Math.hypot(x-P.pos.x,z-P.pos.z)<11&&n++<20);artP=new V3(x,H(x,z),z);artD=1.5;const d=cam.position.distanceTo(artP),v=.5/(1+d/40);tone(v,2600,420,1.45,0,'sawtooth');nz(v*.6,1800,1.4,{type:'bandpass',q:2,att:.9})}
+function updWar(dt){G.artT-=dt;if(G.artT<=0&&!artP){let x,z,n=0;do{x=R(-PLAY.x+5,PLAY.x-5);z=R(-32,32)}while(Math.hypot(x-P.pos.x,z-P.pos.z)<11&&n++<20);artP=new V3(x,H(x,z),z);artD=1.5;const d=cam.position.distanceTo(artP),v=.5/(1+d/40);tone(v,2600,420,1.45,0,'sawtooth');nz(v*.6,1800,1.4,{type:'bandpass',q:2,att:.9})}
  if(artP){artD-=dt;if(artD<=0){ARTY.pos.copy(artP);explode(artP,ARTY);artP=null;G.artT=R(14,30)}}
  G.uavT-=dt;for(let i=strikes.length-1;i>=0;i--){const s=strikes[i];s.t-=dt;if(s.t<=0){strikes.splice(i,1);explode(s.p,P)}}
- P.supT-=dt;if(P.alive&&P.supT<=0&&P.pos.z>78){P.supT=1;const cw=P.w[P.cur],w=W[cw.id];if(cw.res<w.res||P.gren<3||P.med<2){cw.res=Math.min(w.res,cw.res+w.mag);if(P.gren<3)P.gren++;if(P.med<2&&++supN%4===0)P.med++;hudDirty=true;sClick(.2,1500);note('Ravitaillement','munitions et grenades')}}}
+ P.supT-=dt;if(P.alive&&P.supT<=0&&P.pos.z>33){P.supT=1;const cw=P.w[P.cur],w=W[cw.id];if(cw.res<w.res||P.gren<3||P.med<2){cw.res=Math.min(w.res,cw.res+w.mag);if(P.gren<3)P.gren++;if(P.med<2&&++supN%4===0)P.med++;hudDirty=true;sClick(.2,1500);note('Ravitaillement','munitions et grenades')}}}
 // ---------- déroulement ----------
 function setPause(p){if(p&&G.state==='play'){G.state='pause';$('pauseOv').hidden=false;I.fire=false;if(document.exitPointerLock)document.exitPointerLock()}else if(!p&&G.state==='pause'){G.state='play';$('pauseOv').hidden=true;last=performance.now()}}
 function startMatch(){audioInit();G.sA=G.sB=0;G.time=600;G.t=0;G.artT=20;artP=null;P.streak=0;P.uav=P.strike=false;G.uavT=0;strikes.length=0;P.kills=P.deaths=0;for(const b of bots){b.kills=b.deaths=0;b.spawn()}show.forEach(m=>m.root.visible=false);respawnPlayer();$('feed').textContent='';
@@ -426,7 +426,7 @@ function pollPad(dt){let gp=null;try{const l=navigator.getGamepads?navigator.get
 addEventListener('gamepadconnected',()=>pollPad(0));
 function frame(now){requestAnimationFrame(frame);const dt=Math.min(.05,(now-last)/1000);last=now;pollPad(dt);
  if(G.state==='play'){G.t+=dt;G.time-=dt;updPlayer(dt);for(const b of bots)b.update(dt);updGren(dt);updWar(dt);updHud(dt);if(G.time<=0)endMatch()}
- else if(G.state==='lobby'){const a=now*.00012+.4;cam.position.set(.4+Math.sin(a)*4.6,H(.4,88)+1.5,88+Math.cos(a)*4.6-1.2);cam.lookAt(.4,H(.4,88)+1.15,88)}
+ else if(G.state==='lobby'){for(const m of show)if(m.sk)poseSk(m,m.st);const a=now*.00012+.4;cam.position.set(.4+Math.sin(a)*4.6,H(.4,LZ)+1.5,LZ+Math.cos(a)*4.6-1.2);cam.lookAt(.4,H(.4,LZ)+1.15,LZ)}
  if(G.state!=='pause'){updFx(dt);updTr(dt);updAmb(dt);shake=Math.max(0,shake-dt*3);flashL.intensity*=Math.max(0,1-dt*30);explL.intensity*=Math.max(0,1-dt*7)}
  sky.position.copy(cam.position);sun.position.copy(cam.position).addScaledVector(sunDir,160);sun.target.position.copy(cam.position);vSun.position.copy(sunDir).applyQuaternion(_q2.copy(cam.quaternion).invert());
  const vmOn=G.state==='play'||G.state==='pause';renderFrame(vmOn?vScene:null,vCam,now*.001,vmOn?hurtK:0);window.__ready=true}

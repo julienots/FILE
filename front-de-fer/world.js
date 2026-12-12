@@ -79,7 +79,7 @@ sun.shadow.mapSize.set(coarse?2048:4096,coarse?2048:4096);sun.shadow.bias=-.0004
 const CSG='float chh(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}float cnn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(chh(i),chh(i+vec2(1.,0.)),f.x),mix(chh(i+vec2(0.,1.)),chh(i+vec2(1.,1.)),f.x),f.y);}float cshadow(vec2 p,float t){p=p*.011+vec2(t*.012,t*.005);float n=cnn(p)*.6+cnn(p*2.1+7.)*.3+cnn(p*4.3)*.1;return mix(.66,1.,smoothstep(.38,.62,n));}';
 const SM=o=>new THREE.MeshStandardMaterial(Object.assign({roughness:.9,metalness:0,envMapIntensity:.45},o));
 // ---------- tranchées et relief ----------
-const MAP=100,HW=1.3,DEPTH=1.3;
+const MAP=100,HW=1.3,DEPTH=1.3,PLAY={x:50,z:50},LZ=58;
 const TR=[[[-90,-4],[-68,5],[-46,-3],[-24,5],[-4,-2],[18,5],[40,-3],[62,4],[90,-2]],
  [[-55,46],[-30,52],[-6,45],[20,52],[46,45]],[[-50,-48],[-26,-54],[0,-46],[24,-54],[50,-47]],
  [[-6,45],[-8,22],[-4,-2]],[[24,-54],[22,-26],[18,5]]];
@@ -167,12 +167,24 @@ function wire(x0,z0,x1,z1){const L=Math.hypot(x1-x0,z1-z0),n=Math.floor(L/2.2);f
   if(i<n){const x2=lerp(x0,x1,(i+1)/n),z2=lerp(z0,z1,(i+1)/n),y2=H(x2,z2),pts=[];for(let k=0;k<=50;k++){const u=k/50,a=u*Math.PI*2*5;pts.push(new V3(lerp(x,x2,u)+Math.cos(a)*.05,lerp(y,y2,u)+.45+Math.sin(a)*.38,lerp(z,z2,u)+Math.cos(a)*.38))}
    (B.wire=B.wire||[]).push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),90,.012,3).toNonIndexed())}}
  const mx=(x0+x1)/2,mz=(z0+z1)/2;solid(mx,H(mx,mz)+.45,mz,L/2,.45,.4,Math.atan2(-(z1-z0),x1-x0),{los:false});for(let i=0;i<=n;i++)reserve(lerp(x0,x1,i/n),lerp(z0,z1,i/n),1.6)}
+// ---------- modèles 3D : bottes de foin, charrettes, tonneaux, rochers (zone de combat) ----------
+function hay(x,z,ry){if(!propCount('p_hay')||!isFree(x,z,.6))return;const y=H(x,z)-.03,h=prop('p_hay',x,y,z,ry,1.5);solid(x,y+h/2,z,.72,h/2,.45,ry,{mat:'sand'});reserve(x,z,1.3);
+ if(rnd()<.55){const h2=prop('p_hay',x+rr(-.15,.15),y+h-.04,z+rr(-.1,.1),ry+rr(-.3,.3),1.45);solid(x,y+h+h2/2,z,.7,h2/2,.44,ry,{mat:'sand'})}}
+function hayStack(x,z,ry){const c=Math.cos(ry),s=Math.sin(ry);for(let i=-1;i<=1;i++)hay(x+c*i*1.55,z-s*i*1.55,ry+rr(-.08,.08))}
+function cart(x,z,ry){if(!propCount('p_cart')||!isFree(x,z,1))return;const y=H(x,z)-.02,h=prop('p_cart',x,y,z,ry,2.6);solid(x,y+h*.45,z,1.1,h*.45,.75,ry,{mat:'wood'});reserve(x,z,2.2)}
+function barrels(x,z){if(!propCount('p_barrel')||!isFree(x,z,.5))return;const n=2+(rnd()*3|0);for(let k=0;k<n;k++){const bx=x+(k%2)*.7+rr(-.05,.05),bz=z+(k>>1)*.7+rr(-.05,.05),by=H(bx,bz),h=prop('p_barrel',bx,by-.02,bz,rr(0,6),.68);colCirc.push({x:bx,z:bz,r:.33});solid(bx,by+h/2,bz,.3,h/2,.3,0,{col:false,mat:'wood'})}reserve(x+.35,z+.35,1.6)}
+function rocks(x,z,s){const n=propCount('p_rocks');if(!n||!isFree(x,z,.5))return;const v=rnd()*n|0,y=H(x,z)-.15*s,h=prop('p_rocks',x,y,z,rr(0,6),s,v);solid(x,y+h/2,z,s*.38,h/2,s*.38,0,{mat:'stone'});reserve(x,z,s*.8)}
+[[-20,22,.3],[18,24,-.4],[-34,6,1.2],[30,-6,1.4],[-16,-24,.2],[22,-22,-.3],[4,14,.1],[-4,-15,.4],[40,14,-.2],[-40,-12,.6],[-28,32,0],[28,-32,0]].forEach(p=>hayStack(p[0],p[1],p[2]));
+[[-8,30,.6],[12,-30,2.2],[-38,24,1.3],[38,-24,-1.1],[44,30,.4],[-44,-30,2.8]].forEach(p=>cart(p[0],p[1],p[2]));
+[[-22,26],[20,-26],[2,24],[-2,-24],[34,10],[-34,-10],[-46,16],[46,-16]].forEach(p=>barrels(p[0],p[1]));
+for(let i=0;i<40;i++){const x=rr(-PLAY.x+2,PLAY.x-2),z=rr(-PLAY.z+4,PLAY.z-4);rocks(x,z,rr(1.2,2.6))}
+for(let z=-46;z<=46;z+=5.5){hedgehog(PLAY.x+2.2+rr(-.6,.6),z+rr(-1,1));hedgehog(-PLAY.x-2.2+rr(-.6,.6),z+rr(-1,1))}
 wire(30,12,48,14);wire(-48,13,-30,11);wire(-20,-13,-38,-15);wire(52,-12,70,-14);wire(-76,-12,-62,-11);wire(68,13,82,11);
-function crate(x,z,s,ry,y){const by=(y===undefined?H(x,z):y);box('crate',s,s*.62,s*.7,x,by+s*.31,z,ry,0,0,1.1,{mat:'wood'});reserve(x,z,s)}
-function crates(x,z){if(!isFree(x,z,1))return;const a=rr(0,3);crate(x,z,1.2,a);crate(x+1.25,z+.3,1,a+.4);crate(x+.2,z+.1,.85,a+.2,H(x,z)+.74);if(rnd()>.5)crate(x-1.1,z+.9,.9,a-.5)}
-[[0,88],[-18,84],[22,90],[-40,90],[45,86],[0,-88],[-20,-85],[20,-90],[-45,-88],[42,-86],[-30,24],[34,-22],[60,-30],[-62,30],[4,26],[-6,-28],[72,34],[-74,-34],[-52,-8],[50,9]].forEach(p=>crates(p[0],p[1]));
+function crate(x,z,s,ry,y){const by=(y===undefined?H(x,z):y);const ph=prop('p_crate',x,by-.01,z,ry,s*.82);if(ph){solid(x,by+ph/2,z,s*.41,ph/2,s*.41,ry,{mat:'wood'});reserve(x,z,s);return ph}box('crate',s,s*.62,s*.7,x,by+s*.31,z,ry,0,0,1.1,{mat:'wood'});reserve(x,z,s)}
+function crates(x,z){if(!isFree(x,z,1))return;const a=rr(0,3);crate(x,z,1.2,a);crate(x+1.25,z+.3,1,a+.4);crate(x+.2,z+.1,.85,a+.2,H(x,z)+(propCount('p_crate')?1.2*.82*.93:.74));if(rnd()>.5)crate(x-1.1,z+.9,.9,a-.5)}
+[[0,LZ],[-18,40],[22,41],[-31,37],[33,39],[0,-58],[-20,-40],[20,-41],[-32,-38],[31,-39],[-30,24],[34,-22],[60,-30],[-62,30],[4,26],[-6,-28],[72,34],[-74,-34],[-52,-8],[50,9]].forEach(p=>crates(p[0],p[1]));
 // murets de sacs de sable (abris)
-[[-14,14,0],[12,16,.3],[36,22,-.2],[-36,18,.2],[58,16,0],[-60,14,.1],[-12,-16,.1],[14,-18,-.2],[38,-14,.2],[-34,-22,0],[62,-18,.1],[-58,-20,-.1],[0,70,0],[-28,68,.2],[30,70,-.2],[0,-70,0],[-30,-70,.1],[28,-68,-.1],[80,0,1.5],[-80,2,1.5]].forEach(p=>{
+[[-14,14,0],[12,16,.3],[36,22,-.2],[-36,18,.2],[58,16,0],[-60,14,.1],[-12,-16,.1],[14,-18,-.2],[38,-14,.2],[-34,-22,0],[62,-18,.1],[-58,-20,-.1],[0,32,0],[-26,33,.2],[26,32,-.2],[0,-32,0],[-26,-33,.1],[26,-32,-.1],[46,0,1.5],[-46,2,1.5],[8,10,.4],[-10,-9,-.3],[40,26,.2],[-40,-26,.1]].forEach(p=>{
  const x=p[0],z=p[1];if(!isFree(x,z,1.5))return;const L=rr(3,5)/2,c=Math.cos(p[2]),s=Math.sin(p[2]);bags(x-c*L,z+s*L,x+c*L,z-s*L,4,undefined,true)});
 // bunkers
 function bunker(x,z,ry){const y=H(x,z)-.2,cs=Math.cos(ry),sn=Math.sin(ry);const L=(lx,ly,lz)=>[x+lx*cs+lz*sn,y+ly,z-lx*sn+lz*cs];const so={mat:'stone'};
@@ -254,7 +266,7 @@ let grassMesh=null,grassN=0;
  const RN=70,rk=new THREE.InstancedMesh(rg,SM({map:T.conc,bumpMap:T.conc,bumpScale:.05,roughness:.95,color:C(0xb0aa9c)}),RN);
  for(let i=0;i<RN;i++){let x,z,n=0;do{x=rr(-95,95);z=rr(-80,80)}while(!isFree(x,z,1)&&n++<30);const s=rr(.4,1.7);const y=H(x,z)-s*.15;D.position.set(x,y,z);D.rotation.set(rnd(),rnd()*6,rnd());D.scale.set(s,s,s);D.updateMatrix();rk.setMatrixAt(i,D.matrix);
   if(s>.6){colCirc.push({x,z,r:s*.78});solid(x,y,z,s*.62,s*.55,s*.62,0,{col:false,mat:'stone'})}reserve(x,z,s)}rk.castShadow=rk.receiveShadow=true;scene.add(rk)}
-build('wood',SM({map:T.wood,bumpMap:T.wood,bumpScale:.03}));build('duck',SM({map:T.wood,color:C(0xd0c2b0)}));build('crate',SM({map:T.wood,color:C(0xdde0c4)}));
+buildProps();build('wood',SM({map:T.wood,bumpMap:T.wood,bumpScale:.03}));build('duck',SM({map:T.wood,color:C(0xd0c2b0)}));build('crate',SM({map:T.wood,color:C(0xdde0c4)}));
 build('post',SM({map:T.bark,color:C(0xb8a890)}));build('sand',SM({map:T.sand,bumpMap:T.sand,bumpScale:.02,roughness:1}));build('conc',SM({map:T.conc,bumpMap:T.conc,bumpScale:.04}));
 build('stone',SM({map:T.stone,bumpMap:T.stone,bumpScale:.05}));build('steel',SM({map:T.metal,color:C(0xd8b090),metalness:.5,roughness:.75}));
 build('wire',SM({color:C(0x3b332c),metalness:.6,roughness:.6}));build('tank',SM({map:T.metal,bumpMap:T.metal,bumpScale:.02,metalness:.2,roughness:.75,envMapIntensity:.3}));build('drum',SM({map:T.metal,color:C(0xb4ba96),metalness:.25,roughness:.7,envMapIntensity:.4}));build('tent',SM({map:T.sand,color:C(0x9aa27c),roughness:1,side:THREE.DoubleSide}));build('dark',SM({color:C(0x0a0c0e),roughness:.15,envMapIntensity:1.2}));build('track',SM({color:C(0x2c2a26),metalness:.5,roughness:.8}));

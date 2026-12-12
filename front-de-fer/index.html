@@ -1,5 +1,5 @@
 <title>Front de Fer</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600;700&family=Barlow:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="fonts/fonts.css">
 <style>
 /* Layout : rendu 3D plein écran ; HUD de FPS mobile par-dessus ; lobby en deux colonnes de fiches façon dossier militaire */
 :root{color-scheme:dark;--bg:#0c0d0b;--ink:#f3f0e6;--dim:#b9b5a4;--panel:rgba(16,18,14,.5);--sheet:rgba(20,23,17,.82);--line:rgba(255,255,255,.4);--rule:rgba(243,240,230,.16);
@@ -163,6 +163,15 @@ table.sb .A td:first-child{color:#8ab8ff}table.sb .B td:first-child{color:#ff8a7
  <div class="ov" id="endOv" hidden><div class="center"><h2 id="endT"></h2><p id="endS"></p><div class="cols" id="endB"></div><button class="go" id="again">Retour au lobby</button></div></div>
  <div id="rot">Tourne ton téléphone en paysage pour jouer</div>
 </div>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="world.js"></script>
-<script src="game.js"></script>
+<script src="lib/three.min.js"></script>
+<script src="lib/GLTFLoader.js"></script>
+<script src="lib/SkeletonUtils.js"></script>
+<script>window.GLB={}</script>
+<!--MODELS-->
+<script src="models/p_barrel.js"></script>
+<script src="models/p_cart.js"></script>
+<script src="models/p_crate.js"></script>
+<script src="models/p_hay.js"></script>
+<script src="models/p_rocks.js"></script>
+<!--/MODELS-->
+<script src="boot.js"></script>

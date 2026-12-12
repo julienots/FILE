@@ -5,7 +5,6 @@ Outils attendus dans le dossier TOOLS (1er argument) :
   aapt2/bin/Linux/aapt2   (paquet PyPI « aapt2 »)
   android.jar             (Maven Central : org.robolectric:android-all, API 28)
   dx.jar                  (Maven Central : com.jakewharton.android.repackaged:dalvik-dx)
-  three.min.js            (three.js r128)
 Usage : build_apk.py TOOLS SORTIE.apk
 """
 import hashlib, os, shutil, struct, subprocess, sys, zipfile
@@ -47,16 +46,16 @@ def icon(size, path):
 def assets(dst):
     os.makedirs(dst)
     html = open(os.path.join(GAME, 'index.html'), encoding='utf-8').read()
-    html = html.replace('https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js', 'three.min.js')
-    html = '\n'.join(l for l in html.split('\n') if 'fonts.googleapis.com' not in l)
-    assert 'cdnjs' not in html and 'googleapis' not in html
+    assert 'cdnjs' not in html and 'googleapis' not in html  # tout est embarqué : jeu 100 % hors connexion
     head = ('<!doctype html><html lang="fr"><head><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">')
     i = html.index('<div id="game">')
     open(os.path.join(dst, 'index.html'), 'w', encoding='utf-8').write(head + html[:i] + '</head><body>' + html[i:] + '</body></html>')
-    for f in ('world.js', 'game.js'):
+    for f in ('boot.js', 'world.js', 'models.js', 'game.js'):
         shutil.copy(os.path.join(GAME, f), dst)
-    shutil.copy(os.path.join(TOOLS, 'three.min.js'), dst)
+    for d in ('lib', 'fonts', 'models'):
+        if os.path.isdir(os.path.join(GAME, d)):
+            shutil.copytree(os.path.join(GAME, d), os.path.join(dst, d), ignore=shutil.ignore_patterns('*.glb'))
 
 
 def lp(b):
