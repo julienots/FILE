@@ -51,7 +51,7 @@ def assets(dst):
             '<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">')
     i = html.index('<div id="game">')
     open(os.path.join(dst, 'index.html'), 'w', encoding='utf-8').write(head + html[:i] + '</head><body>' + html[i:] + '</body></html>')
-    for f in ('boot.js', 'world.js', 'models.js', 'game.js'):
+    for f in ('boot.js', 'village.js', 'world.js', 'models.js', 'game.js'):
         shutil.copy(os.path.join(GAME, f), dst)
     for d in ('lib', 'fonts', 'models'):
         if os.path.isdir(os.path.join(GAME, d)):

@@ -16,7 +16,7 @@ window.ASSETS = {};
     s.onerror = () => say('ERREUR DE CHARGEMENT : ' + list[0]);
     document.body.appendChild(s);
   }
-  function finish() { say('CHARGEMENT DU TERRAIN…'); setTimeout(() => chain(['models.js', 'world.js', 'game.js']), 0); }
+  function finish() { say('CHARGEMENT DU TERRAIN…'); setTimeout(() => chain(['models.js', 'village.js', 'world.js', 'game.js']), 0); }
   if (!loader || !names.length) { finish(); return; }
   say('CHARGEMENT DES MODÈLES 3D… 0/' + names.length);
   names.forEach(name => {
