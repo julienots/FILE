@@ -103,6 +103,8 @@ enum AnimEventId { EV_HIT = 1, EV_STEP = 2, EV_RELEASE = 3, EV_SOUND_WHOOSH = 4,
 const Clip& clip(ClipId id);
 void initClips();
 void setupAnimator(Animator& a, Arch arch);
+bool mocapLocomotion();            // 3.11.0 captured gait cycles loaded (assets/anim/mocap.lka)
+void mocapGait(GaitParams& g);     // strides of the captured cycles (keeps the speeds)
 
 // Bone attachment helper: transform of bone in model space
 inline mat4 boneMatrix(const PoseWorld& pw, int bone) { return pw.world[bone]; }

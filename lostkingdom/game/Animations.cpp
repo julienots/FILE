@@ -2,7 +2,10 @@
 // Conventions (humanoid, bind pose = arms hanging): local X pitch < 0 swings a limb forward,
 // Z roll swings sideways (+X is the character's left), Y yaw twists. Spine pitch > 0 leans forward.
 #include "Characters.h"
+#include "../engine/anim/Mocap.h"
+#include "../engine/core/Platform.h"
 #include <mutex>
+#include <cstdlib>
 #include <unordered_map>
 
 namespace lk {
@@ -71,7 +74,7 @@ static float clipSwingDir(const Clip* c) {
     return dir;
 }
 
-static void humanLoco(const Animator& a, Pose& p) {
+static void humanLocoProc(const Animator& a, Pose& p) {
     const float t = a.time, ph = a.phase * TAU, sp = a.speed;
     const GaitParams& g = a.gait;
     float moving = smoothstepf(0.05f, 0.7f, sp);
@@ -246,6 +249,93 @@ static void humanLoco(const Animator& a, Pose& p) {
     }
 }
 
+// ---- 3.11.0 motion capture locomotion ------------------------------------------------------------------------------
+// Real gait cycles (CMU motion capture, tools/import_mocap.py) phase-locked to the locomotion phase: idle, slow walk,
+// brisk walk, run, sprint, blended by speed. The procedural layer above still owns what a capture cannot know: the
+// weapon held in each hand (stance arms), the bladed combat guard, the block, the monsters' hunch and the attack lunge.
+static MocapLibrary gMocap;
+static const MocapClip *gIdle = nullptr, *gWalkSlow = nullptr, *gWalk = nullptr, *gRun = nullptr, *gSprint = nullptr, *gDeathPose = nullptr;
+
+bool mocapLocomotion() { initClips(); return gWalk && gRun && gIdle; }
+
+void mocapGait(GaitParams& g) {
+    if (!mocapLocomotion()) return;
+    g.strideWalk = gWalk->stride;
+    g.strideRun = gRun->stride * 1.1f;    // a little longer than the capture: 210 steps/min at the hero's 4.9 m/s
+    if (gWalkSlow) { g.strideSlow = gWalkSlow->stride; g.slowSpeed = 1.3f; g.briskSpeed = 2.0f; }
+    g.sprintStride = 0.22f;
+    g.ampWalk = g.ampRun = 1.f;
+    g.legScaled = true;
+}
+
+static void humanLoco(const Animator& a, Pose& p) {
+    humanLocoProc(a, p);
+    if (!gWalk || !gRun || !gIdle) return;
+    const GaitParams& g = a.gait;
+    const float sp = a.speed;
+    float moving = smoothstepf(0.05f, 0.7f, sp);
+    float runW = saturate((sp - g.walkSpeed) / std::max(0.1f, g.runSpeed - g.walkSpeed));
+    runW = runW * runW * (3 - 2 * runW);
+    float sprintW = gSprint ? saturate((sp - g.runSpeed) / std::max(0.1f, g.sprintSpeed - g.runSpeed)) : 0.f;
+    float slowW = gWalkSlow ? 1.f - g.walkMix(sp) : 0.f;   // same mix as the stride (Animator::update)
+
+    Pose walk = p, run = p, gaitPose, idle = p, m;
+    gWalk->sample(a.phase, walk, H_COUNT);
+    if (slowW > 0.f) { Pose slow = p; gWalkSlow->sample(a.phase, slow, H_COUNT); Pose t; blendPose(t, walk, slow, slowW, H_COUNT); walk = t; }
+    gRun->sample(a.phase, run, H_COUNT);
+    if (sprintW > 0.f) { Pose spr = p; gSprint->sample(a.phase, spr, H_COUNT); Pose t; blendPose(t, run, spr, sprintW, H_COUNT); run = t; }
+    blendPose(gaitPose, walk, run, runW, H_COUNT);
+    gIdle->sample(a.time / gIdle->duration(), idle, H_COUNT);
+    blendPose(m, idle, gaitPose, moving, H_COUNT);
+    // sprint: lean into it (the capture is a 3.5 m/s run)
+    if (sprintW > 0.f) m.rot[H_SPINE] = normalize(m.rot[H_SPINE] * E(8.f * sprintW, 0, 0));
+
+    // how much the procedural layer keeps: monsters' hunch, combat guard standing still, blocking, attacks
+    float idleW = 1.f - moving;
+    float aggressive = saturate(a.aux[0]), ready = saturate(a.aux[3]);
+    float atkW = 0.f;
+    if (const Clip* ac = a.action())
+        if (ac->hitStart >= 0 && ac->hitEnd > ac->hitStart) {
+            float at = a.actionTime();
+            atkW = smoothstepf(0.f, ac->hitStart * 0.6f, at) * (1.f - smoothstepf(ac->hitEnd, 1.f, at));
+        }
+    float proc = std::max({aggressive * 0.75f, ready * idleW * 0.8f, atkW * 0.7f, a.blocking ? 0.6f : 0.f});
+
+    // arms holding something keep the stance poses (the weapon has to stay in the hand and pointed right)
+    float armR = 0.f, armL = 0.f;
+    switch (a.stance) {
+    case ST_ONEHAND: case ST_DAGGER: case ST_STAFF: case ST_TOOL: armR = 1.f; armL = std::max(atkW, ready) * 0.8f; break;
+    case ST_TWOHAND: case ST_SPEAR: armR = armL = 1.f; break;
+    case ST_BOW: armL = 1.f; if (a.aiming) armR = 1.f; break;
+    default: break;
+    }
+    if (a.blocking) { armL = 1.f; if (a.stance == ST_TWOHAND) armR = 1.f; }
+    if (a.stance == ST_BOW && a.aiming) proc = 1.f;
+
+    // imported models generated with their legs apart: the same thigh roll as the procedural gait puts the feet
+    // under the hips
+    if (a.skeleton && a.skeleton->size() > H_FOOTR)
+        for (int s = 0; s < 2; s++) {
+            vec3 th = a.skeleton->bones[s ? H_THIGHR : H_THIGHL].bindWorld, ft = a.skeleton->bones[s ? H_FOOTR : H_FOOTL].bindWorld;
+            float target = std::min(std::fabs(th.x), lerpf(0.13f, 0.10f, moving));
+            float splay = clampf(std::atan2(std::fabs(ft.x) - target, std::max(0.1f, th.y - ft.y)) / DEG, -6.f, 12.f);
+            float side = s ? -1.f : 1.f;
+            int tb = s ? H_THIGHR : H_THIGHL, fb = s ? H_FOOTR : H_FOOTL;
+            m.rot[tb] = normalize(E(0, 0, -side * splay) * m.rot[tb]);
+            m.rot[fb] = normalize(E(0, 0, side * splay * 0.8f) * m.rot[fb]);
+        }
+
+    float w = 1.f - proc;
+    for (int b = 0; b < H_COUNT; b++) {
+        if (b == H_PROPR || b == H_PROPL) continue;
+        float wb = w;
+        if (b == H_UARMR || b == H_LARMR || b == H_HANDR) wb *= 1.f - armR;
+        if (b == H_UARML || b == H_LARML || b == H_HANDL) wb *= 1.f - armL;
+        if (wb > 0.001f) p.rot[b] = wb >= 0.999f ? m.rot[b] : nlerp(p.rot[b], m.rot[b], wb);
+    }
+    p.rootOffset = lerp(p.rootOffset, m.rootOffset, w);
+}
+
 static void humanAir(const Animator& a, Pose& p) {
     humanLoco(a, p);
     float up = clampf(a.verticalVel / 6.f, -1, 1);
@@ -406,6 +496,7 @@ static void humanMounted(const Animator& a, Pose& p) {
 
 static void humanDead(const Animator&, Pose& p) {
     p.reset();
+    if (gDeathPose) { gDeathPose->sample(1.f, p, H_COUNT); return; }   // 3.11.0 where the captured fall ends
     p.rootOffset = vec3(0, -0.84f, -0.25f);
     p.rot[H_ROOT] = E(-86, 8, 3);
     p.rot[H_NECK] = E(10, 0, 0);
@@ -1302,8 +1393,43 @@ static void quadClips() {
     }
 }
 
+// Loads assets/anim/mocap.lka and replaces the hand-keyed humanoid clips that have a captured version.
+static void loadMocap() {
+    if (std::getenv("LK_NO_MOCAP")) { AGR_LOG("motion capture: disabled (LK_NO_MOCAP)"); return; }   // A/B comparisons
+    std::vector<uint8_t> bytes;
+    if (!platform::readAsset("anim/mocap.lka", bytes) || !gMocap.load(bytes)) {
+        AGR_WARN("motion capture: anim/mocap.lka missing or invalid, procedural animation only");
+        return;
+    }
+    gIdle = gMocap.find("loco_idle"); gWalkSlow = gMocap.find("loco_walk_slow"); gWalk = gMocap.find("loco_walk");
+    gRun = gMocap.find("loco_run"); gSprint = gMocap.find("loco_sprint");
+    float full[MAX_BONES] = {0}, body[MAX_BONES] = {0};
+    for (int b = 0; b < H_COUNT; b++) full[b] = (b == H_PROPR || b == H_PROPL) ? 0.f : 1.f;
+    for (int b : {H_ROOT, H_SPINE, H_THIGHL, H_SHINL, H_FOOTL, H_THIGHR, H_SHINR, H_FOOTR}) body[b] = 1.f;
+    int replaced = 0, kept = 0;
+    for (const MocapClip& m : gMocap.clips()) {
+        if (m.name.rfind("loco_", 0) == 0) continue;
+        for (int id = 0; id < C_COUNT; id++) {
+            Clip& c = gClips[id];
+            if (c.name != m.name) continue;
+            bool bodyOnly = m.flags & MocapClip::BODY;
+            // weapon attacks keep their hand-keyed arms: the hips must turn the same way as the blade
+            if (bodyOnly && c.hitStart >= 0 && std::fabs(m.swing) > 0.17f && (m.swing > 0) != (clipSwingDir(&c) > 0)) { kept++; break; }
+            float anchorTo = m.anchor;
+            if (m.flags & (MocapClip::OWN_DURATION | MocapClip::LOOP)) c.duration = m.duration();
+            else if (c.hitStart >= 0 && c.hitEnd > c.hitStart) anchorTo = 0.5f * (c.hitStart + c.hitEnd);
+            else if (!c.events.empty()) anchorTo = c.events.front().time;
+            if (bakeIntoClip(m, c, H_COUNT, bodyOnly ? body : full, anchorTo, !bodyOnly)) replaced++;
+            if (id == C_DEATH) gDeathPose = &m;
+            break;
+        }
+    }
+    AGR_LOG("motion capture: %zu clips, %d hand-keyed clips replaced, %d kept (swing mismatch), gait %s",
+            gMocap.clips().size(), replaced, kept, (gWalk && gRun && gIdle) ? "captured" : "procedural");
+}
+
 void initClips() {
-    std::call_once(gClipOnce, [] { humanClips(); quadClips(); });
+    std::call_once(gClipOnce, [] { humanClips(); quadClips(); loadMocap(); });
 }
 
 const Clip& clip(ClipId id) { initClips(); return gClips[id]; }
@@ -1319,6 +1445,7 @@ void setupAnimator(Animator& a, Arch arch) {
         for (int b : {H_SPINE, H_CHEST, H_NECK, H_HEAD, H_SHL, H_UARML, H_LARML, H_HANDL, H_SHR, H_UARMR, H_LARMR, H_HANDR, H_PROPR, H_PROPL}) a.upperMask[b] = 1.f;
         a.upperMask[H_SPINE] = 0.6f;
         a.gait = GaitParams{1.4f, 2.9f, 1.6f, 4.6f, 7.2f};   // stride per full cycle: natural cadence (~1.1 Hz walk, ~1.6 Hz run)
+        mocapGait(a.gait);   // 3.11.0 the strides of the captured cycles (feet planted, no sliding)
         break;
     case Arch::Quadruped:
         a.locomotion = quadLoco; a.dead = quadDead; a.airborne = quadLoco; a.swim = quadLoco;

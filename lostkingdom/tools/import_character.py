@@ -126,7 +126,12 @@ def main():
     H = a.height
     x, y, z = P[:, 0], P[:, 1], P[:, 2]
     legs = (y > 0.05 * H) & (y < 0.22 * H)
-    P[:, 0] -= 0.5 * (x.max() + x.min())          # T-pose is symmetric: centre on the bounding box
+    anat0 = json.load(open(a.anat)) if a.anat else None
+    if anat0:   # 3.11.0 an A-pose model may hold a weapon or a shield: centre on the torso, not on the bounding box
+        tb = (y > 0.6 * H) & (y < 0.72 * H)
+        P[:, 0] -= np.median(x[tb]) + anat0.get("cx", 0.0) * H
+    else:
+        P[:, 0] -= 0.5 * (x.max() + x.min())          # T-pose is symmetric: centre on the bounding box
     P[:, 2] -= np.median(z[legs])
     x, y, z = P[:, 0], P[:, 1], P[:, 2]
     N = N / np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-9)
@@ -207,7 +212,7 @@ def main():
     if anat:   # arms hang beside the body: the hand bone ends below the wrist, the arm band runs down to the fists
         tips[B["handL"]] = J[B["handL"]] + (0.005 * H, -0.07 * H, 0.01 * H); tips[B["handR"]] = J[B["handR"]] + (-0.005 * H, -0.07 * H, 0.01 * H)
         for bi in (B["handL"], B["handR"]): D[:, bi] = seg_dist(P, J[bi], tips[bi])
-        armHeight = (y > J[B["handL"]][1] - 0.09 * H) & (y < yArm + 0.04 * H)
+        armHeight = (y > (anat["arm_low_y"] * H if "arm_low_y" in anat else J[B["handL"]][1] - 0.09 * H)) & (y < yArm + 0.04 * H)
         inArm = (np.abs(x) > anat.get("arm_inner_x", 0.11) * H) & armHeight
     else:
         armHeight = y > yArm - 0.2 * H                   # T-pose arms are horizontal: only there
@@ -282,6 +287,21 @@ def main():
     w1 = np.where(np.isfinite(g1), 0.5 * np.clip(1 - (g1 - g0) / blend, 0, 1), 0)
     W0 = 1 - w1
     b0, b1 = order[:, 0], np.where(np.isfinite(g1), order[:, 1], order[:, 0])
+    # 3.11.0 rigid parts (anatomy file): a weapon or a shield modelled in the hand follows one bone only, never the
+    # legs it hangs next to; "glide_below" binds a floating robe's hem to the pelvis (a wraith glides, it has no legs)
+    if anat:
+        for rg in anat.get("rigid", []):
+            if "seg" in rg:   # a blade: a capsule along it, so the cloth it hangs in front of stays on the body
+                m = seg_dist(P, np.array(rg["seg"][0]) * H, np.array(rg["seg"][1]) * H) < rg.get("r", 0.04) * H
+            else:
+                bx = np.array(rg["box"]) * H
+                m = (x >= bx[0]) & (x <= bx[1]) & (y >= bx[2]) & (y <= bx[3]) & (z >= bx[4]) & (z <= bx[5])
+            b0[m] = b1[m] = B[rg["bone"]]; W0[m] = 1.0
+            print(f"  rigid: {int(m.sum())} vertices on {rg['bone']}")
+        if "glide_below" in anat:
+            m = (y < anat["glide_below"] * H) & ~np.isin(b0, [B[n] for n in armL + armR])
+            b0[m] = b1[m] = B["root"]; W0[m] = 1.0
+            print(f"  glide: {int(m.sum())} vertices on the pelvis")
     print(f"  skinning: {nW} welded nodes, {int(unreached.sum())} without surface path")
     if os.environ.get("LK_DEBUG_SKIN"):
         bad = np.where((P[:, 1] < 0.15 * H) & (b0 == B["root"]))[0][:6]

@@ -175,8 +175,17 @@ void Animator::update(float dt) {
     int n = skeleton->size();
     time += dt;
     // Phase-synchronised locomotion: stride length interpolates with speed so feet don't slide.
-    float stride = speed < gait.walkSpeed ? gait.strideWalk
-                 : lerpf(gait.strideWalk, gait.strideRun, saturate((speed - gait.walkSpeed) / (gait.runSpeed - gait.walkSpeed)));
+    float strideW = gait.strideSlow > 0.f ? lerpf(gait.strideSlow, gait.strideWalk, gait.walkMix(speed)) : gait.strideWalk;
+    float stride = speed < gait.walkSpeed ? strideW
+                 : lerpf(strideW, gait.strideRun, saturate((speed - gait.walkSpeed) / (gait.runSpeed - gait.walkSpeed)));
+    if (gait.legScaled) {
+        if (legSk != skeleton) {   // leg length of this skeleton (imported models have their own proportions)
+            legSk = skeleton; legK = 1.f;
+            int th = skeleton->find("thighL"), ft = skeleton->find("footL");
+            if (th >= 0 && ft >= 0) legK = clampf(length(skeleton->bones[th].bindWorld - skeleton->bones[ft].bindWorld) / 0.85f, 0.4f, 2.5f);
+        }
+        stride *= legK;
+    }
     if (speed > 1.6f) stride *= 1.f + saturate((speed - gait.runSpeed) / (gait.sprintSpeed - gait.runSpeed)) * gait.sprintStride;
     float prevPhase = phase;
     if (speed > 0.05f) phase += speed / std::max(0.2f, stride) * dt;

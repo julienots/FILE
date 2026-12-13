@@ -43,6 +43,10 @@ bool Game::applyImportedModel(Visual& v, const std::string& id, Arch arch) {
     if (!m->tex.id) m->tex.create2D(m->data.texW, m->data.texH, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, m->data.rgba.data(), true, false);
     v.mesh = m->mesh; v.lodMesh = m->lodMesh; v.albedo = m->tex.id; v.anim.skeleton = &m->skel;
     v.cape = false;   // imported models carry their own cloth
+    // 3.11.0 the sloyd models modelled with a sword or a shield in hand (bound rigidly to the hand / forearm by the
+    // importer): the game's own weapon would be a second one in the same hand
+    static const char* baked[] = {"dark_knight", "draugr", "legion_soldier"};
+    v.bakedArms = std::find(std::begin(baked), std::end(baked), id) != std::end(baked);
     return true;
 }
 
@@ -303,7 +307,7 @@ void Game::setupVisualCreature(Visual& v, Arch a, const CreatureLook& L, float s
     v.scale = scale;
     v.footIK = false;
     // gait scales with body size so legs don't slide
-    v.anim.gait.strideWalk *= scale; v.anim.gait.strideRun *= scale;
+    v.anim.gait.strideWalk *= scale; v.anim.gait.strideRun *= scale; v.anim.gait.strideSlow *= scale;
 }
 
 // ============================================================================================ entities

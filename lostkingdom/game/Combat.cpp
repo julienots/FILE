@@ -445,8 +445,8 @@ void Game::updateAttack(Entity e, Character& c, float dt) {
 
 void Game::updateTrails(Character& c, float dt) {
     Visual& v = c.vis;
-    bool active = c.attackClip && v.anim.actionInHitWindow() && v.weapon && v.anim.stance != ST_BOW;
-    if (active || (c.attackClip && v.anim.actionTime() > (c.attackClip->hitStart - 0.08f) && v.anim.actionTime() < c.attackClip->hitEnd + 0.05f && v.weapon)) {
+    bool active = c.attackClip && v.anim.actionInHitWindow() && v.weapon && !v.bakedArms && v.anim.stance != ST_BOW;
+    if (active || (c.attackClip && v.anim.actionTime() > (c.attackClip->hitStart - 0.08f) && v.anim.actionTime() < c.attackClip->hitEnd + 0.05f && v.weapon && !v.bakedArms)) {
         mat4 model = mat4::trs(c.pos, quat::axisAngle({0, 1, 0}, c.yaw), vec3(v.scale));
         mat4 hand = model * v.pw.world[H_PROPR];
         v.trail.push_back({hand.transformPoint({0, 0, v.tip * 0.25f}), hand.transformPoint({0, 0, v.tip})});

@@ -87,6 +87,11 @@ struct GaitParams {
     float walkSpeed = 1.6f, runSpeed = 4.6f, sprintSpeed = 7.2f;
     float ampWalk = 1.f, ampRun = 1.f;            // leg swing amplitude (longer strides need wider steps)
     float sprintStride = 0.18f;                   // extra stride length at full sprint (bounds instead of faster steps)
+    // 3.11.0 motion capture gaits: a slow walk below walkSpeed (stride strideSlow at slowSpeed), and strides measured
+    // on the capture for a 0.85 m leg, scaled by the skeleton's own leg length (hip joint to ankle) when legScaled
+    float slowSpeed = 0.f, strideSlow = 0.f, briskSpeed = 2.f;   // slow cycle at slowSpeed, brisk one (strideWalk) at briskSpeed
+    float walkMix(float spd) const { return strideSlow > 0.f ? saturate((std::min(spd, walkSpeed) - slowSpeed) / std::max(0.1f, briskSpeed - slowSpeed)) : 1.f; }
+    bool legScaled = false;
 };
 
 enum class BodyState : uint8_t { Locomotion, Airborne, Swim, Climb, Mounted, Dead, Stagger, Downed, Victory, Sit, Sleep, Work };
@@ -140,6 +145,8 @@ public:
 
 private:
     const Clip* act = nullptr;
+    const Skeleton* legSk = nullptr;
+    float legK = 1.f;
     float actT = 0, actSpeed = 1, actWeight = 0, actFadeIn = 0.08f, actFadeOut = 0.15f;
     bool actUpper = false, actStopping = false;
     Pose snapshot;            // pose at the moment of a state change (crossfade source)

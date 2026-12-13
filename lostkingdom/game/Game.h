@@ -51,6 +51,7 @@ struct Visual {
     vec4 outlineColor{0.06f, 0.04f, 0.03f, 1};
     GLuint albedo = 0;   // imported textured model (LIT_TEXTURED)
     bool cape = false;
+    bool bakedArms = false;   // 3.11.0 the imported model holds its own weapon and shield (sloyd models): the game's are not drawn
     VerletCloth cloth;
     vec3 capeColor{0.5f, 0.1f, 0.1f};
     bool tail = false;

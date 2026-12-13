@@ -126,6 +126,7 @@ void Game::buildHeroLook(Character& c, int heroIdx, const std::string* eq, const
     c.vis.anim.gait.strideWalk = 1.65f; c.vis.anim.gait.strideRun = 3.0f;
     c.vis.anim.gait.walkSpeed = 2.1f; c.vis.anim.gait.runSpeed = 4.9f; c.vis.anim.gait.sprintSpeed = 7.2f;
     c.vis.anim.gait.ampWalk = 1.15f; c.vis.anim.gait.ampRun = 1.1f; c.vis.anim.gait.sprintStride = 0.45f;
+    mocapGait(c.vis.anim.gait);   // 3.11.0 captured gait: strides of the capture, scaled to the hero's legs
     c.vis.capeColor = L.c1 * 0.8f;
     c.vis.rim = 0.65f;
     c.vis.outlineColor = vec4(0.05f, 0.04f, 0.03f, 1);

@@ -551,7 +551,7 @@ void Game::drawTitle(float dt) {
     }
     // footer: quiet, right-aligned version, the studio line on the left
     float fa = ease((t - 1.4f) * 1.5f);
-    u.text("Une goutte d'Essence, un monde.  ·  v3.10.10", W_ - 20, H_ - 30, 14, rgba(0xc8bca0, 0.7f * fa), F_SERIF, A_RIGHT, 0, true);
+    u.text("Une goutte d'Essence, un monde.  ·  v3.11.0", W_ - 20, H_ - 30, 14, rgba(0xc8bca0, 0.7f * fa), F_SERIF, A_RIGHT, 0, true);
     (void)dt;
 }
 
@@ -633,6 +633,11 @@ void Game::drawCredits(float dt) {
         "#LOST KINGDOM", "", "A world waiting to be discovered.", "", "", "@Une production", "#SUPERESSENCE STUDIO", "", "",
         "@Direction artistique & monde", "Superessence Studio", "", "@Moteur", "AGR Engine — rendu OpenGL ES 3, animation, audio, ECS", "",
         "@Programmation", "Systèmes de jeu, IA, combat, quêtes, streaming du monde", "", "@Musique", "Bande originale composée pour Lost Kingdom", "Instruments : FluidR3 GM SoundFont, Frank Wen — licence MIT", "", "@Sons", "Ambiances et effets synthétisés pour Lost Kingdom", "",
+        "@Capture de mouvement", "CMU Graphics Lab Motion Capture Database — mocap.cs.cmu.edu", "Créée avec le financement de la NSF (EIA-0196217) · conversion BVH de B. Hahne (cgspeed)", "",
+        "@Modèles 3D — sloyd.ai, licence CC BY 4.0", "« Medieval Fantasy Merchant » par RoboTopology", "« Wise Man » par VertexZhi", "« Armored Guardian » par Guests Account",
+        "« Ogre » par Anonymous", "« Goliath Barbarian » par VertexWorks", "« Rogue Pirate Captain » par ShaderLoop", "« Chevalier en armure noire » par EdgeCrafter",
+        "« Night King » par SloydLabs", "« Stylized Medieval Swordsman » par DJEldred", "« Lich » par VertexVine", "« Wraith » par VoxelForge",
+        "Générés avec Sloyd · creativecommons.org/licenses/by/4.0 · squelettes et poses adaptés au jeu", "",
         "@Polices", "Cinzel, Cinzel Decorative, Alegreya Sans — SIL Open Font License", "", "@Bibliothèques", "stb_image, stb_vorbis, stb_image_write — domaine public (Sean Barrett)", "", "",
         "@Merci d'avoir joué", "Le royaume se souviendra de l'Errant.", "", "", "#LOST KINGDOM — A WORLD WITHOUT BOUNDARIES", "", "Created by SUPERESSENCE STUDIO",
     };

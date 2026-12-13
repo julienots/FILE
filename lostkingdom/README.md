@@ -6,13 +6,76 @@
 
 LOST KINGDOM est un action-RPG en monde ouvert continu, en 2.5D (caméra 3D orbitale au-dessus du héros), pour smartphones Android. Il est écrit entièrement en **C++17 sur OpenGL ES 3.0** avec un moteur maison, l'AGR Engine. Il n'utilise ni Unity, ni Unreal, ni Godot. L'application est une `NativeActivity` ; seule une classe Java d'une soixantaine de lignes, ajoutée en 1.6.2, masque les barres système d'Android.
 
-- **APK** : `release/LOST-KINGDOM-SUPERESSENCE.apk`, à la racine du dépôt. Signé en v2/v3, aligné à 16 Ko, ABIs arm64-v8a, armeabi-v7a et x86_64, Android 8.0 (API 26) ou plus, OpenGL ES 3.0 requis. Version 3.9.0 (versionCode 63), construite avec le SDK/NDK Android (signature v2/v3 vérifiée par apksigner, même clé que la 3.1.0 à la 3.8.1 : elle s'installe par-dessus). SHA-256 : `dfa91468eda925a68a61047d333bccf91662851bd6512e4587118b006e4c4595`. Taille : environ 61 Mo (la bande originale orchestrale en fait 22).
+- **APK** : `release/LOST-KINGDOM-SUPERESSENCE.apk`, à la racine du dépôt. Signé en v2/v3, aligné à 16 Ko, ABIs arm64-v8a, armeabi-v7a et x86_64, Android 8.0 (API 26) ou plus, OpenGL ES 3.0 requis. Version 3.11.0 (versionCode 64), construite avec le SDK/NDK Android (signature v2/v3 vérifiée par apksigner). **Nouvelle clé locale : désinstallez d'abord l'ancienne version** (voir *Nouveautés 3.11.0*). SHA-256 : `fb698dcfecc0d305397c22924e0e1150a8f58aa5ea89182de5704f4743f90588`. Taille : environ 74 Mo (la bande originale orchestrale en fait 22).
   - **3.1.0 : désinstallez d'abord la 3.0.4.** La clé locale qui signait les APK 2.0.0 à 3.0.4 n'est pas versionnée (dossier `keystore/` ignoré par git) et n'était pas disponible dans l'environnement de compilation. La 3.1.0 est signée avec une nouvelle clé locale, et Android refuse d'installer par-dessus une application signée avec une autre clé. Les sauvegardes sont perdues à la désinstallation, sauf si la sauvegarde automatique d'Android les restaure (non vérifié).
   - Les versions 1.6.1 à 1.13.0 sont signées avec la même clé locale que la 1.6.0 : elles s'installent directement par-dessus.
   - **Depuis la 1.5.0 : désinstallez d'abord l'ancienne version.** La clé de signature locale de la 1.5.0 n'est pas versionnée (dossier `keystore/` ignoré par git) et n'était plus disponible : la 1.6.0 est signée avec une nouvelle clé locale, et Android refuse d'installer par-dessus une application signée avec une autre clé. Les sauvegardes sont dans les données internes de l'application : elles sont perdues à la désinstallation, sauf si la sauvegarde automatique d'Android les restaure (non vérifié).
 - **Langue du jeu** : français.
 
 > **Honnêteté avant tout.** Ce document distingue ce qui est implémenté et vérifié, ce qui est implémenté mais non vérifié sur un appareil réel, et ce qui manque. Lisez la section *Limites connues* avant tout.
+
+### Nouveautés 3.11.0 (vraie capture de mouvement pour tous les humanoïdes, 11 nouveaux modèles 3D sloyd)
+
+**Animations issues de vraie capture de mouvement (base CMU).** Les poses clés écrites à la main sont remplacées par de vrais mouvements humains enregistrés en studio, reciblés sur le squelette du jeu (`tools/import_mocap.py` → `assets/anim/mocap.lka`, 30 clips, 258 Ko). Cela concerne le héros, les PNJ, les villageois et tous les ennemis humanoïdes, modèle 3D ou non.
+
+- **Locomotion** : immobile, marche lente, marche, course et sprint sont des cycles capturés, calés sur la foulée réelle de chaque personnage (longueur de jambe mesurée sur le squelette). Le moteur passe de l'un à l'autre selon la vitesse, et garde par-dessus l'IK des pieds, le regard et les postures d'arme.
+- **Actions** : directs, crochets et uppercuts, coup de pied circulaire, coups d'épée à une et deux mains, estoc de lance, réactions aux coups (légère et lourde), chute à la mort, roulade, réception de saut, récolte, balayage, salut, révérence, étirements, regard alentour, gestes de conversation.
+- Les clips de coups sont recalés dans le temps : la frappe capturée tombe exactement dans la fenêtre de dégâts du jeu. Le gameplay ne change donc pas.
+- `LK_NO_MOCAP=1` (version desktop) rend les anciennes animations, pour comparer.
+
+**11 nouveaux modèles 3D (sloyd.ai, CC BY 4.0).** Chaque modèle est réduit à 11 000 à 14 000 triangles. Les articulations sont placées à la main (`tools/anat/<id>.json`) et la peau est liée au squelette du jeu.
+
+| Modèle | Personnage du jeu |
+|---|---|
+| Medieval Fantasy Merchant (RoboTopology) | villageois (3e variante masculine) |
+| Wise Man (VertexZhi) | Frère Alaric |
+| Armored Guardian (Guests Account) | Seigneur de guerre de la Légion |
+| Ogre (Anonymous) | Troll des cimes (avec sa massue) |
+| Goliath Barbarian (VertexWorks) | Contrebandier des cols |
+| Rogue Pirate Captain (ShaderLoop) | Écumeur |
+| Chevalier en armure noire (EdgeCrafter) | Chevalier corrompu (épée modélisée) |
+| Night King (SloydLabs) | Draugr gelé (épée modélisée) |
+| Stylized Medieval Swordsman (DJEldred) | Légionnaire de Fer (épée et bouclier modélisés) |
+| Lich (VertexVine) | Le Roi Squelette (glisse) |
+| Wraith (VoxelForge) | Spectre (glisse) |
+
+- **Armes modélisées dans la main.** Elles sont liées rigidement à la main ou à l'avant-bras par l'importeur (boîtes et capsules dans le fichier d'anatomie). Le jeu ne dessine alors pas sa propre arme par-dessus (`Visual::bakedArms`).
+- **Liche et spectre** : le bas de la robe suit le bassin (`glide_below`) au lieu des jambes. Ils glissent au lieu de marcher, sans robe étirée.
+- **Importeur** (`tools/import_character.py`) : nouvelles clés d'anatomie `cx` (centrage sur le torse quand une arme ou un bouclier décentre le modèle), `rigid` (boîte ou capsule `seg` + `r`), `glide_below` et `arm_low_y`.
+- Crédits complets dans le jeu (écran Crédits) et ci-dessous, section *Crédits des ressources*.
+
+**Signature.** La 3.11.0 est signée avec une **nouvelle clé locale** : la clé des versions précédentes n'est pas dans le dépôt (dossier `keystore/` ignoré). **Désinstallez d'abord l'ancienne version.** Les sauvegardes sont perdues à la désinstallation, sauf si la sauvegarde automatique d'Android les restaure (non vérifié).
+
+**Limites connues 3.11.0.**
+- Les quadrupèdes, araignées et dragons restent animés de façon procédurale : la base CMU ne contient que des humains.
+- Les modèles en pose A gardent cette ouverture des bras au repos.
+- Les modèles sloyd ont des proportions différentes les unes des autres (le gardien est trapu, le pirate élancé) : le squelette s'adapte à chacun.
+- Non vérifié sur un appareil réel dans cette session : rendu, performances et installation ont été testés uniquement sur la version desktop (voir *Vérification 3.11.0*).
+
+#### Vérification 3.11.0 (exécutée dans cette session, version desktop, rendu logiciel)
+- `lk_tests assets` : 3293 tests réussis, 0 échec.
+- `--autoplay=anim` : « ANIM TEST PASSED » (immobile, marche, jogging, sprint, attaques, vues de dos).
+- `--autoplay=heroes` : « HEROES TEST PASSED ».
+- `--autoplay=enemy` avec `LK_ENEMY` = dark_knight, draugr, legion_soldier, pirate, titan_bandit, rock_troll, legion_warlord, b_skeleton_king, specter : « ENEMY TEST PASSED » pour les 9 ; chaque modèle se charge (journal « model '<id>' »).
+- `--autoplay=npcs` : terminé sans erreur. Ce scénario n'a pas de critère de réussite : contrôle visuel seulement, le marchand apparaît parmi les villageois.
+- `--autoplay=full` : 2400 images sans erreur ni plantage, jusqu'à l'intro de boss (23 captures). Les 71 étapes du scénario n'ont pas toutes été atteintes dans cette limite d'images.
+- APK : compilé (arm64-v8a, armeabi-v7a, x86_64), signature v2/v3 vérifiée par apksigner, `aapt2` lit bien versionName 3.11.0 / versionCode 64, `assets/anim/mocap.lka` et les nouveaux modèles sont présents dans l'APK.
+- **Non vérifié** : installation et rendu sur un téléphone réel.
+
+#### Crédits des ressources 3.11.0
+- Capture de mouvement : *The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.* Conversion BVH de Bruce Hahne (cgspeed), copie : github.com/una-dinosauria/cmu-mocap.
+- Modèles 3D, tous « generated with Sloyd, licensed under CC BY 4.0 » (https://creativecommons.org/licenses/by/4.0/), modifiés : décimation, squelette, pose.
+  - « Medieval Fantasy Merchant, Full Body Character… » par RoboTopology
+  - « Wise Man » par VertexZhi
+  - « Armored Guardian » par Guests Account
+  - « Ogre » par Anonymous
+  - « A Full-body 30 Years Old Goliath Barbarian Muscular Body… » par VertexWorks
+  - « A Highly Stylized 3D Model Of A Rogue Pirate Captain Is… » par ShaderLoop
+  - « Un Chevalier En Armure Noir, Tete De Skelette, Avec Des… » par EdgeCrafter
+  - « Night King » par SloydLabs
+  - « A Stylized Medieval Swordsman Character For The Strategy… » par DJEldred
+  - « Lich » par VertexVine
+  - « Wraith » par VoxelForge
 
 ### Nouveautés 3.9.0 (Aldrenbourg, la grande ville du marché, et la Grande Foire)
 

@@ -557,12 +557,12 @@ void Game::renderViewModel(Character& c) {
     mat4 handM = mat4::translate(hand) * basis * mat4::rotate(hold);
     DrawItem d; d.castShadow = false;
     d.mesh = fpArmMesh.get(); d.model = handM; renderer.submit(d);
-    if (c.vis.weapon) { d.mesh = c.vis.weapon.get(); d.model = handM; d.outline = false; renderer.submit(d); }
+    if (c.vis.weapon && !c.vis.bakedArms) { d.mesh = c.vis.weapon.get(); d.model = handM; d.outline = false; renderer.submit(d); }
     // the left hand: a shield raised when guarding, otherwise just the forearm at the edge of the view
     vec3 lhand = fpEye + F * 0.4f - R * 0.26f - U * (input.block ? 0.12f : 0.3f) + sway * 0.7f;
     mat4 lM = mat4::translate(lhand) * basis * mat4::rotate(quat::axisAngle({1, 0, 0}, -0.3f));
     d.mesh = fpArmMesh.get(); d.model = lM; renderer.submit(d);
-    if (c.vis.offhand) { d.mesh = c.vis.offhand.get(); d.model = lM * mat4::rotate(quat::axisAngle({0, 1, 0}, PI / 2)); renderer.submit(d); }
+    if (c.vis.offhand && !c.vis.bakedArms) { d.mesh = c.vis.offhand.get(); d.model = lM * mat4::rotate(quat::axisAngle({0, 1, 0}, PI / 2)); renderer.submit(d); }
 }
 
 // ============================================================================================ characters
@@ -757,7 +757,7 @@ void Game::renderCharacter(Entity e, Character& c) {
         w.outline = d.outline; w.outlineColor = d.outlineColor; w.outlineWidth = 0.02f;
         renderer.submit(w);
     };
-    if (v.arch == Arch::Humanoid) {
+    if (v.arch == Arch::Humanoid && !v.bakedArms) {
         bool bow = v.wt == WeaponType::Bow || v.wt == WeaponType::Crossbow;
         attach(v.weapon, bow ? H_PROPL : H_PROPR, false);
         // 3.10.3 the torch replaces whatever the left hand holds while it burns
