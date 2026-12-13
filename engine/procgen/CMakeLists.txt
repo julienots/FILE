@@ -1,0 +1,9 @@
+agr_add_module(procgen
+    SOURCES
+        src/Noise.cpp
+        src/TerrainGen.cpp
+        src/Dungeon.cpp
+        src/Wfc.cpp
+        src/Poisson.cpp
+    PUBLIC_DEPS
+        agr::scene)

@@ -1887,6 +1887,24 @@ assert(w == 60 and h == 40)
 assert(m:tile(1, 1) == 5 and m:tile(rooms[1].cx, rooms[1].cy) == -1)
 m:setTile(2, 2, 9) ; assert(m:tile(2, 2) == 9)
 assert(m:tile(0, 0) == -1 and m:tile(999, 1) == -1)
+
+-- Coherent noise and Poisson disks.
+local a, b = agr.procgen.noise(1.3, 2.7, 5), agr.procgen.noise(1.3, 2.7, 5)
+assert(a == b and a >= -1 and a <= 1, "noise is seeded and bounded")
+assert(agr.procgen.noise(1.3, 2.7, 6) ~= a, "another seed, another field")
+assert(math.abs(agr.procgen.noise(3, 4)) < 1e-6, "zero on the lattice")
+local f = agr.procgen.fbm(0.4, 0.9, 2, 6) ; assert(f >= -1 and f <= 1)
+local r = agr.procgen.ridged(0.4, 0.9, 2) ; assert(r >= 0 and r <= 1)
+assert(math.abs(agr.procgen.noise3(0.5, 0.25, 0.75, 3)) <= 1)
+local f1, f2, id = agr.procgen.cellular(2.5, 7.25, 4) ; assert(f1 <= f2 and math.type(id) == "integer")
+local pts = agr.procgen.poisson(20, 10, 1.5, 9)
+assert(#pts > 20)
+for i = 1, #pts do
+    for j = i + 1, #pts do
+        local dx, dy = pts[i].x - pts[j].x, pts[i].y - pts[j].y
+        assert(dx * dx + dy * dy >= 1.5 * 1.5 - 1e-4, "points too close")
+    end
+end
 )lua", &f.scene);
     CHECK_MESSAGE(st, (st ? std::string() : st.error().message));
     CHECK(f.scene.registry().get<TilemapComponent>(map).width == 60);

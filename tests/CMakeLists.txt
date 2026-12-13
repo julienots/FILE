@@ -29,8 +29,10 @@ add_executable(agr_tests
     test_audio.cpp
     test_ui.cpp
     test_animation.cpp
-    test_paths_csg.cpp)
-target_link_libraries(agr_tests PRIVATE agr::animation agr::ui agr::audio agr::physics3d agr::navigation agr::net agr::script agr::physics2d agr::twod agr::render agr::compiler_options doctest::doctest)
+    test_paths_csg.cpp
+    test_procgen.cpp
+    test_control_rig.cpp)
+target_link_libraries(agr_tests PRIVATE agr::procgen agr::animation agr::ui agr::audio agr::physics3d agr::navigation agr::net agr::script agr::physics2d agr::twod agr::render agr::compiler_options doctest::doctest)
 if(AGR_BUILD_PLUGINS)
     add_dependencies(agr_tests agr_plugin_spin)
     target_compile_definitions(agr_tests PRIVATE AGR_TEST_PLUGIN_PATH="$<TARGET_FILE:agr_plugin_spin>")
@@ -42,7 +44,7 @@ add_test(NAME agr_tests COMMAND agr_tests WORKING_DIRECTORY ${CMAKE_CURRENT_BINA
 set_tests_properties(agr_tests PROPERTIES ENVIRONMENT "LSAN_OPTIONS=suppressions=${PROJECT_SOURCE_DIR}/tools/lsan.supp")
 
 if(AGR_BUILD_EDITOR)
-    target_sources(agr_tests PRIVATE test_editor.cpp test_game_templates.cpp)
+    target_sources(agr_tests PRIVATE test_editor.cpp test_game_templates.cpp test_procgen_editor.cpp)
     target_link_libraries(agr_tests PRIVATE agr::editor_core)
     target_compile_definitions(agr_tests PRIVATE AGR_TEST_TEMPLATE_ASSETS="${PROJECT_SOURCE_DIR}/editor/resources/templates/assets")
 endif()

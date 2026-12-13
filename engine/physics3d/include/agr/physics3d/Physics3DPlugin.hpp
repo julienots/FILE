@@ -26,4 +26,9 @@ private:
     LineOfSightService m_lineOfSight;  // audio occlusion
 };
 
+/// Ground under `origin` for ControlRig3D feet: casts straight down up to `maxDistance` and returns
+/// the first static or kinematic surface, skipping dynamic props and character capsules. Registered
+/// as the "physics3d" ground query while the plugin is loaded.
+bool probeGround3D(Physics3DWorld& world, Scene& scene, math::Vec3 origin, float maxDistance, math::Vec3& point, math::Vec3& normal);
+
 } // namespace agr

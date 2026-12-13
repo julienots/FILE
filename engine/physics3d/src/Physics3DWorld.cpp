@@ -1680,12 +1680,37 @@ std::optional<Vec3> Physics3DWorld::groundNormal(ecs::Entity e) const {
 }
 
 std::optional<RaycastHit3D> Physics3DWorld::raycast(Vec3 origin, Vec3 direction, float maxDistance, u32 layerMask) const {
+    return raycast(origin, direction, maxDistance, layerMask, {});
+}
+
+namespace {
+/// Layer mask plus a per-entity predicate read from the body's user data.
+class AcceptBodyFilter final : public JPH::BodyFilter {
+public:
+    AcceptBodyFilter(const MaskBodyFilter& mask, const std::function<bool(ecs::Entity)>& accept) : m_mask(mask), m_accept(accept) {}
+    bool ShouldCollide(const JPH::BodyID& id) const override { return m_mask.ShouldCollide(id); }
+    bool ShouldCollideLocked(const JPH::Body& body) const override {
+        if (!m_mask.ShouldCollide(body.GetID())) return false;
+        if (!m_accept) return true;
+        const u64 packed = body.GetUserData();
+        return m_accept(ecs::Entity{static_cast<u32>(packed), static_cast<u32>(packed >> 32)});
+    }
+
+private:
+    const MaskBodyFilter& m_mask;
+    const std::function<bool(ecs::Entity)>& m_accept;
+};
+} // namespace
+
+std::optional<RaycastHit3D> Physics3DWorld::raycast(Vec3 origin, Vec3 direction, float maxDistance, u32 layerMask,
+                                                    const std::function<bool(ecs::Entity)>& accept) const {
     const float len = math::length(direction);
     if (len < 1e-8f || maxDistance <= 0.0f) return std::nullopt;
     const Vec3 dir = direction / len * maxDistance;
     JPH::RRayCast ray{JPH::RVec3(origin.x, origin.y, origin.z), toJ(dir)};
     JPH::RayCastResult result;
-    const MaskBodyFilter filter(m->layers, layerMask);
+    const MaskBodyFilter mask(m->layers, layerMask);
+    const AcceptBodyFilter filter(mask, accept);
     if (!m->system->GetNarrowPhaseQuery().CastRay(ray, result, {}, {}, filter)) return std::nullopt;
     RaycastHit3D hit;
     const JPH::RVec3 point = ray.GetPointOnRay(result.mFraction);

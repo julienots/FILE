@@ -30,5 +30,6 @@ agr_add_module(script
         agr::render
         agr::net
     PRIVATE_DEPS
+        agr::procgen
         agr::lua
         nlohmann_json::nlohmann_json)

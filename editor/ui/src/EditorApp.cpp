@@ -1,3 +1,8 @@
+#include "agr/animation/ControlRig3D.hpp"
+#include "agr/editor/ProcGenTools.hpp"
+#include "agr/procgen/TerrainGen.hpp"
+#include "agr/scene/Terrain.hpp"
+#include "agr/twod/GridMap.hpp"
 #include "agr/scene/Prefab.hpp"
 #include "agr/scene/Terrain.hpp"
 #include "agr/editor/ui/EditorApp.hpp"
@@ -682,6 +687,8 @@ void EditorApp::drawEditor(const FrameTime& time) {
     m_export.draw(*m_shared, std::filesystem::path(m_options.resourcesDir).parent_path().string());
     m_projectSettings.draw(*m_shared);
     m_mobileBudget.draw(*m_shared);
+    m_procGen.draw(*m_shared);
+    m_controlRig.draw(*m_shared);
     if (m_projectSettings.autosaveChanged) {
         m_projectSettings.autosaveChanged = false;
         m_autosaveSeconds = m_ctx->autosaveInterval();
@@ -884,6 +891,8 @@ void EditorApp::drawMenuBar() {
         ImGui::MenuItem("Plugins et paquets", nullptr, &m_shared->showPackages);
         ImGui::MenuItem("Profileur", nullptr, &m_shared->showProfiler);
         ImGui::MenuItem("Budget mobile", nullptr, &m_shared->showMobileBudget);
+        ImGui::MenuItem("Génération procédurale", nullptr, &m_shared->showProcGen);
+        ImGui::MenuItem("Control rig", nullptr, &m_shared->showControlRig);
         ImGui::MenuItem("Réseau (profileur)", nullptr, &m_shared->showNetwork);
         ImGui::MenuItem("Débogueur de scripts", nullptr, &m_shared->showScriptDebugger);
         ImGui::MenuItem("Effets de particules", nullptr, &m_shared->showParticles);
@@ -2286,7 +2295,100 @@ void EditorApp::smokeTest(const FrameTime&) {
         }
         case 293: captureNextFrame((fs::path(m_options.smokeTestDir) / "editor_gridmap.png").string()); break;
         case 295: m_shared->gridPaint = false; (void)ctx.closeTab(ctx.activeTab()); break;
-        case 297: {
+        case 297: {  // procedural terrain (mountains, eroded and painted) with the generator panel open
+            ctx.newSceneInNewTab(SceneTemplate::Empty3D);
+            const ecs::Entity te = ctx.create(CreateKind::Terrain);
+            auto& t = ctx.scene().registry().get<TerrainComponent>(te);
+            t.size = 96.0f;
+            t.resolution = 129;
+            const procgen::TerrainGenReport rep = procgen::generateTerrain(t, procgen::terrainPresetSettings(procgen::TerrainPreset::Mountains, 21));
+            ctx.commit("Generate Terrain");
+            check(rep.maxHeight - rep.minHeight > 10.0f, "procedural terrain has real relief");
+            ctx.selection().set(ctx.scene().uuidOf(te));
+            m_shared->showProcGen = true;
+            ctx.camera().pitch = math::radians(-28.0f);
+            ctx.camera().yaw = math::radians(-135.0f);
+            ctx.focusSelection();
+            break;
+        }
+        case 300: captureNextFrame((fs::path(m_options.smokeTestDir) / "editor_procgen_terrain.png").string()); break;
+        case 301: {  // Poisson scattering on the slopes the rule allows
+            const ecs::Entity te = ctx.scene().findByName("Terrain");
+            ScatterOnTerrain o;
+            o.asset = "sphere";
+            o.poisson.minDistance = 4.0f;
+            o.maxSlopeDegrees = 22.0f;
+            o.minScale = 0.8f, o.maxScale = 1.6f;
+            u32 placed = 0;
+            scatterOnTerrain(ctx.scene(), te, o, &placed);
+            ctx.commit("Scatter");
+            check(placed > 5, "scatter placed props on the terrain");
+            break;
+        }
+        case 304: captureNextFrame((fs::path(m_options.smokeTestDir) / "editor_procgen_scatter.png").string()); break;
+        case 305: {  // dungeon built as a GridMap, seen from above
+            (void)ctx.closeTab(ctx.activeTab());
+            ctx.newSceneInNewTab(SceneTemplate::Empty3D);
+            if (const ecs::Entity c = ctx.scene().findByName("Cube"); !c.isNull()) ctx.scene().destroyEntity(c);
+            const ecs::Entity grid = ctx.create(CreateKind::GridMap);
+            ctx.scene().registry().get<GridMapComponent>(grid).palette = "cube, cube, sphere";
+            procgen::DungeonSettings ds;
+            ds.width = 34, ds.height = 34, ds.seed = 12;
+            const procgen::Dungeon d = procgen::generateDungeon(ds);
+            DungeonBuild3D b;
+            b.floorItem = 0, b.wallItem = 1, b.doorItem = -1, b.wallLevels = 1;
+            const DungeonBuildReport r = buildDungeonOnGridMap(ctx.scene(), grid, d, b);
+            ctx.commit("Generate Dungeon");
+            check(procgen::dungeonConnected(d) && r.pieces > 200, "dungeon generated, connected and built");
+            ctx.selection().set(ctx.scene().uuidOf(grid));
+            ctx.camera().pitch = math::radians(-62.0f);
+            ctx.camera().yaw = math::radians(-180.0f);
+            ctx.focusSelection();
+            ctx.camera().distance = 46.0f;  // the whole dungeon, not the grid's origin cell
+            break;
+        }
+        case 309: captureNextFrame((fs::path(m_options.smokeTestDir) / "editor_procgen_dungeon.png").string()); break;
+        case 310: {  // control rig on a character skeleton, configured from the bone names
+            m_shared->showProcGen = false;
+            (void)ctx.closeTab(ctx.activeTab());
+            ctx.newSceneInNewTab(SceneTemplate::Empty3D);
+            Scene& sc = ctx.scene();
+            if (const ecs::Entity c = sc.findByName("Cube"); !c.isNull()) sc.destroyEntity(c);
+            const ecs::Entity hero = sc.createEntity("Hero");
+            const ecs::Entity hips = sc.createEntity("mixamorig:Hips", hero);
+            sc.registry().get<TransformComponent>(hips).position = {0, 1.0f, 0};
+            sc.createEntity("mixamorig:Spine", hips);
+            for (float side : {0.1f, -0.1f}) {
+                const ecs::Entity th = sc.createEntity(side > 0 ? "mixamorig:LeftUpLeg" : "mixamorig:RightUpLeg", hips);
+                sc.registry().get<TransformComponent>(th).position = {side, 0, 0};
+                const ecs::Entity kn = sc.createEntity(side > 0 ? "mixamorig:LeftLeg" : "mixamorig:RightLeg", th);
+                sc.registry().get<TransformComponent>(kn).position = {0, -0.45f, 0.03f};
+                const ecs::Entity an = sc.createEntity(side > 0 ? "mixamorig:LeftFoot" : "mixamorig:RightFoot", kn);
+                sc.registry().get<TransformComponent>(an).position = {0, -0.45f, -0.03f};
+                for (ecs::Entity bone : {th, kn, an}) {  // joint markers (children: the bones keep scale 1)
+                    const ecs::Entity j = sc.createEntity("Joint", bone);
+                    sc.registry().emplace<MeshRendererComponent>(j).mesh = PrimitiveMesh::Sphere;
+                    sc.registry().get<TransformComponent>(j).scale = math::Vec3(0.12f);
+                }
+            }
+            ControlRig3DComponent rig;
+            check(autoConfigureControlRig(sc, hero, rig), "control rig found the legs by their names");
+            sc.registry().emplace<ControlRig3DComponent>(hero) = rig;
+            sc.updateTransforms();
+            ctx.commit("Add Control Rig");
+            ctx.selection().set(sc.uuidOf(hero));
+            m_shared->showControlRig = true;
+            ctx.camera().yaw = math::radians(-120.0f);
+            ctx.camera().pitch = math::radians(-12.0f);
+            ctx.focusSelection();
+            ctx.camera().distance = 3.0f;
+            // The legs (not the root at the feet), shifted so the character stands left of the panel.
+            ctx.camera().target = math::Vec3{0.0f, 0.55f, 0.0f} + ctx.camera().right() * 0.75f;
+            break;
+        }
+        case 313: captureNextFrame((fs::path(m_options.smokeTestDir) / "editor_control_rig.png").string()); break;
+        case 315: m_shared->showControlRig = false; (void)ctx.closeTab(ctx.activeTab()); break;
+        case 317: {
             const rhi::Device* device = m_shared->device();
             check(device && device->validationErrorCount() == 0, "no graphics API validation error");
             m_exitCode = m_failures.empty() ? 0 : 1;

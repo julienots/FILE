@@ -246,6 +246,8 @@ plugins / paquets et documentation intégrée.
 | **Particules 3D** : formes d'émission (point, sphère, boîte, cône), gravité, traînée, espace local / monde, 7 préréglages, billboards face caméra (alpha ou additif), aperçu en mode édition | ✅ | `twod/Particles3D`, [3D.md](3D.md) |
 | **Shaders personnalisés** (`.agrshader`) : fonctions `surface` / `vertex` branchées sur le PBR (ombres comprises), paramètres réglables par matériau (valeurs, couleurs, textures), rechargement à chaud, repli sur le shader standard en cas d'erreur ; **éditeur de shaders** avec aperçu en direct et erreurs à la ligne | ✅ | `assets/CustomShader`, `render/ShaderLibrary`, [SHADERS.md](SHADERS.md) |
 | Templates : platformer 2D, RPG 2D/3D, tower defense, cartes, simulation, stratégie, survie, course, idle, tycoon, multijoueur extensible | ⬜ | étape 3 |
+| **Génération procédurale** : bruits (Perlin, FBM, ridged, billow, Worley, warp), terrain à préréglages, érosion hydraulique et thermique, peinture automatique, donjons BSP (GridMap 3D / Tilemap 2D), WFC, dispersion de Poisson ; panneau de l'éditeur, API Lua | ✅ | module `procgen`, [PROCGEN.md](PROCGEN.md) |
+| **Control rig 3D** : contact des pieds lu dans le mouvement, verrouillage anti-glisse, adaptation au sol (terrain, physique), alignement à la pente, bassin, inclinaison, os à ressort ; configuration automatique, panneau en direct | ✅ | `ControlRig3D`, [ANIMATION.md](ANIMATION.md) |
 | Gestionnaire de plugins / paquets, documentation intégrée | ✅ | fenêtre « Plugins et paquets » (rechargement à chaud, paquets `.agrpkg`, dépôt local) ; panneau « Documentation » (F1) ; [PACKAGES.md](PACKAGES.md) |
 
 ## Phase 10 — Tests, optimisation, livraison ⬜

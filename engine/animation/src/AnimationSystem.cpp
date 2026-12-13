@@ -1,6 +1,7 @@
 #include "agr/animation/AnimationSystem.hpp"
 #include "agr/animation/IK2D.hpp"
 #include "agr/animation/IK3D.hpp"
+#include "agr/animation/ControlRig3D.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -1172,8 +1173,10 @@ void AnimationSystem::update(Scene& scene, float dt) {
             }
         }
     }
+    m_stats.controlRigs = solveControlRigs(scene, dt);  // after the clips: feet, pelvis, lean
     m_stats.ik2DChains = solveIK2D(scene);  // after the clips: IK overrides the animated pose
     m_stats.ik3DChains = solveIK3D(scene);
+    m_stats.springBones = solveSpringBones(scene, dt);  // last: secondary motion on the final pose
     for (auto it = m_runtimes.begin(); it != m_runtimes.end();) {
         if (!alive.count(it->first)) it = m_runtimes.erase(it);
         else ++it;
@@ -1300,6 +1303,7 @@ bool AnimationSystem::isTextTrack(const AnimationTrack& track) {
 void registerAnimationComponents() {
     registerIK2DComponents();
     registerIK3DComponents();
+    registerControlRigComponents();
     auto& reg = ComponentRegistry::instance();
     if (reg.find<AnimatorComponent>()) return;
     reg.add<AnimatorComponent>("Animator")

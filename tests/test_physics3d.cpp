@@ -5,6 +5,7 @@
 
 #include "agr/core/JobSystem.hpp"
 
+#include "agr/animation/ControlRig3D.hpp"
 #include "agr/physics3d/Physics3DWorld.hpp"
 #include "agr/scene/DynamicMesh.hpp"
 #include "agr/physics3d/Physics3DPlugin.hpp"
@@ -814,4 +815,42 @@ TEST_CASE("WaterVolume3D: a crate dropped in floats at the surface, drifts with 
     w.run(3.0f);
     CHECK_MESSAGE(w.position(crate).y < -5.0f, w.position(crate).y);
 }
+}
+
+TEST_SUITE("physics3d") {
+
+TEST_CASE("control rig feet stand on static bodies, not on dynamic props") {
+    registerControlRigComponents();
+    World3D w;
+    w.box("Ground", {0, -0.5f, 0}, {10, 1, 10}, BodyType3D::Static);
+    w.box("Step", {0.45f, 0.15f, 0}, {0.8f, 0.3f, 1}, BodyType3D::Static);   // under the left foot
+    w.box("Crate", {-0.3f, 0.2f, 0}, {0.4f, 0.4f, 0.4f}, BodyType3D::Dynamic);  // under the right foot
+    w.physics.step(w.scene, 1.0f / 60.0f);
+    Scene& s = w.scene;
+    const auto root = s.createEntity("Hero");
+    const auto hips = s.createEntity("Hips", root);
+    s.registry().get<TransformComponent>(hips).position = {0, 1.0f, 0};
+    ecs::Entity ankle[2];
+    for (int i = 0; i < 2; ++i) {
+        const auto t = s.createEntity(i == 0 ? "LeftUpLeg" : "RightUpLeg", hips);
+        s.registry().get<TransformComponent>(t).position = {i == 0 ? 0.15f : -0.15f, 0, 0};
+        const auto k = s.createEntity(i == 0 ? "LeftLeg" : "RightLeg", t);
+        s.registry().get<TransformComponent>(k).position = {0, -0.45f, 0.03f};
+        ankle[i] = s.createEntity(i == 0 ? "LeftFoot" : "RightFoot", k);
+        s.registry().get<TransformComponent>(ankle[i]).position = {0, -0.45f, -0.03f};
+    }
+    auto& rig = s.registry().emplace<ControlRig3DComponent>(root);
+    REQUIRE(autoConfigureControlRig(s, root, rig));
+    Vec3 p, n;
+    REQUIRE(probeGround3D(w.physics, s, {-0.15f, 0.7f, 0}, 1.2f, p, n));
+    CHECK(p.y == doctest::Approx(0.0f).epsilon(0.01));  // through the crate, onto the ground
+    setControlRigGroundQuery("physics3d", [&w](Scene& sc, Vec3 o, float d, Vec3& pt, Vec3& nm) { return probeGround3D(w.physics, sc, o, d, pt, nm); });
+    for (int i = 0; i < 120; ++i) solveControlRigs(s, 1.0f / 60.0f);
+    setControlRigGroundQuery("physics3d", {});
+    const float left = s.worldMatrix(ankle[0]).transformPoint(Vec3{}).y;
+    const float right = s.worldMatrix(ankle[1]).transformPoint(Vec3{}).y;
+    CHECK(left == doctest::Approx(0.4f).epsilon(0.05));   // 0.3 m step + 0.1 m ankle height
+    CHECK(right == doctest::Approx(0.1f).epsilon(0.05));  // the crate is ignored
+}
+
 }

@@ -117,11 +117,21 @@ bool solveTwoBoneIK3D(Scene& scene, ecs::Entity upper, const TwoBoneIK3DComponen
     const ecs::Entity mid = scene.valid(ik.mid) ? ik.mid : firstChild(scene, upper);
     const ecs::Entity tip = scene.valid(ik.tip) ? ik.tip : (mid.isNull() ? ecs::Entity{} : firstChild(scene, mid));
     if (mid.isNull() || tip.isNull()) return false;
+    const Vec3 target = worldPose(scene, ik.target).position;
+    if (scene.valid(ik.pole)) {
+        const Vec3 pole = worldPose(scene, ik.pole).position;
+        return solveTwoBoneIK3DWorld(scene, upper, mid, tip, target, &pole, ik.weight);
+    }
+    return solveTwoBoneIK3DWorld(scene, upper, mid, tip, target, nullptr, ik.weight);
+}
+
+bool solveTwoBoneIK3DWorld(Scene& scene, ecs::Entity upper, ecs::Entity mid, ecs::Entity tip, Vec3 t, const Vec3* pole, float weight) {
+    if (weight <= 0.0f || !scene.valid(upper) || !scene.valid(mid) || !scene.valid(tip)) return false;
     auto& reg = scene.registry();
     auto& lu = reg.get<TransformComponent>(upper);
     auto& lm = reg.get<TransformComponent>(mid);
     const WorldPose A = worldPose(scene, upper), B = worldPose(scene, mid), C = worldPose(scene, tip);
-    const Vec3 a = A.position, b = B.position, c = C.position, t = worldPose(scene, ik.target).position;
+    const Vec3 a = A.position, b = B.position, c = C.position;
     const float lab = math::length(b - a), lcb = math::length(c - b);
     if (lab < 1e-5f || lcb < 1e-5f) return false;
     const float lat = std::clamp(math::length(t - a), std::abs(lab - lcb) + 1e-4f, lab + lcb - 1e-4f);
@@ -131,7 +141,7 @@ bool solveTwoBoneIK3D(Scene& scene, ecs::Entity upper, const TwoBoneIK3DComponen
     const float acab1 = std::acos(std::clamp((lcb * lcb - lab * lab - lat * lat) / (-2.0f * lab * lat), -1.0f, 1.0f));
     const float babc1 = std::acos(std::clamp((lat * lat - lab * lab - lcb * lcb) / (-2.0f * lab * lcb), -1.0f, 1.0f));
     // Bending axis: normal of the chain's plane (toward the pole when there is one).
-    const Vec3 bendRef = scene.valid(ik.pole) ? worldPose(scene, ik.pole).position - a : b - a;
+    const Vec3 bendRef = pole ? *pole - a : b - a;
     Vec3 axis0 = math::cross(c - a, bendRef);
     if (math::length(axis0) < 1e-6f) axis0 = math::cross(c - a, Vec3{0, 1, 0});
     if (math::length(axis0) < 1e-6f) axis0 = Vec3{1, 0, 0};
@@ -145,8 +155,8 @@ bool solveTwoBoneIK3D(Scene& scene, ecs::Entity upper, const TwoBoneIK3DComponen
     if (math::length(axis2) > 1e-6f) r2 = Quat::fromAxisAngle(math::normalize(axis2), angleBetween(ac, at));
     Quat R = math::normalize(r2 * r0);
     // Twist about a -> target so the elbow / knee faces the pole.
-    if (scene.valid(ik.pole)) {
-        const Vec3 p = worldPose(scene, ik.pole).position;
+    if (pole) {
+        const Vec3 p = *pole;
         const Vec3 elbow = R * (b - a);
         const Vec3 poleDir = p - a;
         const Vec3 e2 = elbow - at * math::dot(elbow, at), p2 = poleDir - at * math::dot(poleDir, at);
@@ -158,7 +168,7 @@ bool solveTwoBoneIK3D(Scene& scene, ecs::Entity upper, const TwoBoneIK3DComponen
     }
     const Quat upperNew = rotateInWorld(lu.rotation, A.rotation, R);
     const Quat midNew = rotateInWorld(lm.rotation, B.rotation, r1);
-    const float w = std::clamp(ik.weight, 0.0f, 1.0f);
+    const float w = std::clamp(weight, 0.0f, 1.0f);
     lu.rotation = w >= 1.0f ? upperNew : math::slerp(lu.rotation, upperNew, w);
     lm.rotation = w >= 1.0f ? midNew : math::slerp(lm.rotation, midNew, w);
     return true;

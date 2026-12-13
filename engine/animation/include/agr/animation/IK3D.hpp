@@ -52,6 +52,10 @@ u32 solveIK3D(Scene& scene);
 
 /// One two-bone solve (exposed for tests and tools): returns false when the chain is invalid.
 bool solveTwoBoneIK3D(Scene& scene, ecs::Entity upper, const TwoBoneIK3DComponent& ik);
+/// Two-bone solve toward a world position; the middle joint bends toward the world point `pole`
+/// when given (control rigs, tools). Bone lengths are kept; out-of-reach targets straighten the chain.
+bool solveTwoBoneIK3DWorld(Scene& scene, ecs::Entity upper, ecs::Entity mid, ecs::Entity tip, math::Vec3 target, const math::Vec3* pole,
+                           float weight = 1.0f);
 /// One FABRIK chain solve (tests and tools).
 bool solveChainIK3D(Scene& scene, ecs::Entity root, const ChainIK3DComponent& ik);
 

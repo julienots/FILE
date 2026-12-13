@@ -11,6 +11,8 @@
 #include <mutex>
 
 #include "agr/editor/MobileBudget.hpp"
+#include "agr/editor/ProcGenTools.hpp"
+#include "agr/procgen/TerrainGen.hpp"
 #include "agr/editor/SymbolRefactor.hpp"
 #include <string>
 #include <unordered_map>
@@ -787,6 +789,41 @@ public:
 private:
     std::optional<MobileBudgetReport> m_report;
     double m_lastRefresh = -10.0;
+};
+
+/// "Génération procédurale" (ProcGenPanel.cpp): terrains (presets, fractal noise, hydraulic and
+/// thermal erosion, painting by slope), dungeons (BSP rooms built as a GridMap or a tilemap),
+/// wave function collapse on tilemaps and Poisson scattering of props over a terrain.
+class ProcGenPanel {
+public:
+    void draw(EditorShared& s);
+
+private:
+    procgen::TerrainGenSettings m_terrain = procgen::terrainPresetSettings(procgen::TerrainPreset::Hills);
+    procgen::DungeonSettings m_dungeon;
+    DungeonBuild3D m_build3D;
+    DungeonBuild2D m_build2D;
+    procgen::WfcSettings m_wfc;
+    ScatterOnTerrain m_scatter;
+    std::string m_status;
+    bool m_statusError = false;
+    Uuid m_lastSelection{};
+    int m_tab = 0;
+};
+
+/// "Control rig" (ControlRigPanel.cpp): adds and configures the motion-driven leg rig of the
+/// selected character (bones found by name), presets, live feet / pelvis / lean state with a
+/// gait chart while playing, spring bones on the selected chain.
+class ControlRigPanel {
+public:
+    void draw(EditorShared& s);
+
+private:
+    static constexpr int kHistory = 240;
+    float m_contactL[kHistory] = {}, m_contactR[kHistory] = {}, m_pelvis[kHistory] = {};
+    int m_head = 0;
+    u64 m_entityKey = 0;
+    std::string m_report;
 };
 
 /// "Paramètres du projet" (ProjectSettingsPanel.cpp): identity, startup scene, targets, display,

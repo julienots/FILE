@@ -76,6 +76,9 @@ public:
     const std::vector<JointBreak3DEvent>& jointBreaks() const;
     /// Closest hit on a body whose layer is in `layerMask` (all by default).
     std::optional<RaycastHit3D> raycast(math::Vec3 origin, math::Vec3 direction, float maxDistance, u32 layerMask = 0xFFFFFFFFu) const;
+    /// Same, passing through every body whose entity `accept` rejects (props, the caster itself).
+    std::optional<RaycastHit3D> raycast(math::Vec3 origin, math::Vec3 direction, float maxDistance, u32 layerMask,
+                                        const std::function<bool(ecs::Entity)>& accept) const;
     /// Query shape: a sphere (halfExtents.x = radius when `box` is false) or a box.
     struct QueryShape3D {
         bool box = false;

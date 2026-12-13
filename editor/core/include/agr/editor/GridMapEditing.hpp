@@ -21,7 +21,9 @@ math::Vec3 gridMapCellCenter(const GridMapComponent& g, const GridCell& cell);
 ecs::Entity gridMapPieceAt(Scene& scene, ecs::Entity grid, const GridCell& cell);
 /// Places palette entry `item` in a cell (replacing what is there). No undo step: the caller
 /// commits once per stroke. Returns the new piece, or null (bad entry, missing prefab).
-ecs::Entity gridMapPlace(Scene& scene, ecs::Entity grid, const GridCell& cell, i32 item);
+/// `replace` false skips the search for an existing piece (bulk building into cleared cells)
+/// and the transform update (call scene.updateTransforms() once at the end).
+ecs::Entity gridMapPlace(Scene& scene, ecs::Entity grid, const GridCell& cell, i32 item, bool replace = true);
 /// Removes the piece of a cell. Returns false when the cell was empty.
 bool gridMapErase(Scene& scene, ecs::Entity grid, const GridCell& cell);
 

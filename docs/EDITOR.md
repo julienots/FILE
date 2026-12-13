@@ -58,6 +58,8 @@ Les projets récents sont mémorisés dans le dossier de préférences de l'util
 | **Palette de commandes** | **Ctrl+Maj+P** ou **Ctrl+K** : recherche approximative dans toutes les actions (enregistrer, jouer, annuler...), l'affichage des panneaux, tout le menu Créer, les scènes, les scripts, shaders et graphes de logique du projet, et les entités de la scène (sélection + cadrage) ; flèches, Entrée, Échap |
 | **Script** | Éditeur Lua intégré ([SCRIPTING.md](SCRIPTING.md)) : coloration, syntaxe vérifiée en direct, autocomplétion de l'API, **Ctrl+F** rechercher / remplacer (F3 / Maj+F3 : suivant / précédent, *Tout remplacer*), **Ctrl+Maj+F** recherche dans tous les scripts du projet (clic : fichier et ligne) |
 | **Feuilles de sprites** | *Affichage › Feuilles de sprites* ou double-clic sur un `.agrsheet` : frames dessinées, déplacées et redimensionnées à la souris, découpage en grille ou automatique (transparence), pivots, rognage, clips avec aperçu animé ([2D.md](2D.md#éditeur-de-feuilles-de-sprites)) |
+| **Génération procédurale** | *Affichage › Génération procédurale* : terrain (préréglages, érosion, peinture), donjon sur GridMap / Tilemap, remplissage WFC, dispersion d'assets ; une étape d'annulation par génération ([PROCGEN.md](PROCGEN.md)) |
+| **Control rig** | *Affichage › Control rig* : pieds plaqués au sol, verrouillage, bassin, inclinaison, os à ressort ; configuration automatique et état en direct ([ANIMATION.md](ANIMATION.md)) |
 | **Console** | Journal du moteur, filtres par niveau avec compteurs, recherche, copie d'une ligne |
 | **Statistiques** | FPS, courbe des temps d'image, backend et GPU, draw calls, triangles, culling, lots de sprites, temps GPU, mémoire GPU et CPU par catégorie |
 

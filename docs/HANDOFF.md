@@ -27,6 +27,7 @@ tests automatisés, docs, benchmarks ; ne jamais dire qu'un module est fini s'il
 | 8 Android (player, export APK / AAB signés, mobile : zones sûres, capteurs, vibreur…) | ✅ | EXPORT.md |
 | 9.1–9.4 Prefabs, entrées / manettes, localisation, navigation (A* 2D, Recast/Detour), terrain, eau, particules 3D, shaders personnalisés + éditeur | ✅ | PREFABS.md, INPUT.md, LOCALIZATION.md, NAVIGATION.md, TERRAIN.md, SHADERS.md |
 | 9.5 Modèles de jeux : plateforme 2D, RPG 2D, RPG 3D, tower defense, cartes, simulation (ferme), stratégie, survie, course, idle, tycoon, multijoueur (arène, réseau UDP `agr.net`), **aventure 2.5D « Les Ruines d'Ambre »**, **combat de cartes « Duel des Tours »** | ✅ jouables et testés | NETWORK.md, ce document |
+| 9.7 Génération procédurale (terrain, érosion, donjons, WFC, dispersion) et control rig 3D (pieds au sol, verrouillage, bassin, inclinaison, os à ressort) | ✅ testés (unitaires + smoke test éditeur) | PROCGEN.md, ANIMATION.md, COMPARAISON_GODOT.md, CAHIER_PROCGEN_CONTROL_RIG.md |
 
 Livrables : `dist/AGR-ENGINE-Android.apk` (menu + 13 jeux, arm64, signé avec une clé de
 démonstration), `dist/Les-Ruines-d-Ambre.apk` (le jeu 2.5D complet seul) et `dist/Robo-et-les-Cristaux.apk` (ces fichiers ne sont pas versionnés : `dist/`

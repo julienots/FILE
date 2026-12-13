@@ -268,6 +268,47 @@ Sources : pistes de translation des modèles importés (`.glb#Marche`) et courbe
 des clips `.agranim`. Test : 2 cycles de 2 m → 4 m parcourus, os immobile, entité tournée de 90° qui
 avance selon son avant, mode « delta seulement ».
 
+## Control rig 3D (pieds, bassin, inclinaison, os à ressort)
+
+`ControlRig3D` corrige la pose **après** les clips et la machine à états, **avant** l'IK manuelle,
+à chaque image, à partir du mouvement réel du personnage. Il ne remplace pas l'animation : il la
+plaque sur le monde.
+
+| Fonction | Ce qui se passe |
+|---|---|
+| **Contact lu dans le mouvement** | un pied est posé quand sa cheville est basse (`contactHeight`) et lente (`contactSpeed`) ; hystérésis et délai de relâche (`releaseTime`) pour ne pas clignoter |
+| **Verrouillage des pieds** | un pied posé reste à sa place dans le monde même si le clip glisse (fin du *foot sliding*) ; il se libère en douceur quand le clip le lève ou s'il est trop étiré (`maxLockStretch`) |
+| **Adaptation au sol** | sous chaque pied, un rayon vers le bas (`probeUp` / `probeDown`) : terrain (sans physique), corps statiques Jolt si le plugin physique 3D est chargé, plan de sol optionnel ; la hauteur levée par le clip est conservée ; marche maximale `maxStep` |
+| **Alignement des pieds** | la semelle suit la normale du sol, limitée à `maxFootAngle` |
+| **Bassin** | descend autant qu'il faut pour que le pied le plus bas atteigne le sol (marche descendante, trou), lissé (`pelvisSmoothing`) |
+| **Genoux** | IK deux os vers la cible ; le pôle du genou vient de la pose animée (le genou ne vrille pas) ; l'allonge maximale est celle du clip, jamais une jambe tendue artificiellement |
+| **Inclinaison** | le buste penche dans l'accélération (`leanAmount`) et dans les virages (`bankAmount`), limité à `maxLean`, lissé |
+| **Lissage** | ressorts critiques indépendants de la cadence (30, 60 ou 144 i/s donnent la même courbe) ; une téléportation remet tout à zéro |
+
+Les corrections ne s'accumulent pas : chaque image, le rig restaure ce qu'il avait écrit (axe par axe)
+avant que le clip et lui-même réécrivent la pose.
+
+**Mise en place** : *Affichage › Control rig*, sélectionner le personnage, **Ajouter et configurer
+automatiquement**. Les os sont trouvés par leur nom (Mixamo `mixamorig:LeftUpLeg`, Rigify `thigh.L`,
+Unreal `thigh_l`, noms français `cuisse_g`) ; les os d'aide (*twist*, *roll*, *IK*, *pole*, *end*...)
+et les objets attachés (maillages, accessoires) sont ignorés : genou et cheville sont l'enfant qui
+continue la chaîne. La hauteur de cheville est mesurée sur la pose. Quatre préréglages : *Marche
+réaliste*, *Course*, *Créature lourde*, *Stylisé / cartoon*. En jeu (F5), le panneau montre l'état de
+chaque pied (posé, verrouillé, sol, décalage) et une courbe de la démarche sur 4 secondes.
+
+![Panneau Control rig : os trouvés automatiquement](images/editor_control_rig.png)
+
+`SpringBone3D` (même panneau) fait suivre une chaîne (queue, cheveux, oreilles, cape) avec retard,
+rigidité, amortissement et gravité ; angle maximal par os.
+
+C++ : `autoConfigureControlRig`, `solveControlRigs`, `solveSpringBones`, `setControlRigGroundQuery`
+(brancher un autre sol). Tests : `tests/test_control_rig.cpp` (sol plat sans dérive, marche et trou,
+terrain, verrouillage, pente, inclinaison et virage, téléportation, ressorts, intégration).
+
+Limites : jambes à deux segments (pas de pattes d'oiseau à trois segments ni de quadrupède à quatre
+pattes en une seule passe : ajouter deux rigs) ; pas de prédiction de pas (le pied ne choisit pas
+où se poser, il se pose où le clip le met) ; pas de contact des mains.
+
 ## Limites actuelles
 
 - Root motion : translation seulement (pas la rotation de l'os racine) ; états simples, fondus et états de mélange 1D / 2D (chaque motion pondérée sur la même phase) ; pas pour les couches au-dessus de la couche de base.

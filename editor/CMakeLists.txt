@@ -15,6 +15,7 @@ add_library(agr_editor_core STATIC
     core/src/PackageRepository.cpp
     core/src/SceneTemplates.cpp
     core/src/Scatter.cpp
+    core/src/ProcGenTools.cpp
     core/src/UiGuides.cpp
     core/src/ParticlePresets.cpp
     core/src/UndoStack.cpp
@@ -40,7 +41,7 @@ add_library(agr_editor_core STATIC
     core/src/games/TowerDefense.cpp
     core/src/games/Rpg2D.cpp)
 target_include_directories(agr_editor_core PUBLIC core/include)
-target_link_libraries(agr_editor_core PUBLIC agr::render agr::twod agr::script agr::physics2d agr::physics3d agr::navigation agr::audio agr::ui agr::animation agr::assets PRIVATE agr::compiler_options)
+target_link_libraries(agr_editor_core PUBLIC agr::procgen agr::render agr::twod agr::script agr::physics2d agr::physics3d agr::navigation agr::audio agr::ui agr::animation agr::assets PRIVATE agr::compiler_options)
 add_library(agr::editor_core ALIAS agr_editor_core)
 set_target_properties(agr_editor_core PROPERTIES FOLDER "Editor")
 
@@ -48,6 +49,8 @@ add_library(agr_editor_ui STATIC
     ui/src/EditorShared.cpp
     ui/src/ProjectSettingsPanel.cpp
     ui/src/MobileBudgetPanel.cpp
+    ui/src/ProcGenPanel.cpp
+    ui/src/ControlRigPanel.cpp
     ui/src/Theme.cpp
     ui/src/ImGuiRenderer.cpp
     ui/src/HierarchyPanel.cpp

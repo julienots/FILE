@@ -46,6 +46,8 @@ struct AnimationStats {
     u32 interruptions = 0;  ///< Transitions that interrupted a crossfade, since start.
     u32 clips = 0, controllers = 0;
     u32 ik2DChains = 0;
+    u32 controlRigs = 0;  ///< ControlRig3D solved this frame.
+    u32 springBones = 0;  ///< SpringBone3D chains simulated this frame.
     u32 ik3DChains = 0;   ///< TwoBoneIK3D / LookAtIK3D solved this frame.   ///< TwoBoneIK2D chains solved this frame.
     f64 updateMs = 0.0;
 };

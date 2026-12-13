@@ -6,6 +6,7 @@ agr_add_module(animation
         src/AnimationPlugin.cpp
         src/IK2D.cpp
         src/IK3D.cpp
+        src/ControlRig3D.cpp
     PUBLIC_DEPS
         agr::runtime
         agr::twod

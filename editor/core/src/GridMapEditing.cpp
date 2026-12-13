@@ -47,7 +47,7 @@ bool gridMapErase(Scene& scene, ecs::Entity grid, const GridCell& cell) {
     return true;
 }
 
-ecs::Entity gridMapPlace(Scene& scene, ecs::Entity grid, const GridCell& cell, i32 item) {
+ecs::Entity gridMapPlace(Scene& scene, ecs::Entity grid, const GridCell& cell, i32 item, bool replace) {
     const auto* g = scene.registry().tryGet<GridMapComponent>(grid);
     if (!g) return {};
     const auto palette = gridMapPalette(*g);
@@ -55,7 +55,7 @@ ecs::Entity gridMapPlace(Scene& scene, ecs::Entity grid, const GridCell& cell, i
     const std::string& entry = palette[static_cast<usize>(item)];
     const Vec3 center = gridMapCellCenter(*g, cell);
     const Vec3 cellSize = g->cellSize;  // `g` may move when entities are created
-    gridMapErase(scene, grid, cell);
+    if (replace) gridMapErase(scene, grid, cell);
     ecs::Entity piece;
     const std::string_view ext = prefab::kExtension;
     if (entry.size() > ext.size() && entry.compare(entry.size() - ext.size(), ext.size(), ext) == 0) {
@@ -79,7 +79,7 @@ ecs::Entity gridMapPlace(Scene& scene, ecs::Entity grid, const GridCell& cell, i
         if (entry == "cube" || entry == "sphere" || entry == "plane") scene.registry().get<TransformComponent>(piece).scale = cellSize;
     }
     scene.registry().get<TransformComponent>(piece).position = center;
-    scene.updateTransforms();
+    if (replace) scene.updateTransforms();
     return piece;
 }
 

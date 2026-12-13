@@ -736,8 +736,15 @@ TEST_CASE("project-wide rename: functions and signals in scripts, editor connect
     CHECK_FALSE(planSymbolRename(fx.ctx->project().root(), "addGold", "addGold", SymbolKind::Function));
     auto plan = planSymbolRename(fx.ctx->project().root(), "addGold", "earn", SymbolKind::Function);
     REQUIRE(plan);
-    CHECK(plan.value().files.size() == 2);  // score.lua and the scene
-    CHECK(plan.value().total == 4);         // definition + call, the connection, the button
+    // The template's own game scripts (Ombreval) may use the same name: only this test's files are checked.
+    usize ours = 0, oursCount = 0;
+    for (const auto& f : plan.value().files) {
+        const std::string fn = f.path.filename().string();
+        if (fn == "score.lua" || fn == "level.agrscene") ++ours, oursCount += f.count;
+        else CHECK(f.path.string().find("games") != std::string::npos);  // nothing else outside the template games
+    }
+    CHECK(ours == 2);        // score.lua and the scene
+    CHECK(oursCount == 4);   // definition + call, the connection, the button
     REQUIRE(applySymbolRename(plan.value()));
     CHECK(readTextFile(assets / "scripts" / "score.lua").find("self:earn(1)") != std::string::npos);
     REQUIRE(fx.ctx->loadScene("scenes/level.agrscene"));

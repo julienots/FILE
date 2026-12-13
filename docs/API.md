@@ -2,7 +2,7 @@
 
 Produite par `agr_editor --api-reference docs/API.md` à partir du moteur lui-même : la liste est toujours celle du code. Guides : [SCRIPTING.md](SCRIPTING.md), [ARCHITECTURE.md](ARCHITECTURE.md).
 
-## Composants (85, 817 champs)
+## Composants (87, 855 champs)
 
 **2D** : [Bone2D](#Bone2D), [ChainIK2D](#ChainIK2D), [Light2D](#Light2D), [LightOccluder2D](#LightOccluder2D), [Line2D](#Line2D), [Parallax](#Parallax), [ParticleEmitter2D](#ParticleEmitter2D), [Polygon2D](#Polygon2D), [Skeleton2D](#Skeleton2D), [Skin2D](#Skin2D), [SpriteAnimator](#SpriteAnimator), [Tilemap](#Tilemap), [TwoBoneIK2D](#TwoBoneIK2D)
 
@@ -10,7 +10,7 @@ Produite par `agr_editor --api-reference docs/API.md` à partir du moteur lui-m�
 
 **3D** : [CsgShape](#CsgShape), [GridMap](#GridMap)
 
-**Animation** : [Animator](#Animator), [ChainIK3D](#ChainIK3D), [LookAtIK3D](#LookAtIK3D), [TwoBoneIK3D](#TwoBoneIK3D)
+**Animation** : [Animator](#Animator), [ChainIK3D](#ChainIK3D), [ControlRig3D](#ControlRig3D), [LookAtIK3D](#LookAtIK3D), [SpringBone3D](#SpringBone3D), [TwoBoneIK3D](#TwoBoneIK3D)
 
 **Audio** : [AudioListener](#AudioListener), [AudioSource](#AudioSource), [AudioZone](#AudioZone)
 
@@ -359,6 +359,46 @@ On the root bone of a chain (spine, tail, tentacle, crane): FABRIK, the chain's 
 | `weight` | float | plage 0 .. 1 |
 | `enabled` | bool |  |
 
+### ControlRig3D
+
+Motion-driven leg rig: feet planted from the motion (no sliding), adapted to the ground, pelvis adjusted, body leaning with the movement.
+
+*Animation*
+
+| Champ | Type | Détails |
+|---|---|---|
+| `pelvis` | entity | Hips bone (lowered on uneven ground) |
+| `leftThigh` | entity | Left upper leg (knee and ankle: its first children) |
+| `rightThigh` | entity |  |
+| `leftKnee` | entity | Optional (default: the child continuing the thigh chain) |
+| `rightKnee` | entity |  |
+| `leftAnkle` | entity | Optional (default: the child continuing the knee chain) |
+| `rightAnkle` | entity |  |
+| `spine` | entity | Optional: leans into acceleration and turns |
+| `footHeight` | float | Ankle height above the sole (m) ; plage 0 .. 0.5 |
+| `contactHeight` | float | Sole lift under which a slow foot is planted (m) ; plage 0 .. 0.5 |
+| `contactSpeed` | float | Foot speed under which a low foot is planted (m/s) ; plage 0 .. 5 |
+| `releaseTime` | float | Seconds to give a released foot back to the clip ; plage 0 .. 1 |
+| `maxLockStretch` | float | A planted foot is released when it lags this far behind the clip (m) ; plage 0 .. 2 |
+| `adaptToGround` | bool |  |
+| `probeUp` | float | plage 0 .. 5 |
+| `probeDown` | float | plage 0 .. 5 |
+| `maxStep` | float | Largest ground height difference absorbed by a leg (m) ; plage 0 .. 3 |
+| `alignFeet` | bool |  |
+| `maxFootAngle` | angle | plage 0 .. 1.5 |
+| `groundPlane` | bool | Use the plane y = groundHeight when nothing else is under the foot |
+| `groundHeight` | float |  |
+| `adjustPelvis` | bool |  |
+| `pelvisSmoothing` | float | Spring half-life (s) ; plage 0 .. 1 |
+| `footSmoothing` | float | Spring half-life (s) ; plage 0 .. 1 |
+| `motionLean` | bool |  |
+| `leanAmount` | float | Radians per m/s² of acceleration ; plage 0 .. 0.5 |
+| `bankAmount` | float | Extra lean into turns (x sideways acceleration) ; plage 0 .. 0.5 |
+| `maxLean` | angle | plage 0 .. 1.2 |
+| `leanSmoothing` | float | plage 0 .. 1 |
+| `weight` | float | plage 0 .. 1 |
+| `enabled` | bool |  |
+
 ### LookAtIK3D
 
 Turns the bone (head, eyes, turret) toward the target, within an angle of its animated direction.
@@ -369,6 +409,22 @@ Turns the bone (head, eyes, turret) toward the target, within an angle of its an
 |---|---|---|
 | `target` | entity |  |
 | `forwardAxis` | vec3 | Local axis that points at the target |
+| `maxAngle` | angle | plage 0 .. 3.1416 |
+| `weight` | float | plage 0 .. 1 |
+| `enabled` | bool |  |
+
+### SpringBone3D
+
+On the root bone of a chain (tail, hair, cape, antenna): the bones lag, swing with the movement and settle back.
+
+*Animation*
+
+| Champ | Type | Détails |
+|---|---|---|
+| `boneCount` | int | Bones in the chain (following the first child) ; plage 1 .. 64 |
+| `stiffness` | float | plage 0 .. 1 |
+| `damping` | float | plage 0 .. 1 |
+| `gravity` | float | m/s² pulling the tips down ; plage 0 .. 30 |
 | `maxAngle` | angle | plage 0 .. 3.1416 |
 | `weight` | float | plage 0 .. 1 |
 | `enabled` | bool |  |
@@ -1603,7 +1659,7 @@ Help text shown near the pointer when it rests on the element.
 
 Modules de `agr` (et leurs fonctions), puis les méthodes d'entité (`e:nom(...)`). Détails et exemples : [SCRIPTING.md](SCRIPTING.md).
 
-296 fonctions.
+302 fonctions.
 
 - `agr.after`
 - **`agr.audio`** : `addBusEffect`, `busEffectCount`, `busMuted`, `busParent`, `busVolume`, `clearBusEffects`, `createBus`, `generator`, `isPlaying`, `isRecording`, `play`, `push`, `queued`, `recordingLevel`, `setBusEffect`, `setBusMuted`, `setBusParent`, `setBusVolume`, `setPitch`, `setVolume`, `spectrum`, `startMicrophone`, `startRecording`, `stop`, `stopMicrophone`, `stopRecording`
@@ -1636,7 +1692,7 @@ Modules de `agr` (et leurs fonctions), puis les méthodes d'entité (`e:nom(...)
 - **`agr.net`** : `advertise`, `broadcast`, `despawn`, `discover`, `encrypted`, `games`, `host`, `id`, `join`, `joinError`, `leave`, `peers`, `ping`, `poll`, `port`, `positionAt`, `role`, `send`, `sender`, `setCompression`, `setController`, `setEncryption`, `setOwner`, `setPassword`, `setTransport`, `setVisible`, `spawn`, `stats`, `stopDiscovery`, `time`, `viewTime`
 - **`agr.physics2d`** : `castBox`, `castCircle`, `gravity`, `layer`, `mask`, `overlapBox`, `overlapCircle`, `raycast`, `setGravity`
 - **`agr.physics3d`** : `castSphere`, `layer`, `mask`, `overlapBox`, `overlapSphere`, `raycast`, `setGravity`
-- **`agr.procgen`** : `caves`, `dungeon`, `wfc`
+- **`agr.procgen`** : `caves`, `cellular`, `dungeon`, `fbm`, `noise`, `noise3`, `poisson`, `ridged`, `wfc`
 - **`agr.profile`** : `begin`, `finish`
 - **`agr.rewind`** : `available`, `capture`, `ghostPlaying`, `isRewinding`, `playGhost`, `setSpeed`, `start`, `stop`
 - **`agr.save`** : `clear`, `flush`, `get`, `has`, `remove`, `set`

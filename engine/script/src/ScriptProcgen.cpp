@@ -9,6 +9,8 @@
 #include <random>
 
 #include "ScriptInternal.hpp"
+#include "agr/procgen/Noise.hpp"
+#include "agr/procgen/Poisson.hpp"
 #include "agr/render/RenderComponents.hpp"
 
 namespace agr {
@@ -319,10 +321,78 @@ int e_tilemapSize(lua_State* L) {
     return 2;
 }
 
+// ---- Coherent noise and Poisson disks (agr/procgen, same values as the editor's generators).
+const procgen::Noise& noiseFor(u32 seed) {
+    static thread_local std::map<u32, procgen::Noise> cache;
+    auto it = cache.find(seed);
+    if (it == cache.end()) {
+        if (cache.size() > 64) cache.clear();
+        it = cache.emplace(seed, procgen::Noise(seed)).first;
+    }
+    return it->second;
+}
+u32 seedArg(lua_State* L, int idx) { return static_cast<u32>(luaL_optinteger(L, idx, 1)); }
+procgen::FractalSettings fractalArg(lua_State* L, int idx) {
+    procgen::FractalSettings f;
+    f.octaves = static_cast<i32>(luaL_optinteger(L, idx, 5));
+    f.lacunarity = static_cast<float>(luaL_optnumber(L, idx + 1, 2.0));
+    f.gain = static_cast<float>(luaL_optnumber(L, idx + 2, 0.5));
+    return f;
+}
+float num(lua_State* L, int idx) { return static_cast<float>(luaL_checknumber(L, idx)); }
+/// agr.procgen.noise(x, y [, seed]) -> -1..1 (Perlin gradient noise)
+int pg_noise(lua_State* L) {
+    lua_pushnumber(L, noiseFor(seedArg(L, 3)).perlin(num(L, 1), num(L, 2)));
+    return 1;
+}
+/// agr.procgen.noise3(x, y, z [, seed]) -> -1..1
+int pg_noise3(lua_State* L) {
+    lua_pushnumber(L, noiseFor(seedArg(L, 4)).perlin(num(L, 1), num(L, 2), num(L, 3)));
+    return 1;
+}
+/// agr.procgen.fbm(x, y [, seed, octaves, lacunarity, gain]) -> -1..1
+int pg_fbm(lua_State* L) {
+    lua_pushnumber(L, noiseFor(seedArg(L, 3)).fbm(num(L, 1), num(L, 2), fractalArg(L, 4)));
+    return 1;
+}
+/// agr.procgen.ridged(x, y [, seed, octaves, lacunarity, gain]) -> 0..1
+int pg_ridged(lua_State* L) {
+    lua_pushnumber(L, noiseFor(seedArg(L, 3)).ridged(num(L, 1), num(L, 2), fractalArg(L, 4)));
+    return 1;
+}
+/// agr.procgen.cellular(x, y [, seed]) -> f1, f2, id (Worley / Voronoi cells)
+int pg_cellular(lua_State* L) {
+    const auto c = noiseFor(seedArg(L, 3)).cellular(num(L, 1), num(L, 2));
+    lua_pushnumber(L, c.f1);
+    lua_pushnumber(L, c.f2);
+    lua_pushinteger(L, static_cast<lua_Integer>(c.id));
+    return 3;
+}
+/// agr.procgen.poisson(width, height, minDistance [, seed]) -> { {x=, y=}, ... } spread points
+int pg_poisson(lua_State* L) {
+    procgen::PoissonSettings s;
+    s.min = {0.0f, 0.0f};
+    s.max = {num(L, 1), num(L, 2)};
+    s.minDistance = std::max(0.01f, num(L, 3));
+    s.seed = seedArg(L, 4);
+    s.maxPoints = 20000;
+    const auto pts = procgen::poissonDisk(s);
+    lua_createtable(L, static_cast<int>(pts.size()), 0);
+    for (usize i = 0; i < pts.size(); ++i) {
+        lua_createtable(L, 0, 2);
+        lua_pushnumber(L, pts[i].x);
+        lua_setfield(L, -2, "x");
+        lua_pushnumber(L, pts[i].y);
+        lua_setfield(L, -2, "y");
+        lua_rawseti(L, -2, static_cast<lua_Integer>(i + 1));
+    }
+    return 1;
+}
+
 } // namespace
 
 void openProcgenBindings(lua_State* L) {
-    static const luaL_Reg procgen[] = {{"dungeon", pg_dungeon}, {"caves", pg_caves}, {"wfc", pg_wfc}, {nullptr, nullptr}};
+    static const luaL_Reg procgen[] = {{"dungeon", pg_dungeon}, {"caves", pg_caves}, {"wfc", pg_wfc}, {"noise", pg_noise}, {"noise3", pg_noise3}, {"fbm", pg_fbm}, {"ridged", pg_ridged}, {"cellular", pg_cellular}, {"poisson", pg_poisson}, {nullptr, nullptr}};
     addAgrLibrary(L, "procgen", procgen);
     static const luaL_Reg methods[] = {{"tile", e_tile}, {"setTile", e_setTile}, {"setTiles", e_setTiles}, {"tilemapSize", e_tilemapSize}, {nullptr, nullptr}};
     addEntityMethods(L, methods);

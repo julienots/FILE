@@ -7,4 +7,5 @@ agr_add_module(physics3d
         agr::runtime
     PRIVATE_DEPS
         agr::assets
+        agr::animation
         Jolt)
