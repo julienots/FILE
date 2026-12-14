@@ -12,6 +12,9 @@
 
 #include "agr/editor/MobileBudget.hpp"
 #include "agr/editor/ProcGenTools.hpp"
+#include "agr/editor/McpHttp.hpp"
+#include "agr/editor/McpServer.hpp"
+#include "agr/editor/McpTools.hpp"
 #include "agr/procgen/TerrainGen.hpp"
 #include "agr/editor/SymbolRefactor.hpp"
 #include <string>
@@ -244,6 +247,8 @@ public:
     bool worldToScreen(EditorShared& s, math::Vec3 world, ImVec2& out) const;
     /// Window position of a point of the game UI (pixels of the view, as in UIRect::screenRect).
     bool uiToScreen(math::Vec2 uiPixels, ImVec2& out) const;
+    /// Window rectangle (ImGui coordinates: x, y, width, height) of the last drawn view.
+    ImVec4 lastRect() const { return {m_lastOrigin.x, m_lastOrigin.y, m_lastSize.x, m_lastSize.y}; }
     bool gameView = false;
     GizmoOp gizmoOp = GizmoOp::Translate;
     bool gizmoLocal = false;
@@ -824,6 +829,43 @@ private:
     int m_head = 0;
     u64 m_entityKey = 0;
     std::string m_report;
+};
+
+/// "Serveur MCP (IA)" (McpPanel.cpp): the Model Context Protocol server that lets Claude, ChatGPT
+/// or any MCP client drive the editor (scenes, entities, components, files, scripts, play mode,
+/// screenshots, procedural generation, control rig). Start / stop, port, access token for a
+/// tunnel, ready-to-paste client configurations and the journal of the calls.
+class McpPanel {
+public:
+    McpPanel();
+    ~McpPanel();
+    /// Registers the editor tools; call once before start().
+    void init(McpEditorHooks hooks, std::function<f64()> clock);
+    Status start();
+    void stop();
+    bool running() const;
+    /// Every frame: accepts connections, reads requests, runs the tool calls.
+    void poll();
+    void draw(EditorShared& s);
+    /// Endpoint URL of the running (or configured) server, with the token when one is required.
+    std::string endpoint(bool withToken) const;
+    mcp::Server& server() { return *m_server; }
+    nlohmann::json toJson() const;
+    void fromJson(const nlohmann::json& j);
+
+    u16 port = 8765;
+    bool autoStart = false;   ///< Start with the editor (preference).
+    bool requireToken = false;  ///< Remote clients through a tunnel (ChatGPT): every request carries the token.
+    std::string token;
+    std::string executable;     ///< The editor, for the Claude Desktop configuration.
+    bool settingsChanged = false;  ///< Set by the window: the editor saves its preferences.
+
+private:
+    std::unique_ptr<mcp::Server> m_server;
+    std::unique_ptr<mcp::HttpServer> m_http;
+    std::string m_status;
+    bool m_statusError = false;
+    int m_clientTab = 0;
 };
 
 /// "Paramètres du projet" (ProjectSettingsPanel.cpp): identity, startup scene, targets, display,

@@ -1,4 +1,5 @@
 #pragma once
+#include <span>
 // Motion-driven control rig for 3D characters, solved after the animation clips and before
 // the generic IK:
 //  * foot contact read from the motion itself (sole height above the animated ground and foot
@@ -133,6 +134,16 @@ bool controlRigGround(Scene& scene, math::Vec3 origin, float maxDistance, math::
 /// Blender, Unreal, Unity humanoid conventions, French names) and fills the rig. Measures the
 /// foot height from the current pose. Returns a French report of what was found / missing.
 bool autoConfigureControlRig(Scene& scene, ecs::Entity root, ControlRig3DComponent& rig, std::string* report = nullptr);
+
+/// Tuning presets of the contact, smoothing and lean settings (editor panel, MCP tools).
+struct ControlRigPreset {
+    const char* name;  ///< French label: "Marche réaliste", "Course", "Créature lourde", "Stylisé / cartoon"
+    const char* id;    ///< walk, run, heavy, cartoon
+    const char* tip;
+    float contactHeight, contactSpeed, releaseTime, maxLockStretch, pelvisSmoothing, footSmoothing, leanAmount, bankAmount, maxLean;
+};
+std::span<const ControlRigPreset> controlRigPresets();
+void applyControlRigPreset(ControlRig3DComponent& rig, const ControlRigPreset& preset);
 
 /// Frame-rate independent critically damped spring toward `target` (half-life in seconds).
 float springDamp(float current, float& velocity, float target, float halfLife, float dt);

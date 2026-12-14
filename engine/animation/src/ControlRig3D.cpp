@@ -593,4 +593,23 @@ bool autoConfigureControlRig(Scene& scene, ecs::Entity root, ControlRig3DCompone
     return ok;
 }
 
+namespace {
+
+constexpr ControlRigPreset kPresets[] = {
+    {"Marche réaliste", "walk", "Humain qui marche : pieds bien plantés, bassin souple, légère inclinaison.", 0.05f, 0.6f, 0.12f, 0.25f, 0.08f, 0.05f, 0.035f, 0.05f, 0.3f},
+    {"Course", "run", "Appuis courts et rapides, plus d'inclinaison dans les accélérations et les virages.", 0.07f, 1.2f, 0.06f, 0.35f, 0.05f, 0.03f, 0.05f, 0.08f, 0.45f},
+    {"Créature lourde", "heavy", "Appuis longs et lourds (ogre, golem, mécha) : peu de glisse tolérée, bassin lent.", 0.06f, 0.45f, 0.2f, 0.4f, 0.15f, 0.08f, 0.02f, 0.03f, 0.2f},
+    {"Stylisé / cartoon", "cartoon", "Réactions vives et exagérées : forte inclinaison, ressorts rapides.", 0.06f, 0.8f, 0.08f, 0.3f, 0.04f, 0.03f, 0.08f, 0.12f, 0.6f},
+};
+
+} // namespace
+
+std::span<const ControlRigPreset> controlRigPresets() { return kPresets; }
+
+void applyControlRigPreset(ControlRig3DComponent& r, const ControlRigPreset& p) {
+    r.contactHeight = p.contactHeight, r.contactSpeed = p.contactSpeed, r.releaseTime = p.releaseTime, r.maxLockStretch = p.maxLockStretch;
+    r.pelvisSmoothing = p.pelvisSmoothing, r.footSmoothing = p.footSmoothing;
+    r.leanAmount = p.leanAmount, r.bankAmount = p.bankAmount, r.maxLean = p.maxLean;
+}
+
 } // namespace agr

@@ -11,6 +11,7 @@
 ./build/release/bin/agr_editor                    # hub de projets
 ./build/release/bin/agr_editor "/chemin/Mon Jeu"  # ouvre directement un projet
 ./build/release/bin/agr_editor --opengl           # forcer une API (--vulkan, --gles), --validation
+./build/release/bin/agr_editor "Mon Jeu" --mcp     # avec le serveur MCP : une IA pilote l'éditeur
 ```
 
 L'éditeur tourne sur PC (Windows, Linux). Les jeux qu'il produit ciblent PC et Android : la plateforme
@@ -60,6 +61,7 @@ Les projets récents sont mémorisés dans le dossier de préférences de l'util
 | **Feuilles de sprites** | *Affichage › Feuilles de sprites* ou double-clic sur un `.agrsheet` : frames dessinées, déplacées et redimensionnées à la souris, découpage en grille ou automatique (transparence), pivots, rognage, clips avec aperçu animé ([2D.md](2D.md#éditeur-de-feuilles-de-sprites)) |
 | **Génération procédurale** | *Affichage › Génération procédurale* : terrain (préréglages, érosion, peinture), donjon sur GridMap / Tilemap, remplissage WFC, dispersion d'assets ; une étape d'annulation par génération ([PROCGEN.md](PROCGEN.md)) |
 | **Control rig** | *Affichage › Control rig* : pieds plaqués au sol, verrouillage, bassin, inclinaison, os à ressort ; configuration automatique et état en direct ([ANIMATION.md](ANIMATION.md)) |
+| **Serveur MCP (IA)** | *Affichage › Serveur MCP (IA)* : Claude, ChatGPT ou tout client MCP pilote l'éditeur (40 outils : scènes, entités, composants, fichiers, scripts, jeu, touches, clics, captures, génération) ; configurations à copier, jeton pour un tunnel, journal des appels ; chaque action de l'IA s'annule ([MCP.md](MCP.md)) |
 | **Console** | Journal du moteur, filtres par niveau avec compteurs, recherche, copie d'une ligne |
 | **Statistiques** | FPS, courbe des temps d'image, backend et GPU, draw calls, triangles, culling, lots de sprites, temps GPU, mémoire GPU et CPU par catégorie |
 

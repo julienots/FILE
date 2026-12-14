@@ -248,6 +248,7 @@ plugins / paquets et documentation intégrée.
 | Templates : platformer 2D, RPG 2D/3D, tower defense, cartes, simulation, stratégie, survie, course, idle, tycoon, multijoueur extensible | ⬜ | étape 3 |
 | **Génération procédurale** : bruits (Perlin, FBM, ridged, billow, Worley, warp), terrain à préréglages, érosion hydraulique et thermique, peinture automatique, donjons BSP (GridMap 3D / Tilemap 2D), WFC, dispersion de Poisson ; panneau de l'éditeur, API Lua | ✅ | module `procgen`, [PROCGEN.md](PROCGEN.md) |
 | **Control rig 3D** : contact des pieds lu dans le mouvement, verrouillage anti-glisse, adaptation au sol (terrain, physique), alignement à la pente, bassin, inclinaison, os à ressort ; configuration automatique, panneau en direct | ✅ | `ControlRig3D`, [ANIMATION.md](ANIMATION.md) |
+| **Serveur MCP (pilotage par IA)** : Claude, ChatGPT ou tout client MCP pilote l'éditeur (40 outils : scènes, entités, composants par réflexion, fichiers, scripts, jeu, touches et clics en jeu, captures, génération, rig) ; HTTP local, relais stdio qui ouvre l'éditeur, jeton pour un tunnel ; une étape d'annulation par appel | ✅ | `editor/core/Mcp*`, panneau « Serveur MCP (IA) », [MCP.md](MCP.md) |
 | Gestionnaire de plugins / paquets, documentation intégrée | ✅ | fenêtre « Plugins et paquets » (rechargement à chaud, paquets `.agrpkg`, dépôt local) ; panneau « Documentation » (F1) ; [PACKAGES.md](PACKAGES.md) |
 
 ## Phase 10 — Tests, optimisation, livraison ⬜

@@ -32,6 +32,23 @@ void UndoStack::commit(const std::string& label, const Scene& scene, const std::
     }
 }
 
+void UndoStack::squash(usize base, const std::string& label) {
+    if (m_states.empty() || base >= m_pos || m_pos >= m_states.size()) return;
+    State merged = std::move(m_states[m_pos]);
+    std::vector<FileChange> files;
+    for (usize i = base + 1; i <= m_pos; ++i)
+        for (FileChange& f : (i == m_pos ? merged.files : m_states[i].files)) files.push_back(std::move(f));
+    merged.files = std::move(files);
+    merged.label = label;
+    const bool savedInside = m_savedPos > static_cast<i64>(base) && m_savedPos < static_cast<i64>(m_pos);
+    const bool savedAtEnd = m_savedPos == static_cast<i64>(m_pos);
+    m_states.resize(base + 1);
+    m_states.push_back(std::move(merged));
+    m_pos = base + 1;
+    if (savedAtEnd) m_savedPos = static_cast<i64>(m_pos);
+    else if (savedInside) m_savedPos = -1;
+}
+
 bool UndoStack::restore(Scene& scene, std::vector<Uuid>& selection) {
     const State& s = m_states[m_pos];
     if (Status st = SceneSerializer::fromBinary(scene, s.scene); !st) {
@@ -72,7 +89,11 @@ void UndoStack::commitFiles(const std::string& label, const Scene& scene, const 
 
 void UndoStack::applyFiles(const State& s, bool forward) {
     if (!m_writeFile) return;
-    for (const FileChange& f : s.files) m_writeFile(f.uri, forward ? f.after : f.before);
+    if (forward) {
+        for (const FileChange& f : s.files) m_writeFile(f.uri, f.after);
+    } else {  // reverse order: a file changed twice in one step gets its first "before" back
+        for (auto it = s.files.rbegin(); it != s.files.rend(); ++it) m_writeFile(it->uri, it->before);
+    }
 }
 
 bool UndoStack::undo(Scene& scene, std::vector<Uuid>& selection) {

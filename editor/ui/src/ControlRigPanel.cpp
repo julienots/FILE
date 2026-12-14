@@ -14,24 +14,6 @@ namespace agr::editor {
 
 namespace {
 
-struct RigPreset {
-    const char* name;
-    const char* tip;
-    float contactHeight, contactSpeed, releaseTime, maxLockStretch, pelvisSmoothing, footSmoothing, leanAmount, bankAmount, maxLean;
-};
-
-constexpr RigPreset kPresets[] = {
-    {"Marche réaliste", "Humain qui marche : pieds bien plantés, bassin souple, légère inclinaison.", 0.05f, 0.6f, 0.12f, 0.25f, 0.08f, 0.05f, 0.035f, 0.05f, 0.3f},
-    {"Course", "Appuis courts et rapides, plus d'inclinaison dans les accélérations et les virages.", 0.07f, 1.2f, 0.06f, 0.35f, 0.05f, 0.03f, 0.05f, 0.08f, 0.45f},
-    {"Créature lourde", "Appuis longs et lourds (ogre, golem, mécha) : peu de glisse tolérée, bassin lent.", 0.06f, 0.45f, 0.2f, 0.4f, 0.15f, 0.08f, 0.02f, 0.03f, 0.2f},
-    {"Stylisé / cartoon", "Réactions vives et exagérées : forte inclinaison, ressorts rapides.", 0.06f, 0.8f, 0.08f, 0.3f, 0.04f, 0.03f, 0.08f, 0.12f, 0.6f},
-};
-
-void applyPreset(ControlRig3DComponent& r, const RigPreset& p) {
-    r.contactHeight = p.contactHeight, r.contactSpeed = p.contactSpeed, r.releaseTime = p.releaseTime, r.maxLockStretch = p.maxLockStretch;
-    r.pelvisSmoothing = p.pelvisSmoothing, r.footSmoothing = p.footSmoothing;
-    r.leanAmount = p.leanAmount, r.bankAmount = p.bankAmount, r.maxLean = p.maxLean;
-}
 
 void footRow(const char* label, const ControlRigFootState& f) {
     ImGui::TableNextRow();
@@ -108,9 +90,9 @@ void ControlRigPanel::draw(EditorShared& s) {
     ImGui::SameLine();
     if (ImGui::Button("Préréglage...")) ImGui::OpenPopup("##rigPresets");
     if (ImGui::BeginPopup("##rigPresets")) {
-        for (const RigPreset& p : kPresets) {
+        for (const ControlRigPreset& p : controlRigPresets()) {
             if (ImGui::Selectable(p.name)) {
-                applyPreset(*rig, p);
+                applyControlRigPreset(*rig, p);
                 s.ctx.commit("Control Rig Preset");
             }
             if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", p.tip);

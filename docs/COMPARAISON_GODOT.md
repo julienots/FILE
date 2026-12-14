@@ -1,7 +1,7 @@
 # AGR ENGINE face à Godot 4 — comparaison par élément
 
-État au 13 décembre 2026 (branche `claude/epic-mayer-w7bpwf`, 86 000 lignes C++ dans `engine/` et
-`editor/`, 470 cas de test). Référence : Godot 4, version stable actuelle, **sans addons**.
+État au 14 décembre 2026 (branche `claude/epic-mayer-w7bpwf`, 86 000 lignes C++ dans `engine/` et
+`editor/`, 476 cas de test). Référence : Godot 4, version stable actuelle, **sans addons**.
 
 ## Méthode
 
@@ -45,6 +45,28 @@ scripting pèsent le plus) :
 - **70 %** de Godot en bornant chaque élément à 100 % (ce qu'AGR fait en plus ne compense pas ce qui manque) ;
 - **74 %** sans borner.
 
+## Pilotage par une IA (MCP)
+
+Godot n'a **pas de serveur MCP natif** : il faut un addon. La colonne compare AGR au meilleur
+serveur Godot pour chaque capacité, d'après leur documentation publique (Coding-Solo/godot-mcp,
+GDAI MCP, Godot MCP Toolkit), pas d'après un essai côte à côte.
+
+| Capacité | AGR / Godot + addon | Détail |
+|---|---:|---|
+| Installation | **150 %** | intégré à l'éditeur, un bouton ; Godot : Node.js ou un addon à installer et configurer |
+| Scènes, entités, composants | **110 %** | création, hiérarchie, tous les champs par réflexion ; une étape d'annulation par appel (les addons Godot ne regroupent pas l'annulation) |
+| Scripts | **90 %** | écriture, vérification syntaxique et des globales mal tapées, référence de l'API ; Godot : GDScript plus connu des IA |
+| Lancer, lire les erreurs | **100 %** | jeu dans l'éditeur, console filtrable avec curseur |
+| Captures d'écran | **100 %** | vue de scène ou fenêtre, attend les images demandées |
+| Tester en jouant (touches, clics) | **85 %** | touches tenues, clics sur les boutons du jeu ; MCP Toolkit sait aussi cliquer à une position et lire l'état du jeu pendant la partie (AGR le lit aussi, par `get_entity`) |
+| Génération procédurale, control rig | **200 %** | terrain, donjon, WFC, dispersion, rig des jambes en un appel ; rien d'équivalent côté Godot |
+| ChatGPT et clients distants | **100 %** | jeton + tunnel, documenté dans le panneau |
+| Choix et maturité | **30 %** | un seul serveur, testé avec le SDK officiel mais pas encore par des utilisateurs ; Godot : six serveurs, des milliers d'utilisateurs |
+
+En moyenne simple : **~107 %** de ce qu'offre Godot avec le meilleur addon, et une intégration
+plus serrée (annulation, panneau, relais qui ouvre l'éditeur). Ce poste n'entre pas dans le score
+global ci-dessus, qui ne compte que ce qui sert à sortir un jeu.
+
 ## Hors moteur : là où l'écart est le plus grand
 
 | Élément | AGR / Godot | Pourquoi |
@@ -60,6 +82,7 @@ scripting pèsent le plus) :
    dispersion d'objets sans rien installer.
 3. **Terrain natif**.
 4. **Éditeur utilisable sur tablette Android** (mode tactile), en plus de l'ordinateur.
+5. **IA intégrée** : Claude ou ChatGPT pilote l'éditeur sans addon, chaque action s'annule.
 
 ## Priorités pour réduire l'écart
 

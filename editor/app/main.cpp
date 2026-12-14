@@ -2,6 +2,10 @@
 //
 // Usage: agr_editor [PROJECT_DIR] [--vulkan | --opengl | --gles] [--validation]
 //                   [--smoke-test DIR] [--hub-screenshot FILE.png]
+//                   [--mcp] [--mcp-port N]        start the MCP server (AI clients: Claude, ChatGPT...)
+//        agr_editor --mcp-stdio [--port N] [--token T] [--project DIR]
+//                   stdio relay for MCP clients that launch a command (Claude Desktop): forwards to
+//                   the running editor, opening it (with --mcp) when it is not running
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
@@ -31,6 +35,8 @@
 #include "agr/editor/AndroidExport.hpp"
 #include "agr/editor/GameExport.hpp"
 #include "agr/editor/SceneTemplates.hpp"
+#include "agr/editor/McpStdio.hpp"
+#include <iostream>
 
 namespace {
 
@@ -183,33 +189,8 @@ namespace {
         return 0;
     }
     if (!create.empty()) {
-        struct Named {
-            const char* name;
-            SceneTemplate tmpl;
-            ProjectMode mode;
-        };
-        static const Named templates[] = {{"empty2d", SceneTemplate::Empty2D, ProjectMode::Mode2D},
-                                          {"empty25d", SceneTemplate::Empty25D, ProjectMode::Mode25D},
-                                          {"empty3d", SceneTemplate::Empty3D, ProjectMode::Mode3D},
-                                          {"showcase2d", SceneTemplate::Showcase2D, ProjectMode::Mode2D},
-                                          {"showcase3d", SceneTemplate::Showcase3D, ProjectMode::Mode3D},
-                                          {"duel", SceneTemplate::GameArenaBattle, ProjectMode::Mode3D},
-                                          {"rpg3d", SceneTemplate::GameRpg3D, ProjectMode::Mode3D},
-                                          {"platformer", SceneTemplate::GamePlatformer, ProjectMode::Mode2D},
-                                          {"rpg2d", SceneTemplate::GameRpg2D, ProjectMode::Mode2D},
-                                          {"towerdefense", SceneTemplate::GameTowerDefense, ProjectMode::Mode2D},
-                                          {"cards", SceneTemplate::GameCards, ProjectMode::Mode2D},
-                                          {"farm", SceneTemplate::GameFarm, ProjectMode::Mode2D},
-                                          {"idle", SceneTemplate::GameIdle, ProjectMode::Mode2D},
-                                          {"tycoon", SceneTemplate::GameTycoon, ProjectMode::Mode2D},
-                                          {"survival", SceneTemplate::GameSurvival, ProjectMode::Mode2D},
-                                          {"strategy", SceneTemplate::GameStrategy, ProjectMode::Mode2D},
-                                          {"racing", SceneTemplate::GameRacing, ProjectMode::Mode3D},
-                                          {"arena", SceneTemplate::GameArena, ProjectMode::Mode2D},
-                                          {"adventure25d", SceneTemplate::GameAdventure25D, ProjectMode::Mode25D},
-                                          {"ombreval", SceneTemplate::GameActionRpg25D, ProjectMode::Mode25D}};
-        const Named* chosen = nullptr;
-        for (const Named& t : templates)
+        const NamedSceneTemplate* chosen = nullptr;
+        for (const NamedSceneTemplate& t : namedSceneTemplates())
             if (tmplName == t.name) chosen = &t;
         if (!chosen) {
             AGR_LOG_ERROR("Editor", "unknown template '{}'", tmplName);
@@ -364,6 +345,50 @@ bool extractAndroidResources(const std::filesystem::path& dest) {
 }
 #endif
 
+
+#if !defined(AGR_PLATFORM_ANDROID)
+/// --mcp-stdio: the relay between an MCP client speaking over stdin / stdout and the editor.
+int runMcpStdio(int argc, char** argv, const std::filesystem::path& exePath) {
+    using namespace agr;
+    editor::mcp::StdioRelayOptions o;
+    std::string project;
+    for (int i = 1; i < argc; ++i) {
+        const std::string a = argv[i];
+        auto next = [&]() -> std::string { return i + 1 < argc ? argv[++i] : std::string(); };
+        if (a == "--port" || a == "--mcp-port") {
+            const int p = std::atoi(next().c_str());
+            if (p > 0 && p < 65536) o.port = static_cast<u16>(p);
+        } else if (a == "--token") o.token = next();
+        else if (a == "--project") project = next();
+    }
+    o.launchEditor = [exePath, port = o.port, project] {
+        const std::string portText = std::to_string(port);
+        const std::string exe = exePath.string();
+        std::vector<const char*> args{exe.c_str(), "--mcp", "--mcp-port", portText.c_str()};
+        if (!project.empty()) args.push_back(project.c_str());
+        args.push_back(nullptr);
+#if defined(__linux__)
+        // MCP clients often start the relay with a minimal environment: without a display the
+        // editor window cannot open. The local X server is the usual one.
+        if (!std::getenv("DISPLAY") && !std::getenv("WAYLAND_DISPLAY")) setenv("DISPLAY", ":0", 0);
+#endif
+        SDL_PropertiesID props = SDL_CreateProperties();
+        SDL_SetPointerProperty(props, SDL_PROP_PROCESS_CREATE_ARGS_POINTER, args.data());
+        // The editor's own output must never reach the client: stdout carries the protocol.
+        SDL_SetNumberProperty(props, SDL_PROP_PROCESS_CREATE_STDIN_NUMBER, SDL_PROCESS_STDIO_NULL);
+        SDL_SetNumberProperty(props, SDL_PROP_PROCESS_CREATE_STDOUT_NUMBER, SDL_PROCESS_STDIO_NULL);
+        SDL_SetNumberProperty(props, SDL_PROP_PROCESS_CREATE_STDERR_NUMBER, SDL_PROCESS_STDIO_NULL);
+        SDL_SetBooleanProperty(props, SDL_PROP_PROCESS_CREATE_BACKGROUND_BOOLEAN, true);
+        SDL_Process* process = SDL_CreateProcessWithProperties(props);
+        SDL_DestroyProperties(props);
+        if (!process) return false;
+        SDL_DestroyProcess(process);  // background: it keeps running after the relay
+        return true;
+    };
+    std::ios::sync_with_stdio(false);
+    return editor::mcp::runStdioRelay(std::cin, std::cout, o);
+}
+#endif
 } // namespace
 
 int main(int argc, char** argv) {
@@ -382,6 +407,19 @@ int main(int argc, char** argv) {
     (void)argv;
 #else
     const fs::path exeDir = fs::path(argc > 0 ? argv[0] : ".").parent_path();
+    for (int i = 1; i < argc; ++i)
+        if (std::strcmp(argv[i], "--mcp-stdio") == 0) {
+            std::error_code ec;
+            fs::path self = fs::weakly_canonical(fs::path(argv[0]), ec);
+            if (const char* base = SDL_GetBasePath(); base && (ec || !fs::exists(self, ec))) {  // launched through PATH
+#ifdef _WIN32
+                self = fs::path(base) / "agr_editor.exe";
+#else
+                self = fs::path(base) / "agr_editor";
+#endif
+            }
+            return runMcpStdio(argc, argv, self);
+        }
     if (const int code = runCommandLine(argc, argv, exeDir); code >= 0) return code;
 #endif
 
@@ -406,7 +444,11 @@ int main(int argc, char** argv) {
         else if (a == "--mobile") options.mobile = true;
         else if (a == "--mobile-test" && i + 1 < argc) options.mobileTestDir = argv[++i];
         else if (a == "--screenshot" && i + 1 < argc) options.screenshot = argv[++i];
-        else if (!a.empty() && a[0] != '-') options.projectPath = a;
+        else if (a == "--mcp") options.mcp = true;
+        else if (a == "--mcp-port" && i + 1 < argc) {
+            options.mcp = true;
+            options.mcpPort = std::atoi(argv[++i]);
+        } else if (!a.empty() && a[0] != '-') options.projectPath = a;
     }
     // User data (settings, scratch) lives in the per-user preference folder.
     if (char* pref = SDL_GetPrefPath("Superessence Studio", "AGR Editor")) {

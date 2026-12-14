@@ -186,6 +186,7 @@ Status EditorApp::onStart(Engine& engine) {
     m_iniPath = m_settingsDir + (m_options.mobile ? "imgui_mobile.ini" : "imgui.ini");  // each layout kept separately
     loadSettings();
     m_wizard.location = defaultProjectsFolder();
+    setupMcp();
 
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
@@ -249,28 +250,31 @@ Status EditorApp::onStart(Engine& engine) {
 void EditorApp::loadSettings() {
     m_recent = RecentProjects::fromJson(readText(fs::path(m_settingsDir) / "editor_settings.json"));
     const auto prefs = nlohmann::json::parse(readText(fs::path(m_settingsDir) / "editor_prefs.json"), nullptr, false);
-    if (prefs.is_object()) m_autosaveSeconds = std::max(0.0, prefs.value("autosaveSeconds", m_autosaveSeconds));
+    if (prefs.is_object()) {
+        m_autosaveSeconds = std::max(0.0, prefs.value("autosaveSeconds", m_autosaveSeconds));
+        if (prefs.contains("mcp")) m_mcp.fromJson(prefs["mcp"]);
+    }
     if (m_ctx) m_ctx->setAutosaveInterval(m_autosaveSeconds);
 }
 
 void EditorApp::saveSettings() {
     writeText(fs::path(m_settingsDir) / "editor_settings.json", m_recent.toJson());
-    writeText(fs::path(m_settingsDir) / "editor_prefs.json", nlohmann::json{{"autosaveSeconds", m_autosaveSeconds}}.dump(2));
+    writeText(fs::path(m_settingsDir) / "editor_prefs.json", nlohmann::json{{"autosaveSeconds", m_autosaveSeconds}, {"mcp", m_mcp.toJson()}}.dump(2));
 }
 
-void EditorApp::openProject(const std::string& path) {
+Status EditorApp::openProject(const std::string& path) {
     auto project = Project::open(path);
     if (!project) {
         m_shared->notify("Projet introuvable : " + project.error().message);
         m_recent.remove(path);
         saveSettings();
-        return;
+        return project.error();
     }
     m_shared->releaseThumbnails();
     m_shared->assetFolder.clear();
     if (Status s = m_ctx->openProject(std::move(project.value())); !s) {
         m_shared->notify("Ouverture impossible : " + s.error().message);
-        return;
+        return s;
     }
     m_recent.touch(fs::absolute(path).string());
     saveSettings();
@@ -279,6 +283,7 @@ void EditorApp::openProject(const std::string& path) {
     m_openRecoveryPopup = !m_recoveries.empty();
     if (kDesktopFileAccess) m_packages.loadProjectPlugins(*m_shared);
     m_shared->notify("Projet ouvert : " + m_ctx->project().settings().name);
+    return {};
 }
 
 void EditorApp::createProject() {
@@ -303,7 +308,7 @@ void EditorApp::createProject() {
         w.error = project.error().message;
         return;
     }
-    openProject(folder.string());
+    (void)openProject(folder.string());
 }
 
 void EditorApp::onShutdown(Engine&) {
@@ -380,10 +385,17 @@ void EditorApp::onUpdate(Engine&, const FrameTime& time) {
             if (m_dialogTarget == 1) m_wizard.location = m_dialogFolder;
             else if (m_dialogTarget == 2) {
                 const std::string path = m_dialogFolder;
-                m_shared->runGuarded([this, path] { openProject(path); });
+                m_shared->runGuarded([this, path] { (void)openProject(path); });
             }
             m_dialogFolder.clear();
         }
+    }
+    m_mcp.poll();  // AI clients: their tool calls run here, before the frame is drawn
+    if (!m_mcpFrameSteps.empty()) {  // timed actions; a step may add another
+        auto steps = std::move(m_mcpFrameSteps);
+        m_mcpFrameSteps.clear();
+        for (auto& stepFn : steps)
+            if (stepFn(time.unscaledDeltaSeconds)) m_mcpFrameSteps.push_back(std::move(stepFn));
     }
     if (m_ctx->hasProject()) {
         m_ctx->update();
@@ -420,6 +432,7 @@ void EditorApp::onRender(Engine& engine, const FrameTime&) {
     }
     m_imgui->render(ImGui::GetDrawData(), true);
     device->endFrame();
+    if (!m_mcpShots.empty()) takeMcpShots(*device, w, h);
     if (!m_capturePath.empty()) {
         std::vector<u8> pixels;
         if (device->readBackbuffer(0, 0, w, h, pixels)) {
@@ -429,6 +442,88 @@ void EditorApp::onRender(Engine& engine, const FrameTime&) {
             }
         }
         m_capturePath.clear();
+    }
+}
+
+// =================================================================== MCP (AI clients)
+void EditorApp::setupMcp() {
+    McpEditorHooks hooks;
+    hooks.context = [this]() -> EditorContext* { return m_ctx.get(); };
+    hooks.openProject = [this](const std::string& folder) -> Status {
+        if (m_ctx->playState() != PlayState::Edit) stopPlay();
+        return openProject(folder);
+    };
+    hooks.play = [this] {
+        if (m_ctx->playState() == PlayState::Edit) startPlay();
+    };
+    hooks.stop = [this] {
+        if (m_ctx->playState() != PlayState::Edit) stopPlay();
+    };
+    hooks.screenshot = [this](const McpScreenshot& req, std::function<void(Result<std::string>)> done) {
+        m_mcpShots.push_back({req, std::move(done)});
+    };
+    hooks.everyFrame = [this](std::function<bool(f64)> step) { m_mcpFrameSteps.push_back(std::move(step)); };
+    hooks.templateAssets = fs::path(m_options.resourcesDir) / "templates" / "assets";
+    if (const char* base = SDL_GetBasePath()) {  // the editor itself, for the Claude Desktop configuration
+#ifdef _WIN32
+        m_mcp.executable = (fs::path(base) / "agr_editor.exe").string();
+#else
+        m_mcp.executable = (fs::path(base) / "agr_editor").string();
+#endif
+    }
+    m_mcp.init(std::move(hooks), [] { return static_cast<f64>(SDL_GetTicks()) / 1000.0; });
+    if (m_options.mcpPort > 0 && m_options.mcpPort < 65536) m_mcp.port = static_cast<u16>(m_options.mcpPort);
+    if (m_options.mcp || m_mcp.autoStart) {
+        if (Status s = m_mcp.start(); !s) AGR_LOG_WARN("MCP", "MCP server not started: {}", s.error().message);
+    }
+}
+
+void EditorApp::takeMcpShots(rhi::Device& device, u32 w, u32 h) {
+    std::vector<McpShot> ready;
+    for (auto it = m_mcpShots.begin(); it != m_mcpShots.end();) {
+        if (it->request.waitFrames > 0) {
+            --it->request.waitFrames;  // this frame was rendered after the request: one less to wait
+            ++it;
+        } else {
+            ready.push_back(std::move(*it));
+            it = m_mcpShots.erase(it);
+        }
+    }
+    if (ready.empty()) return;
+    std::vector<u8> pixels;
+    if (!device.readBackbuffer(0, 0, w, h, pixels) || pixels.size() < static_cast<usize>(w) * h * 4) {
+        for (auto& shot : ready) shot.done(makeError(Error::Code::Unsupported, "this graphics backend cannot read the frame back"));
+        return;
+    }
+    for (auto& shot : ready) {
+        // Window region: the scene (or game) view, converted from ImGui units to framebuffer pixels.
+        u32 x0 = 0, y0 = 0, cw = w, ch = h;
+        if (shot.request.sceneViewOnly && m_ctx->hasProject()) {
+            const ImVec4 r = m_viewport.lastRect();
+            const ImVec2 display = ImGui::GetIO().DisplaySize;
+            if (r.z > 8.0f && r.w > 8.0f && display.x > 0.0f && display.y > 0.0f) {
+                const float sx = static_cast<float>(w) / display.x, sy = static_cast<float>(h) / display.y;
+                const float fx0 = std::clamp(r.x * sx, 0.0f, static_cast<float>(w)), fy0 = std::clamp(r.y * sy, 0.0f, static_cast<float>(h));
+                const float fx1 = std::clamp((r.x + r.z) * sx, 0.0f, static_cast<float>(w)), fy1 = std::clamp((r.y + r.w) * sy, 0.0f, static_cast<float>(h));
+                if (fx1 - fx0 >= 8.0f && fy1 - fy0 >= 8.0f) {
+                    x0 = static_cast<u32>(fx0);
+                    y0 = static_cast<u32>(fy0);
+                    cw = static_cast<u32>(fx1) - x0;
+                    ch = static_cast<u32>(fy1) - y0;
+                }
+            }
+        }
+        Image img;
+        img.width = cw;
+        img.height = ch;
+        img.pixels.resize(static_cast<usize>(cw) * ch * 4);
+        for (u32 y = 0; y < ch; ++y)
+            std::copy_n(pixels.data() + (static_cast<usize>(y0 + y) * w + x0) * 4, static_cast<usize>(cw) * 4, img.pixels.data() + static_cast<usize>(y) * cw * 4);
+        for (usize i = 3; i < img.pixels.size(); i += 4) img.pixels[i] = 255;  // the back buffer's alpha is not meaningful
+        fitToMaxSize(img, std::max<u32>(64, shot.request.maxSize));
+        auto png = encodePng(img.width, img.height, img.pixels);
+        if (!png) shot.done(png.error());
+        else shot.done(std::string(png.value().begin(), png.value().end()));
     }
 }
 
@@ -491,7 +586,7 @@ void EditorApp::drawHub() {
         }
         ImGui::PopID();
     }
-    if (!toOpen.empty()) openProject(toOpen);
+    if (!toOpen.empty()) (void)openProject(toOpen);
     if (!toForget.empty()) {
         m_recent.remove(toForget);
         saveSettings();
@@ -689,6 +784,11 @@ void EditorApp::drawEditor(const FrameTime& time) {
     m_mobileBudget.draw(*m_shared);
     m_procGen.draw(*m_shared);
     m_controlRig.draw(*m_shared);
+    m_mcp.draw(*m_shared);
+    if (m_mcp.settingsChanged) {
+        m_mcp.settingsChanged = false;
+        saveSettings();
+    }
     if (m_projectSettings.autosaveChanged) {
         m_projectSettings.autosaveChanged = false;
         m_autosaveSeconds = m_ctx->autosaveInterval();
@@ -893,6 +993,7 @@ void EditorApp::drawMenuBar() {
         ImGui::MenuItem("Budget mobile", nullptr, &m_shared->showMobileBudget);
         ImGui::MenuItem("Génération procédurale", nullptr, &m_shared->showProcGen);
         ImGui::MenuItem("Control rig", nullptr, &m_shared->showControlRig);
+        ImGui::MenuItem("Serveur MCP (IA)", nullptr, &m_shared->showMcp);
         ImGui::MenuItem("Réseau (profileur)", nullptr, &m_shared->showNetwork);
         ImGui::MenuItem("Débogueur de scripts", nullptr, &m_shared->showScriptDebugger);
         ImGui::MenuItem("Effets de particules", nullptr, &m_shared->showParticles);
@@ -2388,7 +2489,40 @@ void EditorApp::smokeTest(const FrameTime&) {
         }
         case 313: captureNextFrame((fs::path(m_options.smokeTestDir) / "editor_control_rig.png").string()); break;
         case 315: m_shared->showControlRig = false; (void)ctx.closeTab(ctx.activeTab()); break;
-        case 317: {
+        case 316: {  // MCP server: an AI client's calls, through the protocol, in the real editor
+            m_mcp.port = 0;  // any free port
+            check(static_cast<bool>(m_mcp.start()), "the MCP server starts");
+            m_shared->showMcp = true;
+            const mcp::Json meta = {{"io.modelcontextprotocol/protocolVersion", mcp::kModernVersion}};
+            auto send = [&](mcp::Json params, std::function<void(mcp::Response)> done) {
+                params["_meta"] = meta;
+                m_mcp.server().handle(mcp::Json{{"jsonrpc", "2.0"}, {"id", 1}, {"method", "tools/call"}, {"params", params}}.dump(), nullptr, std::move(done));
+            };
+            bool created = false;
+            send({{"name", "create_entity"}, {"arguments", {{"kind", "Sphere"}, {"name", "IA Sphere"}, {"position", {0, 1, 0}}}}}, [&](mcp::Response r) {
+                created = r.body && mcp::Json::parse(*r.body)["result"].value("isError", true) == false;
+            });
+            check(created && !ctx.scene().findByName("IA Sphere").isNull(), "an MCP client creates an entity");
+            m_smokeMcpPng.clear();
+            send({{"name", "screenshot"}, {"arguments", {{"maxSize", 640}, {"waitFrames", 2}}}}, [this](mcp::Response r) {
+                if (!r.body) return;
+                const mcp::Json res = mcp::Json::parse(*r.body)["result"];
+                for (const auto& c : res.value("content", mcp::Json::array()))
+                    if (c.value("type", "") == "image") m_smokeMcpPng = c.value("data", "");
+            });
+            break;
+        }
+        case 320:
+            check(m_smokeMcpPng.size() > 1000, "the MCP screenshot of the scene view arrives after its frames");
+            check(m_mcp.server().callCount() >= 2 && !m_mcp.server().journal().empty(), "the MCP journal lists the calls");
+            break;
+        case 321: captureNextFrame((fs::path(m_options.smokeTestDir) / "editor_mcp.png").string()); break;
+        case 323:
+            m_mcp.stop();
+            check(!m_mcp.running(), "the MCP server stops");
+            m_shared->showMcp = false;
+            break;
+        case 325: {
             const rhi::Device* device = m_shared->device();
             check(device && device->validationErrorCount() == 0, "no graphics API validation error");
             m_exitCode = m_failures.empty() ? 0 : 1;

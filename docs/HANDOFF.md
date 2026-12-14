@@ -28,6 +28,7 @@ tests automatisés, docs, benchmarks ; ne jamais dire qu'un module est fini s'il
 | 9.1–9.4 Prefabs, entrées / manettes, localisation, navigation (A* 2D, Recast/Detour), terrain, eau, particules 3D, shaders personnalisés + éditeur | ✅ | PREFABS.md, INPUT.md, LOCALIZATION.md, NAVIGATION.md, TERRAIN.md, SHADERS.md |
 | 9.5 Modèles de jeux : plateforme 2D, RPG 2D, RPG 3D, tower defense, cartes, simulation (ferme), stratégie, survie, course, idle, tycoon, multijoueur (arène, réseau UDP `agr.net`), **aventure 2.5D « Les Ruines d'Ambre »**, **combat de cartes « Duel des Tours »** | ✅ jouables et testés | NETWORK.md, ce document |
 | 9.7 Génération procédurale (terrain, érosion, donjons, WFC, dispersion) et control rig 3D (pieds au sol, verrouillage, bassin, inclinaison, os à ressort) | ✅ testés (unitaires + smoke test éditeur) | PROCGEN.md, ANIMATION.md, COMPARAISON_GODOT.md, CAHIER_PROCGEN_CONTROL_RIG.md |
+| 9.8 Serveur MCP : une IA (Claude, ChatGPT...) pilote l'éditeur, 40 outils, HTTP + relais stdio, jeton, une annulation par appel | ✅ testé (11 cas unitaires, smoke test, SDK MCP officiel contre l'éditeur lancé) | MCP.md, CAHIER_MCP.md |
 
 Livrables : `dist/AGR-ENGINE-Android.apk` (menu + 13 jeux, arm64, signé avec une clé de
 démonstration), `dist/Les-Ruines-d-Ambre.apk` (le jeu 2.5D complet seul) et `dist/Robo-et-les-Cristaux.apk` (ces fichiers ne sont pas versionnés : `dist/`
@@ -139,6 +140,15 @@ ANDROID_HOME=… AGR_EXPORT_TEMPLATES=$PWD/build/export_templates AGR_ENGINE_APK
 ```
 
 ## 6. Pièges rencontrés (à connaître)
+
+- MCP : les outils s'exécutent dans `EditorApp::onUpdate` (appel `McpPanel::poll`), avant le
+  dessin ; un outil asynchrone (capture, touches tenues) répond plus tard par `hooks.screenshot` ou
+  `hooks.everyFrame`. Ne jamais garder une référence à l'`EditorContext` entre deux images :
+  fermer le projet le recrée, relire `hooks.context()`.
+- MCP stdio : stdout transporte le protocole, rien d'autre ne doit y écrire (le relais n'ajoute
+  pas de journal ; l'éditeur qu'il lance a stdout et stderr fermés).
+- Les SDK MCP lancent le relais avec un environnement réduit (pas de `DISPLAY` ni
+  `XAUTHORITY`) : sous Linux l'éditeur ouvert par le relais peut ne pas trouver l'écran.
 
 - ECS : créer des entités / composants peut invalider les références `auto&` obtenues avant ;
   relire le composant après chaque création.

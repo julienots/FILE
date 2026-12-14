@@ -691,4 +691,20 @@ void buildLauncherScene(Scene& scene, const std::string& title, const std::vecto
     scene.updateTransforms();
 }
 
+std::span<const NamedSceneTemplate> namedSceneTemplates() {
+    static constexpr NamedSceneTemplate kNames[] = {
+        {"empty2d", SceneTemplate::Empty2D},          {"empty25d", SceneTemplate::Empty25D},
+        {"empty3d", SceneTemplate::Empty3D},          {"showcase2d", SceneTemplate::Showcase2D},
+        {"showcase3d", SceneTemplate::Showcase3D},    {"duel", SceneTemplate::GameArenaBattle},
+        {"rpg3d", SceneTemplate::GameRpg3D},          {"platformer", SceneTemplate::GamePlatformer},
+        {"rpg2d", SceneTemplate::GameRpg2D},          {"towerdefense", SceneTemplate::GameTowerDefense},
+        {"cards", SceneTemplate::GameCards},          {"farm", SceneTemplate::GameFarm},
+        {"idle", SceneTemplate::GameIdle},            {"tycoon", SceneTemplate::GameTycoon},
+        {"survival", SceneTemplate::GameSurvival},    {"strategy", SceneTemplate::GameStrategy},
+        {"racing", SceneTemplate::GameRacing},        {"arena", SceneTemplate::GameArena},
+        {"adventure25d", SceneTemplate::GameAdventure25D}, {"ombreval", SceneTemplate::GameActionRpg25D},
+    };
+    return kNames;
+}
+
 } // namespace agr::editor

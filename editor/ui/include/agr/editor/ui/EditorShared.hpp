@@ -116,6 +116,7 @@ struct EditorShared {
     bool showPhysicsLayers = false;  ///< Collision layer names panel.
     bool showMobileBudget = false;   ///< Mobile performance budget panel.
     bool showProcGen = false;        ///< Procedural generation panel.
+    bool showMcp = false;            ///< MCP server (AI clients) panel.
     bool showControlRig = false;     ///< Control rig panel.
     bool gridPaint = false;          ///< GridMap painting in the scene view (inspector toggle).
     bool gridErase = false;          ///< GridMap brush erases instead of placing.

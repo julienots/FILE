@@ -1,4 +1,5 @@
 #pragma once
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -22,6 +23,12 @@ std::vector<SceneTemplate> allTemplates();
 const char* templateName(SceneTemplate tmpl);
 /// Project mode a template is made for (2D, 2.5D, 3D).
 ProjectMode templateMode(SceneTemplate tmpl);
+/// Short names of the templates (command line --template, MCP create_project).
+struct NamedSceneTemplate {
+    const char* name;
+    SceneTemplate tmpl;
+};
+std::span<const NamedSceneTemplate> namedSceneTemplates();
 /// Complete playable games (as opposed to empty bases and showcases).
 bool isGameTemplate(SceneTemplate tmpl);
 const char* templateDescription(SceneTemplate tmpl);

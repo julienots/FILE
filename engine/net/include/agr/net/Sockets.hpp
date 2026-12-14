@@ -34,6 +34,8 @@ public:
     /// Bytes received since the last call.
     std::string receive();
     bool connected() const { return m_state == State::Open; }
+    /// Bytes queued by send() that poll() has not handed to the system yet.
+    usize pendingBytes() const { return m_out.size(); }
     bool closed() const { return m_state == State::Closed; }
     void close();
     std::string remoteAddress() const { return m_remote; }

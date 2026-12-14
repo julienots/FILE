@@ -20,6 +20,8 @@ struct EditorOptions {
     std::string hubScreenshot;
     std::string mobileTestDir;   ///< Non-empty: scripted test of the touch interface (implies mobile)
     std::string screenshot;      ///< Non-empty: capture the window at frame 40 and quit
+    bool mcp = false;            ///< Start the MCP server (AI clients) with the editor
+    int mcpPort = 0;             ///< Non-zero: MCP server port (default: the saved preference, 8765)
     bool mobile = false;         ///< Touch interface: layout, sizes, gestures, frame-rate saving (Android: always)   ///< Non-empty: capture the project hub to this PNG and quit
 };
 
@@ -63,7 +65,7 @@ private:
     std::vector<Command> buildCommands();
     void handleShortcuts();
     void buildDefaultLayout(unsigned int dockspace);
-    void openProject(const std::string& path);
+    Status openProject(const std::string& path);
     void createProject();
     void startPlay();
     void stopPlay();
@@ -121,6 +123,16 @@ private:
     MobileBudgetPanel m_mobileBudget;
     ProcGenPanel m_procGen;
     ControlRigPanel m_controlRig;
+    McpPanel m_mcp;
+    /// Screenshots asked by an MCP client, taken after the frame they need has been rendered.
+    struct McpShot {
+        McpScreenshot request;
+        std::function<void(Result<std::string>)> done;
+    };
+    std::vector<McpShot> m_mcpShots;
+    std::vector<std::function<bool(f64)>> m_mcpFrameSteps;  ///< Timed MCP actions (held keys).
+    void setupMcp();
+    void takeMcpShots(rhi::Device& device, u32 width, u32 height);
     std::vector<EditorContext::Recovery> m_recoveries;  ///< Autosaved scenes found when the project opened.
     bool m_openRecoveryPopup = false;
     f64 m_autosaveSeconds = 60.0;
@@ -170,6 +182,7 @@ private:
     std::string m_smokePrefab;
     usize m_smokeTabs = 0;
     Uuid m_smokeDeleted;
+    std::string m_smokeMcpPng;  ///< Base64 PNG answered to the MCP screenshot call of the smoke test.
 };
 
 } // namespace agr::editor

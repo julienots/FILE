@@ -119,6 +119,8 @@ public:
     /// file's text. The writer (default: the VFS) puts the file back on undo / redo.
     void commitAssetFile(const std::string& label, const std::string& uri, std::string before, std::string after);
     void setAssetWriter(std::function<void(const std::string& uri, const std::string& content)> writer);
+    /// One undo step for everything committed since history position `base` (undoStack().position()).
+    void squashHistory(usize base, const std::string& label) { m_undo.squash(base, label); }
     bool undo();
     bool redo();
 

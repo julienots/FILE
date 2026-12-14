@@ -25,6 +25,9 @@ public:
     bool undo(Scene& scene, std::vector<Uuid>& selection);
     bool redo(Scene& scene, std::vector<Uuid>& selection);
 
+    /// Merges every state after `base` (up to the current one) into a single step named `label`:
+    /// several edits made by one command undo together. File changes are kept in order.
+    void squash(usize base, const std::string& label);
     bool canUndo() const { return m_pos > 0; }
     bool canRedo() const { return m_pos + 1 < m_states.size(); }
     const std::string& undoLabel() const;
