@@ -39,6 +39,12 @@ Règles communes à chaque mécanique :
 | C2 | Variables des scripts en jeu | lire et écrire les champs `self` d'un script pendant la partie |
 | C3 | Outils des nouvelles mécaniques | traversée, ragdoll, destruction, combat, inventaire, dialogues, quêtes |
 
+## État (14 décembre 2026)
+
+Les trois lots sont livrés et vérifiés (suite complète et smoke test de l'éditeur à chaque lot).
+Restent hors de ce cahier : parade et hitbox qui suit l'arme, ragdoll des quadrupèdes, plusieurs
+inventaires par partie. Détails d'utilisation : [MECANIQUES.md](MECANIQUES.md).
+
 ## Ordre de livraison
 
 A1, A3, A2, puis B1, B2, B3, puis C ; un commit vérifié par lot (tests unitaires, suite complète,

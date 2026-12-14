@@ -1,4 +1,6 @@
 #pragma once
+
+#include <nlohmann/json.hpp>
 #include <optional>
 #include <functional>
 #include <string_view>
@@ -197,6 +199,11 @@ public:
     Status run(std::string_view code, Scene* scene = nullptr);
     /// The `self` table of an entity's script as a debug string of its fields (tests, inspector).
     Result<std::string> field(ecs::Entity e, const std::string& name);
+    /// Every field of the entity's `self` with a plain value (boolean, number, string; tables as
+    /// arrays/objects two levels deep; functions and entities as text), for the editor and the MCP.
+    Result<nlohmann::json> fields(ecs::Entity e);
+    /// Sets self[name] to a boolean, number, string, null (removes) or a flat array/object.
+    Status setField(ecs::Entity e, const std::string& name, const nlohmann::json& value);
 
     ScriptStats stats() const;
 

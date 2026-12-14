@@ -24,6 +24,15 @@
 #include "agr/ui/UISystem.hpp"
 #include "agr/scene/Components.hpp"
 #include "agr/scene/Terrain.hpp"
+#include "agr/physics3d/Combat3D.hpp"
+#include "agr/script/ScriptEngine.hpp"
+#include "agr/script/ScriptPlugin.hpp"
+#include "agr/animation/AnimationPlugin.hpp"
+#include "agr/physics3d/Physics3DPlugin.hpp"
+#include "agr/physics3d/Destruction3D.hpp"
+#include "agr/physics3d/Physics3DComponents.hpp"
+#include "agr/physics3d/Traversal3D.hpp"
+#include "agr/physics3d/Ragdoll3D.hpp"
 
 using namespace agr;
 using namespace agr::editor;
@@ -56,12 +65,17 @@ struct Fixture {
     std::unique_ptr<EditorContext> ctx;
     mcp::Server server{"agr-engine", "test", "instructions"};
 
-    explicit Fixture(ProjectMode mode = ProjectMode::Mode3D) {
+    explicit Fixture(ProjectMode mode = ProjectMode::Mode3D, bool gamePlugins = false) {
         config.headless = true;
         config.workerThreads = 1;
         config.userDirectory = (root / "user").string();
         config.assetsDirectory = root.string();
         engine = std::make_unique<Engine>(config);
+        if (gamePlugins) {  // scripts and 3D physics, as in the editor
+            engine->plugins().addStatic(std::make_unique<AnimationPlugin>());
+            engine->plugins().addStatic(std::make_unique<Physics3DPlugin>());
+            engine->plugins().addStatic(std::make_unique<ScriptPlugin>());
+        }
         REQUIRE(engine->initialize(nullptr));
         ctx = std::make_unique<EditorContext>(*engine);
         ProjectSettings settings;
@@ -555,6 +569,110 @@ TEST_CASE("tools: send_input holds keys in the running game, then releases them"
     REQUIRE(answered);
     CHECK(answer["result"]["isError"] == true);
     CHECK_FALSE(in.keyDown(Key::Left));
+}
+
+TEST_CASE("tools: game mechanics (character, destructible, damage, progression, script state, pointer)") {
+    Fixture f(ProjectMode::Mode3D, true);
+    f.tool("create_entity", {{"name", "Hero"}});
+    const Json ch = f.tool("setup_character", {{"entity", "Hero"}, {"combo", "slash 12, thrust 18"}, {"team", 1}, {"maxHealth", 150},
+                                               {"abilities", {{"enableWallRun", false}}}});
+    REQUIRE_MESSAGE(ch["isError"] == false, Fixture::text(ch));
+    CHECK(f.ctx->undoStack().undoLabel() == "IA : Personnage");
+    Scene& s = f.scene();
+    const ecs::Entity hero = s.findByName("Hero");
+    CHECK(s.registry().has<CharacterController3DComponent>(hero));
+    CHECK_FALSE(s.registry().get<Traversal3DComponent>(hero).enableWallRun);
+    CHECK(s.registry().get<Combat3DComponent>(hero).combo == "slash 12, thrust 18");
+    CHECK(s.registry().get<Health3DComponent>(hero).maxHealth == doctest::Approx(150));
+    CHECK(Fixture::text(ch).find("no ragdoll") != std::string::npos);  // no skeleton
+    {  // With a skeleton: the ragdoll is checked, but its parts are not left in the saved scene.
+        const ecs::Entity knight = s.createEntity("Knight");
+        const auto hips = s.createEntity("mixamorig:Hips", knight);
+        s.registry().get<TransformComponent>(hips).position = {0, 1, 0};
+        const auto spine = s.createEntity("mixamorig:Spine", hips);
+        s.registry().get<TransformComponent>(spine).position = {0, 0.25f, 0};
+        for (int side = 0; side < 2; ++side) {
+            const auto th = s.createEntity(side ? "mixamorig:RightUpLeg" : "mixamorig:LeftUpLeg", hips);
+            s.registry().get<TransformComponent>(th).position = {side ? -0.1f : 0.1f, 0, 0};
+            const auto kn = s.createEntity(side ? "mixamorig:RightLeg" : "mixamorig:LeftLeg", th);
+            s.registry().get<TransformComponent>(kn).position = {0, -0.45f, 0.03f};
+            const auto an = s.createEntity(side ? "mixamorig:RightFoot" : "mixamorig:LeftFoot", kn);
+            s.registry().get<TransformComponent>(an).position = {0, -0.45f, -0.03f};
+        }
+        s.updateTransforms();
+        f.ctx->commit("skeleton");
+        usize before = 0;
+        s.registry().view<NameComponent>().each([&](ecs::Entity, NameComponent&) { ++before; });
+        const Json k = f.tool("setup_character", {{"entity", "Knight"}, {"player", false}});
+        REQUIRE_MESSAGE(k["isError"] == false, Fixture::text(k));
+        CHECK(Fixture::text(k).find("Ragdoll3D") != std::string::npos);
+        CHECK(s.registry().has<Ragdoll3DComponent>(knight));
+        CHECK_FALSE(s.registry().get<Traversal3DComponent>(knight).autoInput);
+        usize after = 0;
+        s.registry().view<NameComponent>().each([&](ecs::Entity, NameComponent&) { ++after; });
+        CHECK(after == before);
+    }
+    // A bad ability name changes nothing.
+    f.tool("create_entity", {{"name", "Ghost"}});
+    CHECK(f.tool("setup_character", {{"entity", "Ghost"}, {"abilities", {{"flying", true}}}})["isError"] == true);
+    CHECK_FALSE(s.registry().has<Traversal3DComponent>(s.findByName("Ghost")));
+
+    f.tool("create_entity", {{"name", "Crate"}, {"kind", "Cube"}});
+    const Json dc = f.tool("make_destructible", {{"entity", "Crate"}, {"pieces", 20}, {"maxHealth", 40}});
+    REQUIRE(dc["isError"] == false);
+    CHECK(s.registry().get<Destructible3DComponent>(s.findByName("Crate")).pieces == 20);
+    CHECK(s.registry().has<RigidBodyComponent>(s.findByName("Crate")));
+
+    // Progression: works in edit mode too (the data a game starts with).
+    REQUIRE(f.tool("write_file", {{"path", "assets/data/items.json"},
+                                   {"content", R"({"format": "agr.items", "version": 1, "items": [{"id": "gem", "name": "Gem", "maxStack": 9}]})"}})["isError"] == false);
+    Json g = f.tool("gameplay", {{"action", "load"}, {"kind", "items"}, {"path", "assets://data/items.json"}});
+    REQUIRE_MESSAGE(g["isError"] == false, Fixture::text(g));
+    g = f.tool("gameplay", {{"action", "give"}, {"item", "gem"}, {"count", 3}});
+    CHECK(g["structuredContent"]["inventory"][0]["count"] == 3);
+    CHECK(f.tool("gameplay", {{"action", "give"}, {"item", "nope"}})["isError"] == true);
+    g = f.tool("gameplay", {{"action", "apply"}, {"effects", "gold = 7; gold += 3"}});
+    CHECK(g["structuredContent"]["variables"]["gold"] == 10);
+    CHECK(f.tool("gameplay", {{"action", "choose"}})["isError"] == true);  // no dialogue
+
+    // Playing: damage, script state, pointer.
+    CHECK(f.tool("damage", {{"entity", "Hero"}, {"amount", 10}})["isError"] == true);  // not playing
+    REQUIRE(f.tool("write_file", {{"path", "assets/scripts/probe.lua"},
+                                  {"content", "local P = { lives = 3 }\nfunction P:onUpdate(dt) self.ticks = (self.ticks or 0) + 1 end\nreturn P\n"}})["isError"] == false);
+    f.tool("add_component", {{"entity", "Crate"}, {"component", "Script"}, {"fields", {{"script", "assets://scripts/probe.lua"}}}});
+    f.ctx->play();
+    REQUIRE(f.ctx->playState() == PlayState::Playing);
+    auto* sp = f.engine->service<ScriptPlugin>();
+    REQUIRE(sp);
+    FrameTime ft;
+    ft.deltaSeconds = 1.0 / 60.0;
+    for (int i = 0; i < 3; ++i) sp->scripts()->update(f.scene(), ft);
+    const Json dmg = f.tool("damage", {{"entity", "Hero"}, {"amount", 30}});
+    REQUIRE_MESSAGE(dmg["isError"] == false, Fixture::text(dmg));
+    CHECK(dmg["structuredContent"]["amount"] == 30);
+    CHECK(dmg["structuredContent"]["health"] == 120);
+    const Json st = f.tool("script_state", {{"entity", "Crate"}, {"set", {{"lives", 1}, {"mode", "boss"}}}});
+    REQUIRE_MESSAGE(st["isError"] == false, Fixture::text(st));
+    CHECK(st["structuredContent"]["lives"] == 1);
+    CHECK(st["structuredContent"]["mode"] == "boss");
+
+    Json answer;
+    bool answered = false;
+    f.server.handle(req("tools/call", {{"name", "pointer"}, {"arguments", {{"x", 0.25}, {"y", 0.5}, {"action", "drag"}, {"toX", 0.75}, {"seconds", 0.2}}}}).dump(),
+                    nullptr, [&](mcp::Response r) { answered = true; answer = Json::parse(*r.body); });
+    Input& in = f.engine->input();
+    f.frame(0.016);
+    CHECK(in.mouseDown(MouseButton::Left));
+    const float x0 = in.mousePosition().x;
+    f.frame(0.1);
+    CHECK(in.mousePosition().x > x0);
+    CHECK_FALSE(answered);
+    f.frame(0.15);
+    REQUIRE(answered);
+    CHECK_FALSE(in.mouseDown(MouseButton::Left));
+    CHECK(Fixture::text(answer["result"]).find("Dragged") != std::string::npos);
+    CHECK(f.tool("pointer", {{"x", 2}, {"y", 0}})["isError"] == true);
+    f.ctx->stop();
 }
 
 TEST_CASE("tools: scenes are created, saved and reopened; tools answer without a project") {

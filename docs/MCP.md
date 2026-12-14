@@ -86,7 +86,7 @@ Tout client MCP qui parle HTTP « streamable » utilise `http://127.0.0.1:8765/m
 `Authorization: Bearer <jeton>` si le jeton est exigé). Les clients qui lancent une commande
 utilisent `agr_editor --mcp-stdio --port 8765 [--token T] [--project DIR]`.
 
-## Ce que l'IA peut faire (40 outils)
+## Ce que l'IA peut faire (46 outils)
 
 Les entités se désignent par leur id (16 caractères hexadécimaux, donné par `scene_tree`), leur
 chemin (`Niveau/Ennemis/Gobelin`) ou leur nom s'il est unique. Les champs des composants viennent
@@ -141,6 +141,9 @@ de la réflexion du moteur : l'IA voit et règle les mêmes champs que l'inspect
 | `stop` | Stops the game and restores the scene as it was before play |
 | `send_input` | Playtesting: holds keys in the running game (as if pressed on the keyboard) for a duration, then releases them, so scripts and input actions react |
 | `click_ui` | Playtesting: clicks a button (or any UI element) of the running game, exactly as a player's click: its onClick and the button's target message run |
+| `pointer` | Clique, maintient ou glisse à une position de la vue du jeu (0..1), comme un joueur à la souris : viser, glisser un curseur, balayer |
+| `script_state` | Lit les variables `self` du script d'une entité pendant la partie, et peut les changer pour tester un cas (vie basse, phase de boss) |
+| `damage` | Frappe une entité comme une arme : invulnérabilité, armure, recul, vacillement, mort en ragdoll, casse |
 | `console_log` | Recent editor / game log lines (script errors, warnings, prints) |
 | `screenshot` | Image of the scene view (or the whole editor window) as the user sees it now |
 | `set_camera` | Points the scene view camera: at an entity (focus) or a target with distance and angles |
@@ -162,14 +165,22 @@ de la réflexion du moteur : l'IA voit et règle les mêmes champs que l'inspect
 | `wfc_fill` | Refills a Tilemap by wave function collapse: learns which tiles may touch from what is painted, then generates a new layout that follows the same rules |
 | `setup_control_rig` | Adds a motion-driven leg rig to a character (feet planted on the ground, no foot sliding, pelvis and lean follow the motion): finds the bones by name (Mixamo, Rigify, Unreal, French) and applies a preset |
 
+**Mécaniques de jeu**
+
+| Outil | Ce qu'il fait |
+|---|---|
+| `setup_character` | Fait d'une entité un personnage jouable en un appel : capsule, traversée (dash, course sur les murs, rebords, nage, grappin), vie, combos de mêlée et ragdoll construit sur son squelette. `player: false` pour un PNJ piloté par script |
+| `make_destructible` | Rend un objet cassable en vrais morceaux convexes (choc, dégâts ou script) |
+| `gameplay` | Progression du jeu : variables, inventaire, quêtes, dialogue. Lit tout l'état, ou le change (donner un objet, finir une quête, choisir une réplique) |
+
 ## Garanties
 
 - **Une étape d'annulation par appel.** Tout ce qu'un outil change (y compris un fichier écrit) se
   défait avec Ctrl+Z, sous le nom « IA : … » dans l'historique. Un appel qui échoue à mi-chemin ne
   laisse aucune trace.
 - **Pas de modification pendant le jeu.** En mode lecture, les outils d'édition refusent (les
-  changements seraient perdus à l'arrêt) ; `send_input`, `click_ui`, `get_entity`, `console_log` et
-  `screenshot` servent à tester.
+  changements seraient perdus à l'arrêt) ; `send_input`, `pointer`, `click_ui`, `script_state`,
+  `damage`, `gameplay`, `get_entity`, `console_log` et `screenshot` servent à tester.
 - **Les fichiers restent dans le projet.** Chemins relatifs, `project://` ou `assets://` ; les
   chemins absolus et ceux qui sortent du dossier (`..`) sont refusés.
 - **Erreurs lisibles.** Un argument invalide renvoie la liste des valeurs possibles (types

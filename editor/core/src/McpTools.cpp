@@ -29,6 +29,13 @@
 #include "agr/scene/Terrain.hpp"
 #include "agr/script/ScriptEngine.hpp"
 #include "agr/script/ScriptPlugin.hpp"
+#include "agr/physics3d/Combat3D.hpp"
+#include "agr/physics3d/Destruction3D.hpp"
+#include "agr/physics3d/Physics3DPlugin.hpp"
+#include "agr/physics3d/Ragdoll3D.hpp"
+#include "agr/physics3d/Traversal3D.hpp"
+#include "agr/runtime/GameplayState.hpp"
+#include "agr/ui/UIPlugin.hpp"
 #include "agr/twod/GridMap.hpp"
 
 namespace agr::editor {
@@ -459,7 +466,10 @@ std::string mcpInstructions() {
            "meters, Y is up; rotations are Euler degrees [x, y, z]; colors are [r, g, b, a] in 0..1.\n"
            "Gameplay is written in Lua (lua_api for the API, write_file under assets/scripts/, then the Script component's "
            "`script` field = \"assets://scripts/name.lua\"). Use play, console_log and screenshot to check the result, then "
-           "stop. save_scene writes to disk. Prefer one tool call per meaningful change so the user can undo it cleanly.";
+           "stop. Ready-made mechanics: setup_character (movement with dash, wall run, ledges, swimming, grappling hook, melee combos, "
+           "health, ragdoll), make_destructible, and the gameplay tool for variables / inventory / quests / dialogue. While playing: "
+           "send_input and pointer drive the game like a player, script_state reads and sets a script's variables, damage hits an entity. "
+           "save_scene writes to disk. Prefer one tool call per meaningful change so the user can undo it cleanly.";
 }
 
 void registerEditorTools(mcp::Server& server, McpEditorHooks hooks) {
@@ -1352,6 +1362,309 @@ void registerEditorTools(mcp::Server& server, McpEditorHooks hooks) {
             return ToolResult::text(out);
         },
         true);
+
+    // ================================================================ playtest: pointer, script state
+    {
+        mcp::Tool t;
+        t.name = "pointer";
+        t.title = "Click or drag in the game";
+        t.description =
+            "Playtesting: moves the mouse in the running game's view and clicks, holds or drags, as a player would (aiming, "
+            "dragging a slider, picking an object, swipes). x and y are 0..1 across the game view (0, 0 = top-left). Call play first.";
+        t.inputSchema = schema({{"x", num("0..1 from the left of the game view")}, {"y", num("0..1 from the top")},
+                                {"action", strEnum("click (default), hold (press for seconds), drag (to toX, toY over seconds), move", {"click", "hold", "drag", "move"})},
+                                {"toX", num("drag: end x (0..1)")}, {"toY", num("drag: end y (0..1)")},
+                                {"seconds", num("hold / drag duration (default 0.3, max 10)")},
+                                {"button", strEnum("Mouse button (default left)", {"left", "right", "middle"})}},
+                               {"x", "y"});
+        t.run = [env](const Json& a, mcp::Reply reply) {
+            try {
+                EditorContext& c = env->ctx();
+                if (c.playState() != PlayState::Playing) throw ToolError("The game is not running: call play first");
+                if (!env->hooks.everyFrame) throw ToolError("Pointer input needs the editor window");
+                const std::string action = argStr(a, "action", "click");
+                const std::string bname = argStr(a, "button", "left");
+                const MouseButton button = bname == "right" ? MouseButton::Right : bname == "middle" ? MouseButton::Middle : MouseButton::Left;
+                auto unit = [&](const char* k, double def) {
+                    const double v = argNum(a, k, def);
+                    if (v < 0.0 || v > 1.0) throw ToolError(std::string("'") + k + "' is 0..1 across the game view");
+                    return static_cast<float>(v);
+                };
+                const math::Vec2 from{unit("x", 0.5), unit("y", 0.5)};
+                const math::Vec2 to = action == "drag" ? math::Vec2{unit("toX", from.x), unit("toY", from.y)} : from;
+                const f64 seconds = std::clamp(argNum(a, "seconds", action == "click" ? 0.05 : 0.3), 0.02, 10.0);
+                // The game view in window coordinates (editor Play: the scene view; else the window).
+                math::Vec4 rect{0.0f, 0.0f, 0.0f, 0.0f};
+                if (auto* ui = c.engine().service<UIPlugin>(); ui && ui->viewportRect()) rect = *ui->viewportRect();
+                else {
+                    const math::Vec2 ws = c.engine().platform().windowSize();
+                    rect = {0.0f, 0.0f, ws.x, ws.y};
+                }
+                auto at = [rect](math::Vec2 p) { return math::Vec2{rect.x + p.x * rect.z, rect.y + p.y * rect.w}; };
+                Input& input = c.engine().input();
+                input.setMousePosition(at(from));
+                auto elapsed = std::make_shared<f64>(0.0);
+                auto frame = std::make_shared<int>(0);
+                env->hooks.everyFrame([env, action, button, from, to, seconds, at, elapsed, frame, reply](f64 dt) {
+                    EditorContext* ctx = env->maybeCtx();
+                    if (!ctx || ctx->playState() == PlayState::Edit) {
+                        if (ctx) ctx->engine().input().setMouseButton(button, false);
+                        reply(ToolResult::error("The game stopped during the pointer action"));
+                        return false;
+                    }
+                    Input& in = ctx->engine().input();
+                    ++*frame;
+                    if (action == "move") {
+                        in.setMousePosition(at(from));
+                        reply(ToolResult::text("Pointer moved"));
+                        return false;
+                    }
+                    if (*frame == 1) {  // pressed after one frame at the position (hover first, like a player)
+                        in.setMousePosition(at(from));
+                        in.setMouseButton(button, true);
+                        return true;
+                    }
+                    *elapsed += dt;
+                    const float k = static_cast<float>(std::min(1.0, *elapsed / seconds));
+                    in.setMousePosition(at(from + (to - from) * k));
+                    if (*elapsed < seconds) return true;
+                    in.setMouseButton(button, false);
+                    char buf[160];
+                    if (action == "drag") std::snprintf(buf, sizeof buf, "Dragged from (%.2f, %.2f) to (%.2f, %.2f) in %.2f s", from.x, from.y, to.x, to.y, *elapsed);
+                    else std::snprintf(buf, sizeof buf, "%s at (%.2f, %.2f)", action == "hold" ? "Held" : "Clicked", from.x, from.y);
+                    reply(ToolResult::text(buf));
+                    return false;
+                });
+            } catch (const std::exception& e) {
+                reply(ToolResult::error(e.what()));
+            }
+        };
+        server.addTool(std::move(t));
+    }
+
+    add("script_state", "Read or change a script's variables",
+        "While the game runs: the `self` fields of an entity's Lua script (health, score, state machines...). With `set` "
+        "({field: value}), changes them live to test a situation (low health, a boss phase). Values: booleans, numbers, strings, null, small tables.",
+        schema({{"entity", kEntityArg}, {"set", {{"type", "object"}, {"description", "Fields to change"}}}}, {"entity"}),
+        [env](const Json& a) {
+            EditorContext& c = env->ctx();
+            if (c.playState() == PlayState::Edit) throw ToolError("Scripts run only while playing: call play first");
+            auto* sp = c.engine().service<ScriptPlugin>();
+            if (!sp || !sp->scripts()) throw ToolError("Scripts are not enabled");
+            Scene& s = c.scene();
+            const ecs::Entity e = entityArg(s, a, "entity");
+            if (a.contains("set") && a["set"].is_object())
+                for (auto it = a["set"].begin(); it != a["set"].end(); ++it)
+                    if (Status st = sp->scripts()->setField(e, it.key(), it.value()); !st) throw ToolError(it.key() + ": " + st.error().message);
+            auto f = sp->scripts()->fields(e);
+            if (!f) throw ToolError(nameOf(s, e) + ": " + f.error().message);
+            return ToolResult::json(f.value(), pathOf(s, e));
+        });
+
+    // ================================================================ mechanics
+    add("setup_character", "Set up a playable character",
+        "Gives an entity the engine's character mechanics in one undo step: CharacterController3D (capsule), Traversal3D "
+        "(run, jump, coyote time, dash with i-frames, wall run, ledge grab and climb, swimming, grappling hook), Health3D, "
+        "Combat3D (buffered melee combos, hitstop, knockback) and, when the entity has a skeleton, a Ragdoll3D built from its "
+        "bones (hit reactions, death, getting up). player = false makes an AI-driven character (no input; scripts set the inputs).",
+        schema({{"entity", kEntityArg}, {"player", boolean("Reads the player's input (default true)")},
+                {"combo", str("Combat3D combo, e.g. \"jab 8, cross 10, uppercut 22\"")}, {"team", integer("Team (no friendly fire)")},
+                {"maxHealth", num("Hit points (default 100)")}, {"ragdoll", boolean("Build a ragdoll from the skeleton (default true)")},
+                {"abilities", {{"type", "object"}, {"description", "Traversal3D fields to change, e.g. {\"enableWallRun\": false, \"enableGrapple\": false}"}}}},
+               {"entity"}),
+        [env](const Json& a) {
+            EditorContext& c = env->ctx();
+            return edit(c, "Personnage", [&] {
+                Scene& s = c.scene();
+                const ecs::Entity e = entityArg(s, a, "entity");
+                std::string report = "Character " + pathOf(s, e) + ":\n";
+                for (const char* comp : {"CharacterController3D", "Traversal3D", "Health3D", "Combat3D"}) {
+                    if (const ComponentInfo* info = ComponentRegistry::instance().find(comp); info && !componentData(s, e, *info)) {
+                        if (!c.addComponent(e, comp)) throw ToolError(std::string("Cannot add ") + comp);
+                        report += std::string("  + ") + comp + "\n";
+                    }
+                }
+                const bool player = argBool(a, "player", true);
+                auto& t = s.registry().get<Traversal3DComponent>(e);
+                t.autoInput = player;
+                auto& cb = s.registry().get<Combat3DComponent>(e);
+                cb.autoInput = player;
+                if (a.contains("combo")) cb.combo = argStr(a, "combo");
+                auto& h = s.registry().get<Health3DComponent>(e);
+                h.maxHealth = static_cast<float>(argNum(a, "maxHealth", h.maxHealth));
+                if (a.contains("team")) h.team = static_cast<i32>(argNum(a, "team", 0));
+                if (a.contains("abilities") && a["abilities"].is_object()) {
+                    const ComponentInfo* info = componentInfo("Traversal3D");
+                    applyFields(s, *info, componentData(s, e, *info), a["abilities"]);
+                }
+                if (argBool(a, "ragdoll", true)) {
+                    // Built once here to check the skeleton, then removed: the game builds it at
+                    // play (the parts are runtime entities, never saved with the scene).
+                    Ragdoll3DComponent probe;
+                    std::string rep;
+                    const bool ok = buildRagdoll3D(s, e, probe, &rep);
+                    const i32 parts = probe.partCount;
+                    clearRagdoll3D(s, probe);
+                    s.flushDestroyed();
+                    if (ok) {
+                        if (!s.registry().has<Ragdoll3DComponent>(e) && !c.addComponent(e, "Ragdoll3D")) throw ToolError("Cannot add Ragdoll3D");
+                        report += "  + Ragdoll3D (" + std::to_string(parts) + " parts, built when the game starts)\n";
+                    } else {
+                        report += "  no ragdoll: " + rep + "\n";
+                    }
+                }
+                report += player ? "Player input: move, jump (Space), run (Shift), dash (F), grapple (E / right click), attack (J / left click)."
+                                 : "AI character: set Traversal3D.inputMove / inputJump... and Combat3D.attack from a script.";
+                return ToolResult::text(report);
+            });
+        });
+
+    add("make_destructible", "Make destructible",
+        "Makes an object break into real convex pieces (Voronoi) when hit hard, when its health runs out (combat) or from a "
+        "script. Adds a dynamic rigid body and a collider when missing.",
+        schema({{"entity", kEntityArg}, {"pieces", integer("Pieces (default 14)")}, {"breakSpeed", num("Impact speed that breaks it, m/s (default 7, 0 = never)")},
+                {"maxHealth", num("> 0: breaks when combat damage reaches it")}, {"explosion", num("m/s outward given to the pieces")}},
+               {"entity"}),
+        [env](const Json& a) {
+            EditorContext& c = env->ctx();
+            return edit(c, "Destructible", [&] {
+                Scene& s = c.scene();
+                const ecs::Entity e = entityArg(s, a, "entity");
+                std::string added;
+                for (const char* comp : {"RigidBody", "Collider", "Destructible3D"}) {
+                    const ComponentInfo* info = ComponentRegistry::instance().find(comp);
+                    if (info && !componentData(s, e, *info)) {
+                        if (!c.addComponent(e, comp)) throw ToolError(std::string("Cannot add ") + comp);
+                        added += std::string(" ") + comp;
+                    }
+                }
+                auto& d = s.registry().get<Destructible3DComponent>(e);
+                d.pieces = std::clamp(static_cast<i32>(argNum(a, "pieces", d.pieces)), 1, 128);
+                d.breakSpeed = static_cast<float>(argNum(a, "breakSpeed", d.breakSpeed));
+                d.maxHealth = static_cast<float>(argNum(a, "maxHealth", d.maxHealth));
+                d.explosion = static_cast<float>(argNum(a, "explosion", d.explosion));
+                return ToolResult::text(pathOf(s, e) + " breaks into " + std::to_string(d.pieces) + " pieces" + (added.empty() ? "" : " (added" + added + ")"));
+            });
+        });
+
+    add("damage", "Damage an entity",
+        "While the game runs: hits an entity's Health3D / Destructible3D as a weapon would (i-frames, armor, knockback, stagger, "
+        "death into ragdoll, breaking). Answers what happened.",
+        schema({{"entity", kEntityArg}, {"amount", num("Damage")}, {"attacker", kEntityArg}, {"knockback", num("m/s pushed away from the attacker")},
+                {"launch", num("m/s upward")}},
+               {"entity", "amount"}),
+        [env](const Json& a) {
+            EditorContext& c = env->ctx();
+            if (c.playState() == PlayState::Edit) throw ToolError("Damage needs the game running: call play first");
+            Scene& s = c.scene();
+            DamageInfo3D info;
+            info.target = entityArg(s, a, "entity");
+            info.amount = static_cast<float>(argNum(a, "amount", 10.0));
+            info.point = s.worldMatrix(info.target).translation();
+            if (a.contains("attacker") && !a["attacker"].is_null()) {
+                info.attacker = entityArg(s, a, "attacker");
+                info.direction = info.point - s.worldMatrix(info.attacker).translation();
+            }
+            info.knockback = static_cast<float>(argNum(a, "knockback", 0.0));
+            info.launch = static_cast<float>(argNum(a, "launch", 0.0));
+            auto* phys = c.engine().service<Physics3DPlugin>();
+            const Damage3DEvent ev = applyDamage3D(s, phys ? &phys->world() : nullptr, info);
+            if (!ev.blocked) c.engine().events().publish(ev);  // scripts' onDamaged / onDeath
+            Json j{{"amount", ev.amount}, {"killed", ev.killed}, {"blocked", ev.blocked}, {"staggered", ev.staggered}};
+            const ecs::Entity target = damageReceiver3D(s, info.target);
+            if (target)
+                if (const auto* h = s.registry().tryGet<Health3DComponent>(target)) j["health"] = h->health;
+            return ToolResult::json(j, ev.blocked ? "blocked (i-frames, dodge, same team or no health)" : "hit");
+        });
+
+    add("gameplay", "Game progression",
+        "The game's progression shared by the scripts: variables, inventory, quests, dialogue (agr.vars / agr.inventory / "
+        "agr.quests / agr.dialogue). Without `action`: the whole state. Actions change it, e.g. to test a quest's end or a "
+        "dialogue branch: set_var {name, value}, apply {effects}, give {item, count}, take {item, count}, start_quest {quest}, "
+        "progress {quest, objective, count}, complete_quest {quest}, start_dialogue {name, node}, choose {option (1-based)}, "
+        "advance, load {kind: items|quests|dialogue, path, name}, reset.",
+        schema({{"action", strEnum("What to do (none: read)", {"set_var", "apply", "give", "take", "start_quest", "progress", "complete_quest",
+                                                               "start_dialogue", "choose", "advance", "load", "reset"})},
+                {"name", str("Variable or dialogue name")}, {"value", {{"description", "Variable value (boolean, number or string)"}}},
+                {"effects", str("Effects, e.g. \"gold += 10; met_king = true\"")}, {"item", str("Item id")}, {"count", integer("Count (default 1)")},
+                {"quest", str("Quest id")}, {"objective", str("Objective id")}, {"node", str("Dialogue node to start at")},
+                {"option", integer("Dialogue option, from 1")}, {"kind", strEnum("load: data kind", {"items", "quests", "dialogue"})},
+                {"path", str("load: assets://... JSON file")}}),
+        [env](const Json& a) {
+            EditorContext& c = env->ctx();
+            auto* sp = c.engine().service<ScriptPlugin>();
+            if (!sp || !sp->scripts()) throw ToolError("Scripts are not enabled");
+            GameplayState& g = sp->scripts()->gameplay();
+            const std::string action = argStr(a, "action");
+            auto check = [](Status st) { if (!st) throw ToolError(st.error().message); };
+            const u32 count = static_cast<u32>(std::max(1.0, argNum(a, "count", 1.0)));
+            std::string done;
+            if (action == "set_var") {
+                const std::string n = argStr(a, "name");
+                if (n.empty()) throw ToolError("Give the variable's name");
+                const Json& v = a.contains("value") ? a["value"] : Json();
+                if (v.is_boolean()) g.vars().setBool(n, v.get<bool>());
+                else if (v.is_number()) g.vars().setNumber(n, v.get<double>());
+                else if (v.is_string()) g.vars().setString(n, v.get<std::string>());
+                else g.vars().erase(n);
+                done = "set " + n;
+            } else if (action == "apply") { check(g.vars().apply(argStr(a, "effects"))); done = "applied";
+            } else if (action == "give") {
+                const std::string id = argStr(a, "item");
+                if (!g.items().find(id)) throw ToolError("Unknown item '" + id + "' (load the items first)");
+                done = "gave " + std::to_string(g.inventory().add(id, count)) + " " + id;
+            } else if (action == "take") { done = "took " + std::to_string(g.inventory().remove(argStr(a, "item"), count));
+            } else if (action == "start_quest") { check(g.quests().start(argStr(a, "quest"))); done = "quest started";
+            } else if (action == "progress") { check(g.quests().progress(argStr(a, "quest"), argStr(a, "objective"), count)); done = "progressed";
+            } else if (action == "complete_quest") { check(g.quests().complete(argStr(a, "quest"))); done = "quest completed";
+            } else if (action == "start_dialogue") { check(g.startDialogue(argStr(a, "name"), argStr(a, "node"))); done = "dialogue started";
+            } else if (action == "choose" || action == "advance") {
+                DialogueRunner* r = g.dialogue();
+                if (!r || !r->active()) throw ToolError("No dialogue is playing");
+                if (action == "advance") check(r->advance());
+                else check(r->choose(static_cast<usize>(std::max(1.0, argNum(a, "option", 1.0)) - 1)));
+                done = action == "advance" ? "advanced" : "chosen";
+            } else if (action == "load") {
+                const std::string kind = argStr(a, "kind"), path = argStr(a, "path");
+                auto text = c.engine().vfs().readText(path);
+                if (!text) throw ToolError(path + ": " + text.error().message);
+                if (kind == "items") check(g.loadItems(text.value()));
+                else if (kind == "quests") check(g.loadQuests(text.value()));
+                else if (kind == "dialogue") check(g.loadDialogue(argStr(a, "name", "dialogue"), text.value()));
+                else throw ToolError("kind is items, quests or dialogue");
+                done = "loaded " + kind;
+            } else if (action == "reset") { g.reset(); done = "new game";
+            } else if (!action.empty()) throw ToolError("Unknown action " + action);
+            // The state, compact.
+            Json j = Json::object();
+            Json vars = Json::object();
+            for (const auto& [k, v] : g.vars().values()) {
+                if (v.type == GameValue::Type::Bool) vars[k] = v.boolean;
+                else if (v.type == GameValue::Type::Number) vars[k] = v.number;
+                else vars[k] = v.asString();
+            }
+            j["variables"] = vars;
+            Json bag = Json::array();
+            for (usize i = 0; i < g.inventory().size(); ++i)
+                if (!g.inventory().slot(i).empty()) bag.push_back({{"slot", i + 1}, {"item", g.inventory().slot(i).id}, {"count", g.inventory().slot(i).count}});
+            j["inventory"] = bag;
+            j["equipment"] = g.inventory().equipment();
+            Json quests = Json::array();
+            for (const QuestDef& q : g.questDatabase().quests()) {
+                Json objs = Json::array();
+                for (const QuestObjective& o : q.objectives)
+                    objs.push_back({{"id", o.id}, {"progress", g.quests().objectiveProgress(q.id, o.id)}, {"target", o.target}});
+                quests.push_back({{"id", q.id}, {"state", questStateName(g.quests().state(q.id))}, {"objectives", objs}});
+            }
+            j["quests"] = quests;
+            if (const DialogueRunner* r = g.dialogue(); r && r->active()) {
+                Json opts = Json::array();
+                for (const DialogueOption& o : r->options()) opts.push_back({{"text", o.text}, {"enabled", o.enabled}});
+                j["dialogue"] = {{"name", g.dialogueName()}, {"speaker", r->speaker()}, {"text", r->text()}, {"options", opts}};
+            }
+            j["items"] = g.items().size();
+            return ToolResult::json(j, done.empty() ? "state" : done);
+        });
 
     // ================================================================ reference
     add("lua_api", "Lua API reference",

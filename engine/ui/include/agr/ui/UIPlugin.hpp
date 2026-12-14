@@ -27,6 +27,8 @@ public:
     /// pixelWidth x pixelHeight; pointers are made relative to it.
     void setViewport(math::Vec4 windowRect, u32 pixelWidth, u32 pixelHeight);
     void clearViewport() { m_viewport.reset(); }
+    /// The rect given to setViewport (window coordinates), if any.
+    std::optional<math::Vec4> viewportRect() const { return m_viewport ? std::optional<math::Vec4>(m_viewport->rect) : std::nullopt; }
     /// Editor device preview: simulated safe-area insets in pixels of the view (none = the platform's).
     void setSafeAreaOverride(std::optional<math::Vec4> insets) { m_safeOverride = insets; }
 

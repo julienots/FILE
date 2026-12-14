@@ -753,6 +753,108 @@ Result<std::string> ScriptEngine::field(ecs::Entity e, const std::string& name) 
     return out;
 }
 
+namespace {
+
+nlohmann::json luaToJson(lua_State* L, int idx, int depth) {
+    idx = lua_absindex(L, idx);
+    switch (lua_type(L, idx)) {
+    case LUA_TNIL: return nullptr;
+    case LUA_TBOOLEAN: return lua_toboolean(L, idx) != 0;
+    case LUA_TNUMBER:
+        if (lua_isinteger(L, idx)) return static_cast<i64>(lua_tointeger(L, idx));
+        return lua_tonumber(L, idx);
+    case LUA_TSTRING: return std::string(lua_tostring(L, idx));
+    case LUA_TTABLE: {
+        if (depth <= 0) return "table";
+        const lua_Integer n = static_cast<lua_Integer>(lua_rawlen(L, idx));
+        if (n > 0) {
+            nlohmann::json a = nlohmann::json::array();
+            for (lua_Integer i = 1; i <= std::min<lua_Integer>(n, 64); ++i) {
+                lua_rawgeti(L, idx, i);
+                a.push_back(luaToJson(L, -1, depth - 1));
+                lua_pop(L, 1);
+            }
+            return a;
+        }
+        nlohmann::json o = nlohmann::json::object();
+        lua_pushnil(L);
+        int count = 0;
+        while (lua_next(L, idx) != 0) {
+            if (lua_type(L, -2) == LUA_TSTRING && count++ < 64) o[lua_tostring(L, -2)] = luaToJson(L, -1, depth - 1);
+            lua_pop(L, 1);
+        }
+        return o;
+    }
+    default: {
+        const char* t = luaL_tolstring(L, idx, nullptr);
+        std::string out = t ? t : "?";
+        lua_pop(L, 1);
+        return out;
+    }
+    }
+}
+
+bool jsonToLua(lua_State* L, const nlohmann::json& v, int depth) {
+    if (v.is_null()) lua_pushnil(L);
+    else if (v.is_boolean()) lua_pushboolean(L, v.get<bool>());
+    else if (v.is_number_integer()) lua_pushinteger(L, v.get<lua_Integer>());
+    else if (v.is_number()) lua_pushnumber(L, v.get<double>());
+    else if (v.is_string()) lua_pushstring(L, v.get<std::string>().c_str());
+    else if ((v.is_array() || v.is_object()) && depth > 0) {
+        lua_newtable(L);
+        if (v.is_array()) {
+            int i = 1;
+            for (const auto& x : v) {
+                if (!jsonToLua(L, x, depth - 1)) return false;
+                lua_rawseti(L, -2, i++);
+            }
+        } else {
+            for (auto it = v.begin(); it != v.end(); ++it) {
+                if (!jsonToLua(L, it.value(), depth - 1)) return false;
+                lua_setfield(L, -2, it.key().c_str());
+            }
+        }
+    } else return false;
+    return true;
+}
+
+} // namespace
+
+Result<nlohmann::json> ScriptEngine::fields(ecs::Entity e) {
+    auto it = m->instances.find(e.packed());
+    if (it == m->instances.end() || it->second.ref == LUA_NOREF) return makeError(Error::Code::NotFound, "no script instance (is the game running?)");
+    lua_State* L = m->L;
+    const int top = lua_gettop(L);
+    lua_rawgeti(L, LUA_REGISTRYINDEX, it->second.ref);
+    nlohmann::json out = nlohmann::json::object();
+    lua_pushnil(L);
+    while (lua_next(L, -2) != 0) {
+        if (lua_type(L, -2) == LUA_TSTRING) {
+            const std::string k = lua_tostring(L, -2);
+            if (k != "entity" && lua_type(L, -1) != LUA_TFUNCTION) out[k] = luaToJson(L, -1, 2);
+        }
+        lua_pop(L, 1);
+    }
+    lua_settop(L, top);
+    return out;
+}
+
+Status ScriptEngine::setField(ecs::Entity e, const std::string& name, const nlohmann::json& value) {
+    auto it = m->instances.find(e.packed());
+    if (it == m->instances.end() || it->second.ref == LUA_NOREF) return makeError(Error::Code::NotFound, "no script instance (is the game running?)");
+    if (name.empty() || name == "entity") return makeError(Error::Code::InvalidArgument, "this field cannot be set");
+    lua_State* L = m->L;
+    const int top = lua_gettop(L);
+    lua_rawgeti(L, LUA_REGISTRYINDEX, it->second.ref);
+    if (!jsonToLua(L, value, 2)) {
+        lua_settop(L, top);
+        return makeError(Error::Code::InvalidArgument, "values are booleans, numbers, strings, null or small arrays / objects");
+    }
+    lua_setfield(L, -2, name.c_str());
+    lua_settop(L, top);
+    return {};
+}
+
 ScriptStats ScriptEngine::stats() const {
     ScriptStats s = m->stats;
     s.instances = 0;
