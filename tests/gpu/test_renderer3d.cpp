@@ -16,6 +16,7 @@
 #include "agr/scene/Terrain.hpp"
 #include "agr/twod/Particles2D.hpp"
 #include "agr/render/Renderer.hpp"
+#include "agr/render/GIVolume.hpp"
 #include "agr/scene/DynamicMesh.hpp"
 #include "agr/render/ShaderLibrary.hpp"
 
@@ -2010,6 +2011,51 @@ TEST_CASE("probe global illumination: a white ball in a red room takes the room'
     // diffuseGI = 0: back to the white ambient.
     f.scene.registry().get<ReflectionProbeComponent>(probe).diffuseGI = 0.0f;
     f.frame();
+    const Rgba off = pixel(*gpu().device, kWidth / 2, kHeight / 2 + 10);
+    CHECK_MESSAGE(std::abs(int(off.r) - int(before.r)) < 12, int(off.r), " vs ", int(before.r));
+    CHECK(gpu().device->validationErrorCount() == 0);
+}
+
+TEST_CASE("GIVolume3D: a white ball in a red room lit by bounced light, buried probes skipped, off when disabled") {
+    Render3DFixture f;
+    f.camera({0, 0, 3.0f}, {0, 0, 0});
+    auto& env = f.darkEnvironment();
+    env.ambientIntensity = 1.0f;
+    env.ambientColor = {1, 1, 1, 1};  // white sky: without GI the ball stays neutral
+    const auto ball = f.mesh(PrimitiveMesh::Sphere, {0, 0, 0}, Vec3{1.2f}, {1, 1, 1, 1});
+    f.scene.registry().get<MeshRendererComponent>(ball).roughness = 1.0f;
+    for (const auto& [pos, size] : std::vector<std::pair<Vec3, Vec3>>{{{-4, 0, 0}, {0.5f, 8, 12}}, {{4, 0, 0}, {0.5f, 8, 12}}, {{0, 4, 0}, {8, 0.5f, 12}},
+                                                                     {{0, -4, 0}, {8, 0.5f, 12}}, {{0, 0, -5}, {8, 8, 0.5f}}})
+        f.mesh(PrimitiveMesh::Cube, pos, size, {1, 0.05f, 0.05f, 1});
+    f.settle();
+    const Rgba before = pixel(*gpu().device, kWidth / 2, kHeight / 2 + 10);
+    CHECK_MESSAGE(std::abs(int(before.r) - int(before.g)) < 20, int(before.r), " ", int(before.g));
+
+    const auto vol = f.scene.createEntity("GI");
+    auto& v = f.scene.registry().emplace<GIVolumeComponent>(vol);
+    v.size = {8, 8, 10};
+    v.probesX = 5, v.probesY = 5, v.probesZ = 5;
+    f.scene.updateTransforms();
+    GIVolumes gi(f.vfs, nullptr, &f.models, &f.materials, &f.environments);
+    f.renderer.setGIVolumes(&gi.volumes());
+    gi.update(f.scene, 0.016);
+    gi.waitIdle();
+    gi.update(f.scene, 0.016);
+    REQUIRE(gi.volumes().size() == 1);
+    f.frame();
+    CHECK(f.renderer.stats().giProbes == 125);
+    const Rgba lit = pixel(*gpu().device, kWidth / 2, kHeight / 2 + 10);
+    // Tinted by the red walls, and darker: the room hides most of the sky (only its open side
+    // lets light in, unlike the flat ambient which ignores the walls).
+    CHECK_MESSAGE(int(lit.r) > int(lit.g) + 25, int(lit.r), " ", int(lit.g), " ", int(lit.b));
+    CHECK_MESSAGE(int(lit.g) < int(before.g) - 20, int(lit.g), " vs ", int(before.g));
+    // The probes inside the walls (outer layer of the grid) are detected.
+    CHECK(f.scene.registry().get<GIVolumeComponent>(vol).buriedProbes > 0);
+    // Disabled: back to the white sky ambient.
+    f.scene.registry().get<GIVolumeComponent>(vol).enabled = false;
+    gi.update(f.scene, 0.016);
+    f.frame();
+    CHECK(f.renderer.stats().giProbes == 0);
     const Rgba off = pixel(*gpu().device, kWidth / 2, kHeight / 2 + 10);
     CHECK_MESSAGE(std::abs(int(off.r) - int(before.r)) < 12, int(off.r), " vs ", int(before.r));
     CHECK(gpu().device->validationErrorCount() == 0);

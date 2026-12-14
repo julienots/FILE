@@ -13,6 +13,7 @@
 #include "Shaders3D.inl"
 #include "agr/core/Log.hpp"
 #include "agr/render/Renderer.hpp"
+#include "agr/render/GIVolume.hpp"
 #include "agr/scene/DynamicMesh.hpp"
 
 namespace agr {
@@ -47,7 +48,10 @@ using detail::MaterialUniforms;
 namespace {
 
 constexpr u32 kSlotFrame = 0, kSlotMaterial = 1, kSlotLights = 2;
-constexpr u32 kSlotSkin = 3, kSlotShadowSkin = 2;  // SkinData: after the other blocks of each pipeline
+constexpr u32 kSlotGI = 3;
+// SkinData: after the other blocks of each pipeline (lit: Frame, Material, Light, GI, Skin;
+// shadow and outline: Frame, Material, Skin).
+constexpr u32 kSlotSkin = 4, kSlotShadowSkin = 2, kSlotOutlineSkin = 2;
 constexpr usize kPaletteBytes = kMaxSkinJoints * sizeof(math::Mat4);
 constexpr u32 kShadowUnit = 5, kEnvUnit = 6, kSplatUnit = 7, kSpotShadowUnit = 11, kDecalUnit = 12, kProbeUnit = 15;
 
@@ -146,7 +150,7 @@ Status Renderer::create3DPipelines() {
                     p.blend = rhi::BlendMode::Alpha;
                     p.depthWrite = false;
                 }
-                p.uniformBlocks = {"FrameData", "MaterialData", "LightData"};
+                p.uniformBlocks = {"FrameData", "MaterialData", "LightData", "GIData"};
                 if (skinned) p.uniformBlocks.push_back("SkinData");
                 p.samplers = litSamplers();
                 auto r = m_device.createPipeline(p);
@@ -164,7 +168,7 @@ Status Renderer::create3DPipelines() {
             p.layout = modelVertexLayout();
             p.instanceLayout = instanceLayout(true);
             p.cull = rhi::CullMode::Back;
-            p.uniformBlocks = {"FrameData", "MaterialData", "LightData"};
+            p.uniformBlocks = {"FrameData", "MaterialData", "LightData", "GIData"};
             p.samplers = litSamplers({"u_splatMap"});
             auto r = m_device.createPipeline(p);
             if (!r) return r.error();
@@ -1234,6 +1238,25 @@ void Renderer::collect3D(Scene& scene, const RenderView& rv, const Mat4& view, c
     gatherDecals(reg, frustum, camPos, lights);
     gatherProbes(reg, lights);
     m_lights3DOffset = pushUniforms(&lights, sizeof lights);
+    // Global illumination: the volume holding the camera, else the nearest one. The block is
+    // always pushed whole (the shader declares its full size); inactive when w = 0.
+    static detail::GIUniforms gi;  // 16 KB: kept off the stack; main thread only
+    std::memset(&gi, 0, sizeof gi);
+    if (m_giVolumes && !m_giVolumes->empty()) {
+        const GIPackedVolume* best = nullptr;
+        float bestDist = std::numeric_limits<float>::max();
+        for (const GIPackedVolume& v : *m_giVolumes) {
+            const Vec3 q = math::min(math::max(camPos, v.box.min), v.box.max);
+            const float d = math::lengthSquared(q - camPos);
+            if (d < bestDist) bestDist = d, best = &v;
+        }
+        if (best && best->data.size() >= 4) {
+            const usize n = std::min(best->data.size(), static_cast<usize>(4 + detail::kMaxGIProbes * 3));
+            std::memcpy(&gi, best->data.data(), n * sizeof(Vec4));
+            m_stats.giProbes = static_cast<u32>((n - 4) / 3);
+        }
+    }
+    m_giOffset = pushUniforms(&gi, sizeof gi);
 }
 
 void Renderer::gatherDecals(ecs::Registry& reg, const math::Frustum& frustum, Vec3 camPos, detail::LightUniforms& lights) {
@@ -1471,6 +1494,7 @@ void Renderer::drawMeshItems(const std::vector<MeshItem>& items, u32 firstInstan
     m_device.bindUniformBuffer(kSlotFrame, m_uniformBuffer, shadow ? shadowFrame : m_frameOffset, sizeof(FrameUniforms));
     if (!shadow) {
         m_device.bindUniformBuffer(kSlotLights, m_uniformBuffer, m_lights3DOffset, sizeof(LightUniforms));
+        m_device.bindUniformBuffer(kSlotGI, m_uniformBuffer, m_giOffset, sizeof(detail::GIUniforms));
         m_device.bindTexture(kShadowUnit, m_shadowsActive ? m_device.renderTargetDepthTexture(m_shadowTarget) : m_assets.whiteTexture());
         m_device.bindTexture(kEnvUnit, m_envTexture ? m_envTexture : m_assets.whiteTexture());
         m_device.bindTexture(kSpotShadowUnit,
@@ -1563,7 +1587,7 @@ void Renderer::drawOutlines(const std::vector<MeshItem>& items, u32 firstInstanc
             boundSkinned = skinned ? 1 : 0;
             boundMaterial = ~0u;
         }
-        if (skinned) m_device.bindUniformBuffer(kSlotSkin, m_uniformBuffer, first.skinOffset, kPaletteBytes);
+        if (skinned) m_device.bindUniformBuffer(kSlotOutlineSkin, m_uniformBuffer, first.skinOffset, kPaletteBytes);
         if (first.material != boundMaterial) {
             m_device.bindUniformBuffer(kSlotMaterial, m_uniformBuffer, m.uniformOffset, sizeof(MaterialUniforms));
             boundMaterial = first.material;
@@ -1724,6 +1748,7 @@ rhi::PipelineHandle Renderer::customPipeline(u32 index, u32 variant, bool skinne
             p.depthWrite = false;
         }
         p.uniformBlocks.push_back("LightData");
+        p.uniformBlocks.push_back("GIData");
         if (skinned) p.uniformBlocks.push_back("SkinData");
         std::vector<std::string> maps;
         for (u32 t = 0; t < cs.textureCount; ++t) maps.push_back(std::format("u_customMap{}", t));

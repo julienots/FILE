@@ -30,6 +30,8 @@ struct LightUniforms;
 }
 
 /// A camera independent of the scene (editor viewports, previews, split screen).
+struct GIPackedVolume;
+
 struct RenderView {
     math::Mat4 view = math::Mat4::identity();  ///< World -> view space (camera looks down -Z).
     math::Vec3 position{0.0f};
@@ -118,6 +120,7 @@ struct RenderStats {
     u32 lights = 0;          ///< Point / spot lights shading this frame.
     u32 decals = 0;          ///< Decals projected this frame (<= 16).
     u32 reflectionProbes = 0;  ///< Probes with a finished capture, used by this frame's shading.
+    u32 giProbes = 0;          ///< Probes of the global illumination grid lighting this frame (0: none).
     bool probeCapture = false; ///< A probe face was captured this frame.
     u32 meshBatches = 0;     ///< 3D draw calls (instanced batches) in the main pass.
     u32 outlineBatches = 0;  ///< Outline draw calls (instanced batches of outlined materials).
@@ -229,6 +232,9 @@ public:
     ShaderStatus shaderStatus(const std::string& uri);
     /// Sky images (Environment sky = Image). Without it, image skies fall back to the gradient.
     void setEnvironments(EnvironmentLibrary* environments) { m_environments = environments; }
+    /// Baked global illumination grids (GIVolumes::volumes()); the one holding the camera (else
+    /// the nearest) lights the view. Null = none.
+    void setGIVolumes(const std::vector<GIPackedVolume>* volumes) { m_giVolumes = volumes; }
     /// Re-captures every reflection probe (after static geometry changed; moved probes and
     /// probes in Always mode are re-captured on their own).
     void invalidateReflectionProbes() { ++m_probeEpoch; }
@@ -549,7 +555,8 @@ private:
     std::array<math::Vec4, kMaxCascades> m_cascadeViewports{};  // x, y, w, h in the atlas (bottom-left origin)
     bool m_shadowsActive = false;
     bool m_drawSky = false;
-    u32 m_frameOffset = 0, m_lights3DOffset = 0;
+    u32 m_frameOffset = 0, m_lights3DOffset = 0, m_giOffset = 0;
+    const std::vector<GIPackedVolume>* m_giVolumes = nullptr;
     std::array<rhi::TextureHandle, 3> m_decalTextures{};  ///< Decal images of this frame (units 12..14).
     // Reflection probes (ReflectionProbes.cpp): a second renderer captures one face per frame
     // into m_probeFaces; when 6 are done, a GPU pass prefilters them into the probe's atlas row.

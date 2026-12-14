@@ -42,6 +42,16 @@ layout(std140) uniform LightData {
     vec4 u_probeRow[8];      // atlas row
     vec4 u_probeAtlasInfo;   // tile width (uv), tile height (uv), levels
 };
+// Global illumination probe grid (GIVolume3D, baked on the CPU): L1 irradiance per probe,
+// E(n) = c0 + c1 n.x + c2 n.y + c3 n.z, packed in 3 vec4 (c0.rgb c1.r | c1.gb c2.rg | c2.b c3.rgb);
+// a negative c0.r marks a probe buried in geometry.
+layout(std140) uniform GIData {
+    vec4 u_giMin;    // grid min (world), w: 1 = active
+    vec4 u_giCell;   // distance between probes (world), w: intensity
+    vec4 u_giDims;   // probes per axis, w: normal bias
+    vec4 u_giMax;    // grid max (world)
+    vec4 u_giProbes[1008];
+};
 )";
 
 /// Shared: tone mapping and output encoding.
@@ -378,6 +388,44 @@ vec3 agrProbeRadiance(vec3 R, float roughness, vec3 fallback) {
     return mix(fallback, mix(c0, c1, lv - l0) * u_probeMax[best].w, bestW);
 }
 
+// Indirect diffuse light from the global illumination grid: trilinear blend of the 8 probes
+// around the point, skipping buried probes and favouring those in front of the surface (less
+// light leaking through thin walls); fades to `fallback` within half a cell outside the grid.
+// Same math as gi::ProbeGrid::irradiance on the CPU.
+vec3 agrGIIrradiance(vec3 N, vec3 fallback) {
+    if (u_giMin.w < 0.5) return fallback;
+    vec3 n = normalize(N);
+    vec3 p = v_worldPos + n * u_giDims.w;
+    vec3 outside = max(max(u_giMin.xyz - p, p - u_giMax.xyz), vec3(0.0));
+    float fade = clamp(1.0 - length(outside) / (0.5 * min(u_giCell.x, min(u_giCell.y, u_giCell.z))), 0.0, 1.0);
+    if (fade <= 0.0) return fallback;
+    vec3 dims = u_giDims.xyz;
+    vec3 g = clamp((p - u_giMin.xyz) / u_giCell.xyz, vec3(0.0), dims - 1.0);
+    vec3 i0 = min(floor(g), dims - 2.0);
+    vec3 t = clamp(g - i0, vec3(0.0), vec3(1.0));
+    vec3 acc = vec3(0.0);
+    float wsum = 0.0;
+    for (int k = 0; k < 8; ++k) {
+        vec3 d = vec3(float(k & 1), float((k >> 1) & 1), float((k >> 2) & 1));
+        vec3 c = i0 + d;
+        int i = int(c.x + dims.x * (c.y + dims.y * c.z) + 0.5) * 3;
+        vec4 a = u_giProbes[i];
+        if (a.x < 0.0) continue;
+        vec4 b = u_giProbes[i + 1];
+        vec4 e = u_giProbes[i + 2];
+        vec3 irr = max(a.xyz + vec3(a.w, b.x, b.y) * n.x + vec3(b.z, b.w, e.x) * n.y + e.yzw * n.z, vec3(0.0));
+        vec3 tw = mix(vec3(1.0) - t, t, d);
+        float w = tw.x * tw.y * tw.z;
+        vec3 toProbe = u_giMin.xyz + c * u_giCell.xyz - p;
+        float wrap = dot(toProbe, n) * inversesqrt(max(dot(toProbe, toProbe), 1e-8)) * 0.5 + 0.5;
+        w *= wrap * wrap + 0.05;
+        acc += irr * w;
+        wsum += w;
+    }
+    if (wsum < 1e-6) return fallback;
+    return mix(fallback, acc / wsum * u_giCell.w, fade);
+}
+
 // Indirect diffuse light from the reflection probes (their roughest level, along the normal, no
 // box projection): the ambient of the captured room instead of the sky's.
 vec3 agrProbeIrradiance(vec3 N, vec3 fallback) {
@@ -519,7 +567,7 @@ vec3 agrToonShade(vec3 albedo, vec3 N, vec3 V, float occlusion) {
     }
     // Flat ambient (hemisphere or image sky irradiance): no reflections, readable colors. It
     // mostly fills the shadow side: on the lit side the sun alone shows the true base color.
-    vec3 ambient = u_envParams.x > 0.5 ? agrEnvIrradiance(N) * u_groundColor.w : hemisphere(N);
+    vec3 ambient = agrGIIrradiance(N, u_envParams.x > 0.5 ? agrEnvIrradiance(N) * u_groundColor.w : hemisphere(N));
     color += albedo * ambient * occlusion * (1.0 - 0.7 * sunLit);
     if (u_toonShadow.w > 0.0) {
         float NoV = clamp(dot(N, V), 0.0, 1.0);
@@ -668,9 +716,9 @@ void main() {
     vec3 R = reflect(-V, N);
     if (u_envParams.x > 0.5) {  // image sky: SH irradiance + prefiltered reflections
         vec3 reflected = agrProbeRadiance(R, roughness, agrEnvRadiance(R, roughness) * u_groundColor.w);
-        color += (diffuseColor * agrProbeIrradiance(N, agrEnvIrradiance(N) * u_groundColor.w) + envSpecular * reflected) * occlusion;
+        color += (diffuseColor * agrProbeIrradiance(N, agrGIIrradiance(N, agrEnvIrradiance(N) * u_groundColor.w)) + envSpecular * reflected) * occlusion;
     } else {
-        color += (diffuseColor * agrProbeIrradiance(N, hemisphere(N)) + envSpecular * agrProbeRadiance(R, roughness, hemisphere(R))) * occlusion;
+        color += (diffuseColor * agrProbeIrradiance(N, agrGIIrradiance(N, hemisphere(N))) + envSpecular * agrProbeRadiance(R, roughness, hemisphere(R))) * occlusion;
     }
     color += emissive;
     if (u_fogColor.w > 0.5) {

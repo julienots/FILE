@@ -10,6 +10,8 @@
 
 namespace agr {
 
+class GIVolumes;
+
 /// Connects rendering to the engine. Register it statically before Engine::initialize():
 ///
 ///     engine.plugins().addStatic(std::make_unique<RenderPlugin>());
@@ -38,6 +40,8 @@ public:
     ParticleCurvesLibrary* particleCurves() const { return m_particleCurves.get(); }
     ShaderLibrary* shaders() const { return m_shaders.get(); }
     EnvironmentLibrary* environments() const { return m_environments.get(); }
+    /// Global illumination volumes of the scene (baked in the background).
+    GIVolumes* globalIllumination() const { return m_gi.get(); }
 
     /// Switches quality at runtime (settings menu). Returns the applied profile.
     GraphicsProfile applyProfile(Engine& engine, GraphicsTier tier);
@@ -60,6 +64,7 @@ private:
     std::unique_ptr<ShaderLibrary> m_shaders;
     std::unique_ptr<EnvironmentLibrary> m_environments;
     std::unique_ptr<Renderer> m_renderer;
+    std::unique_ptr<GIVolumes> m_gi;
     std::string m_screenshotUri;
     bool m_hotReload = false;
     f64 m_clock = 0.0;

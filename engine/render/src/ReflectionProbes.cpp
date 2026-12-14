@@ -156,6 +156,7 @@ void Renderer::updateReflectionProbes(Scene& scene) {
     m_probeRenderer->setMaterials(m_materials);
     m_probeRenderer->setShaders(m_shaders);
     m_probeRenderer->setEnvironments(m_environments);
+    m_probeRenderer->setGIVolumes(m_giVolumes);  // reflections show the bounced light too
     m_probeRenderer->setParticleCurves(m_particleCurves);
     m_probeRenderer->setTime(m_time);
 

@@ -80,6 +80,17 @@ struct LightUniforms {
 };
 static_assert(sizeof(LightUniforms) == 528 + 128 + 16 + 32 + 384 + 96 + kMaxDecals * (64 + 48) + kMaxProbes * 64 + 16);
 
+// Global illumination grid (GIData block): header + 3 vec4 per probe (see Shaders3D.inl).
+inline constexpr u32 kMaxGIProbes = 336;
+struct GIUniforms {
+    math::Vec4 min;    // grid min, w: 1 = active
+    math::Vec4 cell;   // probe spacing, w: intensity
+    math::Vec4 dims;   // probes per axis, w: normal bias
+    math::Vec4 max;    // grid max
+    math::Vec4 probes[kMaxGIProbes * 3];
+};
+static_assert(sizeof(GIUniforms) == 64 + kMaxGIProbes * 48 && sizeof(GIUniforms) <= 16384);
+
 inline float srgbToLinear(float c) {
     c = c < 0.0f ? 0.0f : (c > 1.0f ? 1.0f : c);
     return c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f);

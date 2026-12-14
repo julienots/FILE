@@ -8,6 +8,8 @@ agr_add_module(render
         src/Renderer3D.cpp
         src/OcclusionBuffer.cpp
         src/ReflectionProbes.cpp
+        src/GIBake.cpp
+        src/GIVolume.cpp
         src/Skin2D.cpp
         src/Shapes2D.cpp
         src/ParticleCurves.cpp

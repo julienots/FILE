@@ -1,4 +1,5 @@
 #include "agr/render/RenderPlugin.hpp"
+#include "agr/render/GIVolume.hpp"
 
 #include "agr/core/Platform.hpp"
 #include "agr/render/RenderComponents.hpp"
@@ -74,6 +75,7 @@ Status RenderPlugin::onLoad(Engine& engine) {
     engine.registerService<ShaderLibrary>(m_shaders.get());
     m_environments = std::make_unique<EnvironmentLibrary>(engine.vfs(), engine.jobs(), m_device.get());
     engine.registerService<EnvironmentLibrary>(m_environments.get());
+    m_gi = std::make_unique<GIVolumes>(engine.vfs(), &engine.jobs(), m_models.get(), m_materials.get(), m_environments.get());
 
     if (m_device) {
         m_renderer = std::make_unique<Renderer>(*m_device, *m_assets);
@@ -83,6 +85,7 @@ Status RenderPlugin::onLoad(Engine& engine) {
         m_renderer->setParticleCurves(m_particleCurves.get());
         m_renderer->setShaders(m_shaders.get());
         m_renderer->setEnvironments(m_environments.get());
+        m_renderer->setGIVolumes(&m_gi->volumes());
         if (Status s = m_renderer->initialize(); !s) {
             m_renderer.reset();
             return s;
@@ -133,7 +136,7 @@ void RenderPlugin::setHotReload(bool enabled, f64 intervalSeconds) {
     m_hotReloadInterval = intervalSeconds > 0.05 ? intervalSeconds : 0.05;
 }
 
-void RenderPlugin::onUpdate(Engine&, const FrameTime& time) {
+void RenderPlugin::onUpdate(Engine& engine, const FrameTime& time) {
     if (!m_assets) return;
     m_clock += time.unscaledDeltaSeconds;  // water keeps moving in the editor too
     if (m_renderer) m_renderer->setTime(m_clock);
@@ -153,6 +156,7 @@ void RenderPlugin::onUpdate(Engine&, const FrameTime& time) {
     m_assets->update();
     m_models->update();
     m_environments->update();
+    if (m_gi) m_gi->update(engine.scene(), time.unscaledDeltaSeconds);
 }
 
 void RenderPlugin::onRender(Engine& engine, const FrameTime&) {
@@ -189,6 +193,7 @@ void RenderPlugin::onUnload(Engine& engine) {
     engine.registerService<ParticleCurvesLibrary>(nullptr);
     engine.registerService<ShaderLibrary>(nullptr);
     m_renderer.reset();
+    m_gi.reset();  // joins a running bake (it reads the libraries)
     m_models.reset();  // before the device: owns GPU buffers
     m_environments.reset();
     m_materials.reset();
