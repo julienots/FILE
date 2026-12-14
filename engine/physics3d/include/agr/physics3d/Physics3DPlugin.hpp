@@ -1,4 +1,5 @@
 #pragma once
+#include "agr/physics3d/Destruction3D.hpp"
 #include "agr/physics3d/Physics3DWorld.hpp"
 #include "agr/runtime/LineOfSight.hpp"
 #include "agr/runtime/Plugin.hpp"
@@ -24,7 +25,8 @@ public:
 
 private:
     std::unique_ptr<Physics3DWorld> m_world;
-    LineOfSightService m_lineOfSight;  // audio occlusion
+    LineOfSightService m_lineOfSight;
+    Destruction3DSystem m_destruction;  // audio occlusion
 };
 
 /// One fixed step of every Traversal3D character (before Physics3DWorld::step): reads its inputs,

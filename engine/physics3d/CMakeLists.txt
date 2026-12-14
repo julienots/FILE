@@ -5,6 +5,7 @@ agr_add_module(physics3d
         src/Physics3DPlugin.cpp
         src/Traversal3D.cpp
         src/Fracture.cpp
+        src/Destruction3D.cpp
     PUBLIC_DEPS
         agr::runtime
     PRIVATE_DEPS

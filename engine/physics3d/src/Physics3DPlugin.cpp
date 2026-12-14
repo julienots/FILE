@@ -7,6 +7,7 @@
 #include "agr/assets/Model.hpp"
 #include "agr/physics3d/Physics3DComponents.hpp"
 #include "agr/physics3d/Traversal3D.hpp"
+#include "agr/physics3d/Destruction3D.hpp"
 #include "agr/render/RenderComponents.hpp"
 #include "agr/runtime/Input.hpp"
 #include "agr/runtime/InputActions.hpp"
@@ -64,6 +65,7 @@ bool probeGround3D(Physics3DWorld& world, Scene& scene, math::Vec3 origin, float
 Status Physics3DPlugin::onLoad(Engine& engine) {
     registerPhysics3DComponents();
     registerTraversal3DComponent();
+    registerDestruction3DComponents();
     m_world = std::make_unique<Physics3DWorld>();
     m_world->setJobSystem(&engine.jobs());
     // Mesh / Convex colliders: geometry imported from the model files (glTF, OBJ, FBX), cached.
@@ -252,8 +254,13 @@ void stepTraversalCharacters3D(Physics3DWorld& world, Scene& scene, float dt) {
 
 void Physics3DPlugin::onFixedUpdate(Engine& engine, const FrameTime& time) {
     // The world creates the characters on its first step; the motor drives them from then on.
-    stepTraversalCharacters3D(*m_world, engine.scene(), static_cast<float>(time.fixedDeltaSeconds));
-    m_world->step(engine.scene(), static_cast<float>(time.fixedDeltaSeconds));
+    const float dt = static_cast<float>(time.fixedDeltaSeconds);
+    std::vector<Destruction3DEvent> broke;
+    m_destruction.beforeStep(engine.scene(), *m_world, dt, broke);
+    stepTraversalCharacters3D(*m_world, engine.scene(), dt);
+    m_world->step(engine.scene(), dt);
+    m_destruction.afterStep(engine.scene(), *m_world, m_world->events(), broke);
+    for (const Destruction3DEvent& e : broke) engine.events().publish(e);
     for (const Collision3DEvent& e : m_world->events()) engine.events().publish(e);
     for (const JointBreak3DEvent& e : m_world->jointBreaks()) engine.events().publish(e);
 }
