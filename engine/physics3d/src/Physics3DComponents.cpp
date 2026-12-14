@@ -1,4 +1,5 @@
 #include "agr/physics3d/Physics3DComponents.hpp"
+#include "agr/physics3d/Combat3D.hpp"
 #include "agr/physics3d/Destruction3D.hpp"
 #include "agr/physics3d/Ragdoll3D.hpp"
 #include "agr/physics3d/Traversal3D.hpp"
@@ -12,6 +13,7 @@ void registerPhysics3DComponents() {
     registerTraversal3DComponent();
     registerDestruction3DComponents();
     registerRagdoll3DComponents();
+    registerCombat3DComponents();
     auto& reg = ComponentRegistry::instance();
     if (reg.find<RigidBodyComponent>()) return;
     reg.add<RigidBodyComponent>("RigidBody")

@@ -101,6 +101,9 @@ enum class ScriptDebugAction : u8 {
 /// that raises an error is reported once (file:line and entity) and paused until
 /// its file changes. Scripts reload live when their file changes: instances keep
 /// their fields and use the new functions.
+class GameplayState;
+struct Damage3DEvent;
+
 class ScriptEngine {
 public:
     explicit ScriptEngine(VirtualFileSystem& vfs);
@@ -196,6 +199,12 @@ public:
     Result<std::string> field(ecs::Entity e, const std::string& name);
 
     ScriptStats stats() const;
+
+    /// Game progression shared by every script (agr.vars, agr.inventory, agr.dialogue, agr.quests).
+    GameplayState& gameplay();
+    /// Combat3D / Hitbox3D / agr.combat hits: onDamaged(amount, attacker, killed) on the target's
+    /// script, onHit(target, amount, killed) on the attacker's, onDeath(attacker) when it killed.
+    void dispatchDamage(Scene& scene, const Damage3DEvent& event);
 
     // ---- debugger
     /// Called (blocking, on the thread running the scripts) when a script stops on a

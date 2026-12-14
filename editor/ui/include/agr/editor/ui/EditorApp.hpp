@@ -123,6 +123,7 @@ private:
     MobileBudgetPanel m_mobileBudget;
     ProcGenPanel m_procGen;
     ControlRigPanel m_controlRig;
+    GameplayPanel m_gameplay;
     McpPanel m_mcp;
     /// Screenshots asked by an MCP client, taken after the frame they need has been rendered.
     struct McpShot {

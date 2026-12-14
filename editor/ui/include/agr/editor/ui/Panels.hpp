@@ -43,6 +43,10 @@ struct ImGuiWindow;  // imgui_internal.h
 
 struct SDL_Process;
 
+namespace agr {
+class GameplayState;
+}
+
 namespace agr::editor {
 
 class HierarchyPanel {
@@ -831,6 +835,30 @@ private:
     int m_head = 0;
     u64 m_entityKey = 0;
     std::string m_report;
+};
+
+/// "Progression du jeu" (GameplayPanel.cpp): the scripts' GameplayState live (variables,
+/// inventory, quests, dialogues): loads the data files, edits, gives items, plays dialogues.
+class GameplayPanel {
+public:
+    void draw(EditorShared& s);
+    /// Opens a tab on the next draw: 0 variables, 1 inventory, 2 quests, 3 dialogue (-1: none).
+    int selectTab = -1;
+
+private:
+    GameplayState* state(EditorShared& s);
+    void load(EditorShared& s, GameplayState& g, int kind);  // 0 items, 1 quests, 2 dialogue
+    char m_itemsUri[256] = "assets://data/items.json";
+    char m_questsUri[256] = "assets://data/quests.json";
+    char m_dialogueUri[256] = "assets://data/dialogue.json";
+    char m_dialogueName[64] = "intro";
+    char m_varName[64] = {};
+    char m_varValue[128] = {};
+    char m_effects[256] = {};
+    int m_itemIndex = 0;
+    int m_count = 1;
+    std::string m_status;
+    bool m_statusError = false;
 };
 
 /// "Serveur MCP (IA)" (McpPanel.cpp): the Model Context Protocol server that lets Claude, ChatGPT

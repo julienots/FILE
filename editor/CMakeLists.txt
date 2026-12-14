@@ -56,6 +56,7 @@ add_library(agr_editor_ui STATIC
     ui/src/ProcGenPanel.cpp
     ui/src/McpPanel.cpp
     ui/src/ControlRigPanel.cpp
+    ui/src/GameplayPanel.cpp
     ui/src/Theme.cpp
     ui/src/ImGuiRenderer.cpp
     ui/src/HierarchyPanel.cpp

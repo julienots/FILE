@@ -4,6 +4,7 @@ agr_add_module(runtime
         src/Inventory.cpp
         src/Dialogue.cpp
         src/Quest.cpp
+        src/GameplayState.cpp
         src/EngineConfig.cpp
         src/Input.cpp
         src/Gestures.cpp

@@ -30,6 +30,8 @@
 #include "agr/render/ModelLibrary.hpp"
 #include "agr/navigation/NavigationPlugin.hpp"
 #include "agr/physics3d/Physics3DPlugin.hpp"
+#include "agr/runtime/GameplayState.hpp"
+#include "agr/script/ScriptEngine.hpp"
 #include "agr/script/ScriptPlugin.hpp"
 #include "agr/render/Skin2D.hpp"
 #include "agr/editor/ParticlePresets.hpp"
@@ -784,6 +786,7 @@ void EditorApp::drawEditor(const FrameTime& time) {
     m_mobileBudget.draw(*m_shared);
     m_procGen.draw(*m_shared);
     m_controlRig.draw(*m_shared);
+    m_gameplay.draw(*m_shared);
     m_mcp.draw(*m_shared);
     if (m_mcp.settingsChanged) {
         m_mcp.settingsChanged = false;
@@ -993,6 +996,7 @@ void EditorApp::drawMenuBar() {
         ImGui::MenuItem("Budget mobile", nullptr, &m_shared->showMobileBudget);
         ImGui::MenuItem("Génération procédurale", nullptr, &m_shared->showProcGen);
         ImGui::MenuItem("Control rig", nullptr, &m_shared->showControlRig);
+        ImGui::MenuItem("Progression du jeu", nullptr, &m_shared->showGameplay);
         ImGui::MenuItem("Serveur MCP (IA)", nullptr, &m_shared->showMcp);
         ImGui::MenuItem("Réseau (profileur)", nullptr, &m_shared->showNetwork);
         ImGui::MenuItem("Débogueur de scripts", nullptr, &m_shared->showScriptDebugger);
@@ -2556,7 +2560,58 @@ void EditorApp::smokeTest(const FrameTime&) {
             m_mcp.requireToken = false;
             m_shared->showMcp = false;
             break;
-        case 330: {
+        case 330: {  // game progression: items, quests and a dialogue loaded and driven like a script would
+            auto* sp = m_engine->service<ScriptPlugin>();
+            check(sp && sp->scripts(), "the script engine is there");
+            if (!sp || !sp->scripts()) break;
+            GameplayState& g = sp->scripts()->gameplay();
+            check(static_cast<bool>(g.loadItems(R"json({"format": "agr.items", "version": 1, "items": [
+                {"id": "potion", "name": "Potion de soin", "type": "consommable", "maxStack": 10, "weight": 0.3, "value": 12},
+                {"id": "sword", "name": "Épée de fer", "type": "arme", "slot": "weapon", "weight": 3.5, "value": 80},
+                {"id": "pelt", "name": "Peau de loup", "type": "ressource", "maxStack": 20, "weight": 0.8, "value": 6}]})json")), "items load");
+            check(static_cast<bool>(g.loadQuests(R"json({"format": "agr.quests", "version": 1, "quests": [
+                {"id": "wolves", "title": "Les loups de la lisière", "rewards": "gold += 50",
+                 "objectives": [{"id": "kill", "text": "Chasser 3 loups", "kind": "counter", "target": 3},
+                                {"id": "pelt", "text": "Garder une peau", "optional": true}]},
+                {"id": "smith", "title": "Le forgeron", "prerequisites": "gold >= 100",
+                 "objectives": [{"id": "talk", "text": "Parler au forgeron"}]}]})json")), "quests load");
+            check(static_cast<bool>(g.loadDialogue("forgeron", R"json({"format": "agr.dialogue", "version": 1, "start": "hi", "nodes": [
+                {"id": "hi", "type": "choice", "speaker": "Forgeron", "text": "Une lame pour la forêt ? Trente pièces, pas une de moins.", "choices": [
+                    {"text": "Acheter l'épée (30 pièces)", "condition": "gold >= 30", "effects": "gold -= 30", "next": "bye"},
+                    {"text": "Montrer la peau de loup", "condition": "has_pelt", "next": "bye"},
+                    {"text": "Partir", "next": "bye"}]},
+                {"id": "bye", "type": "end"}]})json")), "dialogue loads");
+            g.vars().setNumber("gold", 45);
+            g.vars().setBool("met_smith", true);
+            g.inventory().add("potion", 3);
+            g.inventory().add("pelt", 2);
+            g.inventory().add("sword");
+            check(static_cast<bool>(g.inventory().equip(2)), "the sword is equipped");
+            check(static_cast<bool>(g.quests().start("wolves")), "a quest starts");
+            check(static_cast<bool>(g.quests().progress("wolves", "kill", 2)), "an objective progresses");
+            check(g.quests().objectiveProgress("wolves", "kill") == 2, "progress is kept");
+            check(static_cast<bool>(g.startDialogue("forgeron")), "the dialogue starts");
+            check(g.dialogue() && g.dialogue()->options().size() == 3 && !g.dialogue()->options()[1].enabled, "choices show their conditions");
+            m_shared->showGameplay = true;
+            m_gameplay.selectTab = 2;
+            break;
+        }
+        case 333: captureNextFrame((fs::path(m_options.smokeTestDir) / "editor_gameplay_quests.png").string()); break;
+        case 334: m_gameplay.selectTab = 3; break;
+        case 337: captureNextFrame((fs::path(m_options.smokeTestDir) / "editor_gameplay_dialogue.png").string()); break;
+        case 338: {
+            auto* sp = m_engine->service<ScriptPlugin>();
+            GameplayState& g = sp->scripts()->gameplay();
+            (void)g.dialogue()->choose(0);
+            check(g.vars().getNumber("gold") == 15.0, "choosing applies the choice's effects");
+            (void)g.quests().progress("wolves", "kill", 1);
+            check(g.quests().state("wolves") == QuestState::Completed && g.vars().getNumber("gold") == 65.0, "the quest completes and rewards");
+            g.reset();
+            check(g.inventory().count("potion") == 0 && g.items().size() == 3, "a new game keeps the data");
+            m_shared->showGameplay = false;
+            break;
+        }
+        case 340: {
             const rhi::Device* device = m_shared->device();
             check(device && device->validationErrorCount() == 0, "no graphics API validation error");
             m_exitCode = m_failures.empty() ? 0 : 1;

@@ -1106,6 +1106,7 @@ void openAgrLibrary(lua_State* L) {
     openNetBindings(L);
     openSocketBindings(L);
     openProcgenBindings(L);
+    openGameplayBindings(L);
     openRuntimeBindings(L);  // last: its Lua prelude uses the other bindings
 }
 

@@ -189,6 +189,7 @@ InputMap InputMap::defaults() {
     m.actions.push_back(button("dash", {keyBinding(Key::F), east}));
     m.actions.push_back(button("grapple", {keyBinding(Key::E), rightClick, rb}));
     m.actions.push_back(button("descend", {keyBinding(Key::C), lb}));
+    m.actions.push_back(button("attack", {click, keyBinding(Key::J), west}));
     return m;
 }
 

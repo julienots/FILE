@@ -31,6 +31,8 @@ add_executable(agr_tests
     test_fracture.cpp
     test_destruction.cpp
     test_ragdoll.cpp
+    test_combat.cpp
+    test_script_gameplay.cpp
     test_audio.cpp
     test_ui.cpp
     test_animation.cpp

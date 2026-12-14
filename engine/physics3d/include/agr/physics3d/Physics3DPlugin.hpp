@@ -1,4 +1,5 @@
 #pragma once
+#include "agr/physics3d/Combat3D.hpp"
 #include "agr/physics3d/Destruction3D.hpp"
 #include "agr/physics3d/Physics3DWorld.hpp"
 #include "agr/runtime/LineOfSight.hpp"
@@ -26,7 +27,10 @@ public:
 private:
     std::unique_ptr<Physics3DWorld> m_world;
     LineOfSightService m_lineOfSight;
-    Destruction3DSystem m_destruction;  // audio occlusion
+    Destruction3DSystem m_destruction;
+    Combat3DSystem m_combat;
+    float m_hitstopLeft = 0.0f;     // real seconds of hitstop slow motion left
+    f64 m_savedTimeScale = 1.0;  // audio occlusion
 };
 
 /// One fixed step of every Traversal3D character (before Physics3DWorld::step): reads its inputs,

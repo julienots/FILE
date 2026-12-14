@@ -3,6 +3,7 @@ agr_add_module(script
         src/ScriptComponent.cpp
         src/Rewind.cpp
         src/ScriptProcgen.cpp
+        src/ScriptGameplay.cpp
         src/ScriptEngine.cpp
         src/TypeCheck.cpp
         src/ScriptDebugger.cpp

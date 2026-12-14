@@ -7,6 +7,7 @@ agr_add_module(physics3d
         src/Fracture.cpp
         src/Destruction3D.cpp
         src/Ragdoll3D.cpp
+        src/Combat3D.cpp
     PUBLIC_DEPS
         agr::runtime
     PRIVATE_DEPS

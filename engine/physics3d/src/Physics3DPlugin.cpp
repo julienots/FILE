@@ -3,6 +3,7 @@
 #include <mutex>
 #include <unordered_map>
 
+#include "agr/animation/AnimationPlugin.hpp"
 #include "agr/animation/ControlRig3D.hpp"
 #include "agr/assets/Model.hpp"
 #include "agr/physics3d/Physics3DComponents.hpp"
@@ -111,6 +112,8 @@ void Physics3DPlugin::onUnload(Engine& engine) {
     engine.registerService<LineOfSightService>(nullptr);
     setControlRigGroundQuery("physics3d", {});
     setPostAnimationPass("physics3d.ragdoll", {});
+    if (m_hitstopLeft > 0.0f) engine.setTimeScale(m_savedTimeScale);
+    m_hitstopLeft = 0.0f;
     m_world.reset();  // detaches from engine.jobs() before the engine shuts it down
 }
 
@@ -147,7 +150,13 @@ bool actionDown(const InputActions& a, const Input& in, const char* name, std::i
 } // namespace
 
 void Physics3DPlugin::onUpdate(Engine& engine, const FrameTime& time) {
-    (void)time;
+    if (m_hitstopLeft > 0.0f) {
+        m_hitstopLeft -= static_cast<float>(time.unscaledDeltaSeconds);
+        if (m_hitstopLeft <= 0.0f) {
+            m_hitstopLeft = 0.0f;
+            engine.setTimeScale(m_savedTimeScale);
+        }
+    }
     // Read the player's input every frame and latch the presses, so a tap shorter than a fixed
     // step is not lost.
     Scene& scene = engine.scene();
@@ -181,6 +190,11 @@ void Physics3DPlugin::onUpdate(Engine& engine, const FrameTime& time) {
             }
         }
         latchTraversalInput3D(t.state, t.inputJump, t.inputDash, t.inputGrapple);
+    });
+    reg.view<Combat3DComponent>().each([&](ecs::Entity e, Combat3DComponent& c) {
+        if (!c.autoInput || c.action.empty() || !scene.isActiveInHierarchy(e)) return;
+        const InputActions& a = engine.actions();
+        if (a.has(c.action) && a.pressed(c.action)) c.state.pressLatched = true;
     });
 }
 
@@ -262,6 +276,17 @@ void Physics3DPlugin::onFixedUpdate(Engine& engine, const FrameTime& time) {
     std::vector<Destruction3DEvent> broke;
     m_destruction.beforeStep(engine.scene(), *m_world, dt, broke);
     stepTraversalCharacters3D(*m_world, engine.scene(), dt);
+    {
+        auto* anim = engine.service<AnimationPlugin>();
+        m_combat.step(engine.scene(), *m_world, anim ? &anim->animation() : nullptr, dt);
+        for (const Damage3DEvent& e : m_combat.takeEvents()) engine.events().publish(e);
+        if (const float stop = m_combat.takeHitstop(); stop > 0.0f) {
+            constexpr f64 kHitstopScale = 0.05;
+            if (m_hitstopLeft <= 0.0f) m_savedTimeScale = time.timeScale;
+            m_hitstopLeft = std::max(m_hitstopLeft, stop);
+            engine.setTimeScale(kHitstopScale);
+        }
+    }
     stepRagdolls3D(engine.scene(), *m_world, dt);
     m_world->step(engine.scene(), dt);
     m_destruction.afterStep(engine.scene(), *m_world, m_world->events(), broke);

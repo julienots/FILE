@@ -2,7 +2,7 @@
 
 Produite par `agr_editor --api-reference docs/API.md` à partir du moteur lui-même : la liste est toujours celle du code. Guides : [SCRIPTING.md](SCRIPTING.md), [ARCHITECTURE.md](ARCHITECTURE.md).
 
-## Composants (91, 938 champs)
+## Composants (94, 990 champs)
 
 **2D** : [Bone2D](#Bone2D), [ChainIK2D](#ChainIK2D), [Light2D](#Light2D), [LightOccluder2D](#LightOccluder2D), [Line2D](#Line2D), [Parallax](#Parallax), [ParticleEmitter2D](#ParticleEmitter2D), [Polygon2D](#Polygon2D), [Skeleton2D](#Skeleton2D), [Skin2D](#Skin2D), [SpriteAnimator](#SpriteAnimator), [Tilemap](#Tilemap), [TwoBoneIK2D](#TwoBoneIK2D)
 
@@ -17,6 +17,8 @@ Produite par `agr_editor --api-reference docs/API.md` à partir du moteur lui-m�
 **Core** : [Name](#Name), [State](#State), [Transform](#Transform)
 
 **Effects** : [ParticleAttractor](#ParticleAttractor), [ParticleCollider](#ParticleCollider), [Trail](#Trail)
+
+**Gameplay** : [Combat3D](#Combat3D), [Health3D](#Health3D), [Hitbox3D](#Hitbox3D)
 
 **Navigation** : [NavAgent](#NavAgent), [NavArea](#NavArea), [NavLink](#NavLink), [NavObstacle](#NavObstacle), [NavRegion2D](#NavRegion2D), [NavigationSettings](#NavigationSettings)
 
@@ -573,6 +575,85 @@ Ribbon left behind the entity as it moves (projectiles, swords, dashes).
 | `sortingLayer` | int |  |
 | `orderInLayer` | int |  |
 | `maxPoints` | uint | plage 2 .. 4096 |
+
+### Combat3D
+
+Melee combos: buffered presses, windup / active / recovery, lunge, knockback, finisher and hitstop.
+
+*Gameplay*
+
+| Champ | Type | Détails |
+|---|---|---|
+| `combo` | string | Steps "name damage", comma separated; the last one is the finisher |
+| `action` | string | Input action that attacks |
+| `autoInput` | bool | Reads the action (player); off for AI, which sets attack |
+| `windup` | float | plage 0 .. 2 |
+| `active` | float | s the hit sphere is live ; plage 0 .. 2 |
+| `recovery` | float | plage 0 .. 2 |
+| `comboWindow` | float | s after a swing to chain the next step ; plage 0 .. 3 |
+| `inputBuffer` | float | s an early press stays queued ; plage 0 .. 1 |
+| `reach` | float | plage 0 .. 20 |
+| `radius` | float | plage 0.01 .. 20 |
+| `height` | float | plage -10 .. 10 |
+| `knockback` | float | plage 0 .. 100 |
+| `launch` | float | m/s upward on the finisher ; plage 0 .. 100 |
+| `finisherScale` | float | plage 0 .. 10 |
+| `lunge` | float | plage 0 .. 30 |
+| `lockMovement` | bool |  |
+| `hitstop` | float | s of slow motion when a hit lands ; plage 0 .. 1 |
+| `layerMask` | uint |  |
+| `animTrigger` | string |  |
+| `stepParameter` | string |  |
+| `attack` | bool | Scripts: press attack once (non enregistré) |
+| `step` | int |  (non enregistré) (lecture seule) |
+| `phase` | enum | valeurs : `Idle`, `Windup`, `Active`, `Recovery` (non enregistré) (lecture seule) |
+| `hitsLanded` | int |  (non enregistré) (lecture seule) |
+
+### Health3D
+
+Hit points: damage from Combat3D, Hitbox3D and scripts, i-frames, armor, stagger, knockback and death.
+
+*Gameplay*
+
+| Champ | Type | Détails |
+|---|---|---|
+| `maxHealth` | float | plage 0 .. 100000 |
+| `team` | int | Same non-zero team = no friendly fire |
+| `armor` | float | Flat damage removed from every hit ; plage 0 .. 10000 |
+| `damageScale` | float | plage 0 .. 10 |
+| `invulnerableAfterHit` | float | s of i-frames after a hit ; plage 0 .. 10 |
+| `poise` | float | A hit of at least this much staggers (0 = every hit) ; plage 0 .. 10000 |
+| `staggerTime` | float | plage 0 .. 5 |
+| `knockbackScale` | float | 0 = immovable ; plage 0 .. 10 |
+| `regenPerSecond` | float | plage 0 .. 1000 |
+| `regenDelay` | float | plage 0 .. 60 |
+| `onDeath` | enum | valeurs : `None`, `Deactivate`, `Ragdoll`, `Destroy` |
+| `health` | float |  (non enregistré) |
+| `dead` | bool |  (non enregistré) (lecture seule) |
+| `invulnerable` | float | s of i-frames left (non enregistré) |
+| `stagger` | float |  (non enregistré) (lecture seule) |
+| `lastDamage` | float |  (non enregistré) (lecture seule) |
+| `lastAttacker` | entity |  (non enregistré) (lecture seule) |
+
+### Hitbox3D
+
+Damage volume (trap, weapon, projectile): hurts what overlaps its sphere, again every rehit seconds.
+
+*Gameplay*
+
+| Champ | Type | Détails |
+|---|---|---|
+| `active` | bool |  |
+| `radius` | float | plage 0.01 .. 100 |
+| `offset` | vec3 |  |
+| `damage` | float | plage 0 .. 100000 |
+| `knockback` | float | plage 0 .. 100 |
+| `launch` | float | plage 0 .. 100 |
+| `team` | int |  |
+| `rehit` | float | s before the same target is hurt again; 0 = once ; plage 0 .. 60 |
+| `destroyOnHit` | bool | Projectile: removed after its first hit |
+| `owner` | entity | Credited attacker, never hit |
+| `layerMask` | uint |  |
 
 ### NavAgent
 
@@ -1777,15 +1858,17 @@ Help text shown near the pointer when it rests on the element.
 
 Modules de `agr` (et leurs fonctions), puis les méthodes d'entité (`e:nom(...)`). Détails et exemples : [SCRIPTING.md](SCRIPTING.md).
 
-302 fonctions.
+350 fonctions.
 
 - `agr.after`
 - **`agr.audio`** : `addBusEffect`, `busEffectCount`, `busMuted`, `busParent`, `busVolume`, `clearBusEffects`, `createBus`, `generator`, `isPlaying`, `isRecording`, `play`, `push`, `queued`, `recordingLevel`, `setBusEffect`, `setBusMuted`, `setBusParent`, `setBusVolume`, `setPitch`, `setVolume`, `spectrum`, `startMicrophone`, `startRecording`, `stop`, `stopMicrophone`, `stopRecording`
 - **`agr.base64`** : `decode`, `encode`
 - **`agr.camera`** : `ray`, `screenToWorld`, `worldToScreen`
 - `agr.clone`
+- **`agr.combat`** : `damage`, `heal`, `health`, `isDead`
 - **`agr.crypto`** : `decrypt`, `deriveKey`, `encrypt`, `hmac`, `randomBytes`
 - **`agr.device`** : `canVibrate`, `isMobile`, `platform`, `safeArea`, `vibrate`
+- **`agr.dialogue`** : `active`, `advance`, `choose`, `current`, `load`, `showDisabled`, `start`, `state`, `stop`
 - `agr.error`
 - **`agr.events`** : `emit`, `off`, `on`
 - `agr.every`
@@ -1793,13 +1876,16 @@ Modules de `agr` (et leurs fonctions), puis les méthodes d'entité (`e:nom(...)
 - `agr.find`
 - **`agr.fx`** : `burst`, `fade`, `flash`, `hitStop`, `popup`, `shake`
 - **`agr.game`** : `delete`, `exists`, `load`, `save`
+- **`agr.gameplay`** : `reset`, `restore`, `snapshot`
 - `agr.globals`
 - `agr.group`
 - **`agr.http`** : `cancel`, `get`, `pending`, `post`, `progress`, `request`
 - **`agr.input`** : `accelerometer`, `axis`, `bindings`, `capture`, `down`, `drag`, `gamepadAxis`, `gamepadCount`, `gamepadDown`, `gamepadPressed`, `gestures`, `gyroscope`, `keyDown`, `keyPressed`, `keyReleased`, `mouseDown`, `mousePosition`, `mousePressed`, `pinch`, `pressed`, `released`, `resetBindings`, `saveBindings`, `setBindings`, `tapped`, `touch`, `touchCount`, `value`, `vibrate`
 - `agr.instantiate`
+- **`agr.inventory`** : `add`, `capacity`, `clear`, `count`, `equip`, `equipped`, `has`, `move`, `remove`, `setMaxWeight`, `setSlots`, `slots`, `sort`, `unequip`, `weight`
 - `agr.isServer`
 - `agr.isTweening`
+- **`agr.items`** : `get`, `load`
 - **`agr.json`** : `decode`, `encode`
 - `agr.loadPack`
 - `agr.loadScene`
@@ -1812,6 +1898,7 @@ Modules de `agr` (et leurs fonctions), puis les méthodes d'entité (`e:nom(...)
 - **`agr.physics3d`** : `castSphere`, `layer`, `mask`, `overlapBox`, `overlapSphere`, `raycast`, `setGravity`
 - **`agr.procgen`** : `caves`, `cellular`, `dungeon`, `fbm`, `noise`, `noise3`, `poisson`, `ridged`, `wfc`
 - **`agr.profile`** : `begin`, `finish`
+- **`agr.quests`** : `complete`, `fail`, `list`, `load`, `objective`, `progress`, `progressAll`, `start`, `state`
 - **`agr.rewind`** : `available`, `capture`, `ghostPlaying`, `isRewinding`, `playGhost`, `setSpeed`, `start`, `stop`
 - **`agr.save`** : `clear`, `flush`, `get`, `has`, `remove`, `set`
 - `agr.sceneLoadProgress`
@@ -1830,6 +1917,7 @@ Modules de `agr` (et leurs fonctions), puis les méthodes d'entité (`e:nom(...)
 - **`agr.udp`** : `close`, `open`, `receive`, `send`
 - **`agr.ui`** : `focus`, `isPressed`, `isTyping`, `pointerOverUI`
 - **`agr.upnp`** : `closePort`, `openPort`, `status`
+- **`agr.vars`** : `add`, `all`, `apply`, `check`, `get`, `set`
 - `agr.wait`
 - `agr.waitFrames`
 - `agr.waitSignal`

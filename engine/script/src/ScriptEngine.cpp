@@ -1,3 +1,4 @@
+#include <cmath>
 #include <set>
 #include "agr/script/TypeCheck.hpp"
 #include <regex>
@@ -9,6 +10,7 @@
 #include <nlohmann/json.hpp>
 
 #include "ScriptInternal.hpp"
+#include "agr/physics3d/Combat3D.hpp"
 
 #include "lstate.h"
 #include "lobject.h"
@@ -292,7 +294,43 @@ void ScriptEngine::setPlatform(PlatformLayer* platform) { m->platform = platform
 void ScriptEngine::setSaveStore(SaveStore* save) { m->save = save; }
 void ScriptEngine::setCallbackBudget(f64 seconds) { m->budgetSeconds = std::max(seconds, 0.001); }
 
+GameplayState& ScriptEngine::gameplay() { return m->gameplay; }
+
+void ScriptEngine::dispatchDamage(Scene& scene, const Damage3DEvent& event) {
+    if (scene.generation() != m->sceneGeneration || event.blocked) return;
+    m->scene = &scene;
+    auto callOn = [&](ecs::Entity e, const char* fn, auto&& push) {
+        if (!scene.valid(e)) return;
+        auto it = m->instances.find(e.packed());
+        if (it == m->instances.end() || !it->second.started) return;
+        m->call(it->second, fn, push);
+    };
+    lua_State* L = m->L;
+    auto pushAmount = [&] {
+        const double a = event.amount;
+        if (a == std::floor(a)) lua_pushinteger(L, static_cast<lua_Integer>(a)); else lua_pushnumber(L, a);
+    };
+    callOn(event.target, "onDamaged", [&] {
+        pushAmount();
+        if (scene.valid(event.attacker)) pushEntity(L, event.attacker); else lua_pushnil(L);
+        lua_pushboolean(L, event.killed);
+        return 3;
+    });
+    if (event.killed)
+        callOn(event.target, "onDeath", [&] {
+            if (scene.valid(event.attacker)) pushEntity(L, event.attacker); else lua_pushnil(L);
+            return 1;
+        });
+    callOn(event.attacker, "onHit", [&] {
+        if (scene.valid(event.target)) pushEntity(L, event.target); else lua_pushnil(L);
+        pushAmount();
+        lua_pushboolean(L, event.killed);
+        return 3;
+    });
+}
+
 void ScriptEngine::reset() {
+    m->gameplay.reset();  // a new game each time Play starts (databases and dialogues stay loaded)
     m->resetInstances();
     m->sockets.clear();  // the game stopped: its listening ports are released
     m->sceneGeneration = 0;
@@ -314,6 +352,40 @@ void ScriptEngine::update(Scene& scene, const FrameTime& time) {
     }
     fxBeginFrame(*m, scene);
     dispatchHttp(*m);
+    {
+        // Quest and dialogue events of the last frame, to every script that wants them.
+        const auto quests = m->gameplay.takeQuestEvents();
+        const auto talks = m->gameplay.takeDialogueEvents();
+        if (!quests.empty() || !talks.empty()) {
+            std::vector<u64> keys;
+            for (const auto& [k, inst] : m->instances)
+                if (inst.started) keys.push_back(k);
+            static constexpr const char* kQuestEvent[] = {"available", "started", "progressed", "objectiveCompleted", "completed", "failed"};
+            for (u64 k : keys) {
+                for (const QuestEvent& q : quests) {
+                    auto it = m->instances.find(k);
+                    if (it == m->instances.end()) break;
+                    m->call(it->second, "onQuestEvent", [&] {
+                        lua_pushstring(L, kQuestEvent[static_cast<int>(q.type)]);
+                        lua_pushlstring(L, q.questId.data(), q.questId.size());
+                        lua_pushlstring(L, q.objectiveId.data(), q.objectiveId.size());
+                        lua_pushinteger(L, q.progress);
+                        lua_pushinteger(L, q.target);
+                        return 5;
+                    });
+                }
+                for (const auto& [ev, arg] : talks) {
+                    auto it = m->instances.find(k);
+                    if (it == m->instances.end()) break;
+                    m->call(it->second, "onDialogueEvent", [&] {
+                        lua_pushlstring(L, ev.data(), ev.size());
+                        lua_pushlstring(L, arg.data(), arg.size());
+                        return 2;
+                    });
+                }
+            }
+        }
+    }
     // 1. Sync instances with the Script components.
     std::vector<u64> seen;
     std::vector<u64> created;

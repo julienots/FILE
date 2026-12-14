@@ -5,6 +5,7 @@
 #include <map>
 #include <set>
 #include <functional>
+#include "agr/runtime/GameplayState.hpp"
 #include "agr/runtime/InputActions.hpp"
 #include "agr/script/Rewind.hpp"
 #include "agr/runtime/Gestures.hpp"
@@ -164,6 +165,7 @@ struct ScriptEngine::Impl {
     AnimationSystem* animation = nullptr;
     PlatformLayer* platform = nullptr;
     SaveStore* save = nullptr;
+    GameplayState gameplay;          ///< agr.vars / inventory / dialogue / quests
     Scene* scene = nullptr;          // valid during update / fixedUpdate / dispatch / run
     FrameTime time;
     u64 sceneGeneration = 0;
@@ -258,6 +260,7 @@ void openSocketBindings(lua_State* L);
 void openFxBindings(lua_State* L);
 void openRuntimeBindings(lua_State* L);
 void openProcgenBindings(lua_State* L);
+void openGameplayBindings(lua_State* L);
 /// Effects frame hooks (ScriptFx.cpp): before the scripts' onUpdate (removes last frame's camera
 /// shake), after it (tweens, effects, new shake), and when the scene changes.
 void fxBeginFrame(ScriptEngine::Impl& m, Scene& scene);
