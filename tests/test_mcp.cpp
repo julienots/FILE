@@ -228,6 +228,18 @@ TEST_CASE("HTTP: request parsing and local origins") {
     CHECK_FALSE(mcp::localOrigin("http://localhost.evil.example"));
 }
 
+TEST_CASE("HTTP: the public address of a cloudflared quick tunnel is found in its log") {
+    const std::string log =
+        "2026-12-14T07:50:01Z INF Requesting new quick Tunnel on trycloudflare.com...\n"
+        "2026-12-14T07:50:01Z INF POST https://api.trycloudflare.com/tunnel\n"
+        "2026-12-14T07:50:03Z INF +--------------------------------------------------------------------------------------------+\n"
+        "2026-12-14T07:50:03Z INF |  Your quick Tunnel has been created! Visit it at (it may take some time to be reachable):  |\n"
+        "2026-12-14T07:50:03Z INF |  https://bright-forest-copper-lane.trycloudflare.com                                       |\n";
+    CHECK(mcp::findTunnelUrl(log) == "https://bright-forest-copper-lane.trycloudflare.com");
+    CHECK(mcp::findTunnelUrl("INF Requesting new quick Tunnel on trycloudflare.com...\nPOST https://api.trycloudflare.com/tunnel") == "");
+    CHECK(mcp::findTunnelUrl("https://evil.example/x.trycloudflare.com") == "");
+}
+
 TEST_CASE("HTTP server: answers over a real socket, refuses foreign origins, enforces the token") {
     mcp::Server s("agr-engine", "1.0", "");
     mcp::HttpServer http(s);

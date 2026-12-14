@@ -274,4 +274,17 @@ void HttpServer::process(Connection& c) {
     });
 }
 
+std::string findTunnelUrl(std::string_view log) {
+    static constexpr std::string_view kSuffix = ".trycloudflare.com";
+    for (usize at = log.find("https://"); at != std::string_view::npos; at = log.find("https://", at + 1)) {
+        usize end = at + 8;
+        while (end < log.size() && (std::isalnum(static_cast<unsigned char>(log[end])) || log[end] == '-' || log[end] == '.')) ++end;
+        const std::string_view host = log.substr(at + 8, end - at - 8);
+        // "api.trycloudflare.com" is the service cloudflared calls, not the tunnel's address
+        if (host.size() > kSuffix.size() && host.substr(host.size() - kSuffix.size()) == kSuffix && host != "api.trycloudflare.com")
+            return std::string(log.substr(at, end - at));
+    }
+    return {};
+}
+
 } // namespace agr::editor::mcp

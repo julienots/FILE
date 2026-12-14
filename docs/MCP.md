@@ -9,7 +9,7 @@ clique sur les boutons du jeu, lit la console et regarde le résultat par captur
 C'est le même usage que les serveurs MCP de Godot (godot-mcp, GDAI, MCP Toolkit), à une différence
 près : chez AGR le serveur est **dans l'éditeur**, rien à installer.
 
-![Le panneau Serveur MCP : état, réglages, configurations à copier, journal des appels](images/editor_mcp_panel.png)
+![Le panneau Serveur MCP : état, réglages, accès à distance pour l'app Claude, journal des appels](images/editor_mcp_panel.png)
 
 ## Démarrer
 
@@ -55,17 +55,30 @@ l'éditeur ouvert. **Si l'éditeur est fermé, le relais l'ouvre** (avec `--mcp`
 par `--project DIR`). Sous Linux, si le client démarre le relais sans variable `DISPLAY`, ajoutez
 `"env": {"DISPLAY": ":0"}` ou ouvrez l'éditeur avant.
 
-### ChatGPT
+### App Claude (téléphone, web) et ChatGPT
 
-ChatGPT se connecte depuis Internet : il lui faut une adresse HTTPS publique.
+Ces deux-là se connectent depuis Internet : une adresse locale ne leur suffit pas. L'éditeur
+s'occupe de tout :
 
-1. Dans le panneau, cochez **Exiger un jeton**, puis démarrez le serveur.
-2. Ouvrez un tunnel gratuit vers le port, par exemple `cloudflared tunnel --url http://127.0.0.1:8765`.
-3. Dans ChatGPT : Réglages → Applications et connecteurs → mode développeur → créer un connecteur,
-   avec l'adresse `https://<adresse-du-tunnel>/mcp/<jeton>` et sans authentification.
+1. Onglet **App Claude** (ou **ChatGPT**) du panneau, bouton **Ouvrir l'accès à distance**.
+   L'éditeur lance un tunnel HTTPS gratuit (`cloudflared`, sans compte), exige le jeton et
+   affiche l'adresse complète `https://<nom>.trycloudflare.com/mcp/<jeton>` avec un bouton Copier.
+2. **Claude** : sur claude.ai, Réglages → Connecteurs → Ajouter un connecteur personnalisé, nom
+   « AGR Engine », cette adresse, sans authentification. Le connecteur apparaît aussi dans l'app du
+   téléphone : activez-le dans une conversation (bouton +, Connecteurs).
+   **ChatGPT** : Réglages → Applications et connecteurs → mode développeur → créer un connecteur,
+   même adresse, sans authentification.
 
-Le jeton est dans l'adresse : quiconque la connaît pilote l'éditeur. Ne la partagez pas, et
-générez-en un nouveau (bouton **Nouveau jeton**) si elle a fuité.
+`cloudflared` doit être installé une fois (gratuit) : `winget install --id Cloudflare.cloudflared`
+sous Windows, `brew install cloudflared` sur Mac, ou le binaire des
+[versions publiées](https://github.com/cloudflare/cloudflared/releases/latest) sous Linux. S'il
+manque, le panneau le dit et affiche la commande.
+
+L'adresse change à chaque ouverture du tunnel : remplacez-la dans le connecteur. Elle contient le
+jeton, donc quiconque la connaît pilote l'éditeur : ne la partagez pas, et cliquez sur **Nouveau
+jeton** si elle a fuité. L'adresse sans jeton (`…/mcp`) est refusée dès que le jeton est exigé :
+à travers un tunnel, toutes les requêtes semblent venir de la machine elle-même, et seul le jeton
+écarte les inconnus.
 
 ### Autres clients
 

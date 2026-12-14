@@ -41,6 +41,8 @@
 
 struct ImGuiWindow;  // imgui_internal.h
 
+struct SDL_Process;
+
 namespace agr::editor {
 
 class HierarchyPanel {
@@ -853,6 +855,16 @@ public:
     nlohmann::json toJson() const;
     void fromJson(const nlohmann::json& j);
 
+    /// Remote access (Claude app on a phone, claude.ai, ChatGPT): starts a free cloudflared quick
+    /// tunnel to the server, with the token required. The address appears after a few seconds.
+    Status startTunnel();
+    void stopTunnel();
+    bool tunnelRunning() const { return m_tunnel != nullptr; }
+    /// https://<name>.trycloudflare.com/mcp/<token> once the tunnel is up, "" before.
+    std::string publicEndpoint() const;
+    std::string tunnelCommand = "cloudflared";  ///< Program started for the tunnel (PATH or full path).
+    bool showRemoteTab = false;  ///< Next frame: select the "App Claude" tab (smoke test, links).
+
     u16 port = 8765;
     bool autoStart = false;   ///< Start with the editor (preference).
     bool requireToken = false;  ///< Remote clients through a tunnel (ChatGPT): every request carries the token.
@@ -866,6 +878,12 @@ private:
     std::string m_status;
     bool m_statusError = false;
     int m_clientTab = 0;
+    void pollTunnel();
+    void drawRemoteAccess(EditorShared& s);
+    SDL_Process* m_tunnel = nullptr;
+    std::string m_tunnelLog;     ///< What cloudflared printed (the address is in it).
+    std::string m_tunnelUrl;     ///< https://<name>.trycloudflare.com
+    std::string m_tunnelError;
 };
 
 /// "Paramètres du projet" (ProjectSettingsPanel.cpp): identity, startup scene, targets, display,

@@ -5,6 +5,7 @@
 #include <misc/cpp/imgui_stdlib.h>
 #include <algorithm>
 #include <cmath>
+#include <SDL3/SDL.h>
 #include "agr/editor/ui/Panels.hpp"
 #include "agr/editor/ui/Theme.hpp"
 
@@ -47,7 +48,10 @@ std::string clock24(f64 seconds) {
 } // namespace
 
 McpPanel::McpPanel() = default;
-McpPanel::~McpPanel() { stop(); }
+McpPanel::~McpPanel() {
+    stopTunnel();
+    stop();
+}
 
 void McpPanel::init(McpEditorHooks hooks, std::function<f64()> clock) {
     if (hooks.editorVersion.empty()) hooks.editorVersion = versionString();
@@ -79,6 +83,7 @@ Status McpPanel::start() {
 }
 
 void McpPanel::stop() {
+    stopTunnel();  // nothing left to reach through it
     if (!running()) return;
     m_http->stop();
     m_status.clear();
@@ -87,6 +92,93 @@ void McpPanel::stop() {
 
 void McpPanel::poll() {
     if (running()) m_http->poll();
+    pollTunnel();
+}
+
+// ------------------------------------------------------------------ remote access (tunnel)
+namespace {
+std::string lastLine(const std::string& log) {
+    usize end = log.find_last_not_of(" \r\n\t");
+    if (end == std::string::npos) return {};
+    const usize begin = log.rfind('\n', end);
+    std::string line = log.substr(begin == std::string::npos ? 0 : begin + 1, end + 1 - (begin == std::string::npos ? 0 : begin + 1));
+    if (line.size() > 220) line = line.substr(line.size() - 220);
+    return line;
+}
+} // namespace
+
+Status McpPanel::startTunnel() {
+    if (m_tunnel) return {};
+    m_tunnelError.clear();
+    m_tunnelLog.clear();
+    m_tunnelUrl.clear();
+    // Through a tunnel every request arrives from 127.0.0.1: only the token keeps strangers out.
+    if (!requireToken || token.empty()) {
+        requireToken = true;
+        if (token.empty()) token = mcp::makeToken();
+        settingsChanged = true;
+        if (running()) {  // the token is fixed when the server starts
+            m_http->stop();
+        }
+    }
+    if (!running())
+        if (Status st = start(); !st) {
+            m_tunnelError = "Le serveur ne démarre pas : " + st.error().message;
+            return st;
+        }
+    const std::string target = "http://127.0.0.1:" + std::to_string(m_http->port());
+    const char* args[] = {tunnelCommand.c_str(), "tunnel", "--no-autoupdate", "--url", target.c_str(), nullptr};
+    SDL_PropertiesID props = SDL_CreateProperties();
+    SDL_SetPointerProperty(props, SDL_PROP_PROCESS_CREATE_ARGS_POINTER, args);
+    SDL_SetNumberProperty(props, SDL_PROP_PROCESS_CREATE_STDIN_NUMBER, SDL_PROCESS_STDIO_NULL);
+    SDL_SetNumberProperty(props, SDL_PROP_PROCESS_CREATE_STDOUT_NUMBER, SDL_PROCESS_STDIO_APP);
+    SDL_SetBooleanProperty(props, SDL_PROP_PROCESS_CREATE_STDERR_TO_STDOUT_BOOLEAN, true);
+    m_tunnel = SDL_CreateProcessWithProperties(props);
+    SDL_DestroyProperties(props);
+    if (!m_tunnel) {
+        m_tunnelError = "cloudflared introuvable. Installez-le (gratuit) puis réessayez.";
+        AGR_LOG_WARN("MCP", "cannot start '{}': {}", tunnelCommand, SDL_GetError());
+        return makeError(Error::Code::NotFound, m_tunnelError);
+    }
+    AGR_LOG_INFO("MCP", "starting a cloudflared tunnel to {}", target);
+    return {};
+}
+
+void McpPanel::stopTunnel() {
+    if (!m_tunnel) return;
+    SDL_KillProcess(m_tunnel, false);
+    SDL_WaitProcess(m_tunnel, true, nullptr);
+    SDL_DestroyProcess(m_tunnel);
+    m_tunnel = nullptr;
+    m_tunnelUrl.clear();
+    AGR_LOG_INFO("MCP", "remote access closed");
+}
+
+void McpPanel::pollTunnel() {
+    if (!m_tunnel) return;
+    if (SDL_IOStream* out = SDL_GetProcessOutput(m_tunnel)) {
+        char buf[4096];
+        for (usize n; (n = SDL_ReadIO(out, buf, sizeof buf)) > 0;) m_tunnelLog.append(buf, n);  // non-blocking pipe
+        if (m_tunnelLog.size() > (64u << 10)) m_tunnelLog.erase(0, m_tunnelLog.size() - (32u << 10));
+    }
+    if (m_tunnelUrl.empty()) {
+        m_tunnelUrl = mcp::findTunnelUrl(m_tunnelLog);
+        if (!m_tunnelUrl.empty()) AGR_LOG_INFO("MCP", "remote access ready: {}/mcp/<token>", m_tunnelUrl);
+    }
+    int code = 0;
+    if (SDL_WaitProcess(m_tunnel, false, &code)) {  // it ended on its own
+        const std::string why = lastLine(m_tunnelLog);
+        m_tunnelError = code == 127 ? "cloudflared introuvable. Installez-le (gratuit) puis réessayez."
+                                    : "Le tunnel s'est arrêté (code " + std::to_string(code) + ")" + (why.empty() ? "." : " : " + why);
+        SDL_DestroyProcess(m_tunnel);
+        m_tunnel = nullptr;
+        m_tunnelUrl.clear();
+    }
+}
+
+std::string McpPanel::publicEndpoint() const {
+    if (m_tunnelUrl.empty() || token.empty()) return {};
+    return m_tunnelUrl + "/mcp/" + token;
 }
 
 std::string McpPanel::endpoint(bool withToken) const {
@@ -107,6 +199,44 @@ void McpPanel::fromJson(const nlohmann::json& j) {
     autoStart = j.value("autoStart", autoStart);
     requireToken = j.value("requireToken", requireToken);
     token = j.value("token", token);
+}
+
+void McpPanel::drawRemoteAccess(EditorShared& s) {
+    (void)s;
+    ImGui::TextColored(palette::toVec4(palette::kAmber), "1.");
+    ImGui::SameLine();
+    if (m_tunnel && !m_tunnelUrl.empty()) {
+        ImGui::TextWrapped("Accès à distance ouvert. Adresse à donner à l'IA :");
+        copyBlock("pub", publicEndpoint(), 1.0f);
+        if (ImGui::Button("Fermer l'accès à distance")) stopTunnel();
+        ImGui::SameLine();
+        ImGui::TextDisabled("(l'adresse change à chaque ouverture)");
+    } else if (m_tunnel) {
+        static const char* dots[] = {"", ".", "..", "..."};
+        ImGui::Text("Ouverture du tunnel%s", dots[static_cast<int>(ImGui::GetTime() * 3.0) % 4]);
+        if (ImGui::SmallButton("Annuler")) stopTunnel();
+    } else {
+        ImGui::TextWrapped("Les connecteurs passent par Internet : l'éditeur ouvre un tunnel HTTPS gratuit (cloudflared) "
+                           "et exige le jeton.");
+        ImGui::PushStyleColor(ImGuiCol_Button, palette::toVec4(palette::kSelect));
+        if (ImGui::Button("Ouvrir l'accès à distance")) (void)startTunnel();
+        ImGui::PopStyleColor();
+        if (!m_tunnelError.empty()) {
+            ImGui::PushStyleColor(ImGuiCol_Text, palette::toVec4(palette::kError));
+            ImGui::TextWrapped("%s", m_tunnelError.c_str());
+            ImGui::PopStyleColor();
+            if (m_tunnelError.find("introuvable") != std::string::npos) {
+#ifdef _WIN32
+                copyBlock("inst", "winget install --id Cloudflare.cloudflared", 1.0f);
+#elif defined(__APPLE__)
+                copyBlock("inst", "brew install cloudflared", 1.0f);
+#else
+                copyBlock("inst", "https://github.com/cloudflare/cloudflared/releases/latest", 1.0f);
+#endif
+            }
+        }
+    }
+    ImGui::TextColored(palette::toVec4(palette::kWarning), "Cette adresse donne le contrôle de l'éditeur : ne la partagez pas.");
 }
 
 void McpPanel::draw(EditorShared& s) {
@@ -167,7 +297,7 @@ void McpPanel::draw(EditorShared& s) {
             port = static_cast<u16>(std::clamp(p, 1024, 65535));
             settingsChanged = true;
         }
-        if (ImGui::Checkbox("Exiger un jeton (accès par tunnel, ChatGPT)", &requireToken)) {
+        if (ImGui::Checkbox("Exiger un jeton (accès à distance)", &requireToken)) {
             if (requireToken && token.empty()) token = mcp::makeToken();
             settingsChanged = true;
         }
@@ -219,18 +349,23 @@ void McpPanel::draw(EditorShared& s) {
                 step(3, "Claude lance un petit relais qui rejoint cet éditeur (il l'ouvre s'il est fermé).");
                 ImGui::EndTabItem();
             }
-            if (ImGui::BeginTabItem("ChatGPT")) {
-                step(1, "Cochez « Exiger un jeton » dans les réglages, puis démarrez le serveur.");
-                step(2, "Exposez le port en HTTPS avec un tunnel gratuit, par exemple cloudflared :");
-                copyBlock("tun", "cloudflared tunnel --url http://127.0.0.1:" + portArg, 1.0f);
-                step(3, "Dans ChatGPT : Réglages, Applications et connecteurs, mode développeur, créer un connecteur. "
-                        "Adresse du serveur MCP, sans authentification (le jeton est dans l'adresse) :");
-                const std::string path = requireToken && !token.empty() ? "/mcp/" + token : std::string("/mcp  (activez le jeton d'abord)");
-                copyBlock("gpt", "https://<adresse-du-tunnel>" + path, 1.0f);
-                ImGui::TextColored(palette::toVec4(palette::kWarning), "Le jeton donne le contrôle de l'éditeur : ne le partagez pas.");
+            const ImGuiTabItemFlags remoteFlags = showRemoteTab ? ImGuiTabItemFlags_SetSelected : 0;
+            showRemoteTab = false;
+            if (ImGui::BeginTabItem("App Claude", nullptr, remoteFlags)) {
+                drawRemoteAccess(s);
+                step(2, "Sur claude.ai : Réglages, Connecteurs, Ajouter un connecteur personnalisé. Nom : AGR Engine ; "
+                        "URL : l'adresse ci-dessus ; pas d'authentification (le jeton est dans l'adresse).");
+                step(3, "Le connecteur apparaît aussi dans l'app du téléphone : activez-le dans une conversation (bouton +, "
+                        "Connecteurs) et demandez par exemple « montre-moi la scène ouverte ».");
                 ImGui::EndTabItem();
             }
-            if (ImGui::BeginTabItem("Autres clients")) {
+            if (ImGui::BeginTabItem("ChatGPT")) {
+                drawRemoteAccess(s);
+                step(2, "Dans ChatGPT : Réglages, Applications et connecteurs, mode développeur, créer un connecteur avec "
+                        "l'adresse ci-dessus, sans authentification.");
+                ImGui::EndTabItem();
+            }
+            if (ImGui::BeginTabItem("Autres")) {
                 ImGui::TextWrapped("Tout client compatible MCP (Cursor, VS Code, Codex, Gemini CLI...) : transport HTTP « streamable » à cette "
                                    "adresse, ou transport stdio avec la commande du relais.");
                 copyBlock("url", endpoint(true), 1.0f);

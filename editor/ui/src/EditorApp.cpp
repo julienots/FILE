@@ -2512,17 +2512,51 @@ void EditorApp::smokeTest(const FrameTime&) {
             });
             break;
         }
+        case 317: {  // remote access: a stand-in for cloudflared that fails like an offline machine
+#ifndef _WIN32
+            const fs::path fake = fs::path(m_options.smokeTestDir) / "fake_cloudflared_fail.sh";
+            writeText(fake, "#!/bin/sh\necho 'INF Requesting new quick Tunnel on trycloudflare.com...'\n"
+                            "echo 'failed to request quick Tunnel: Post \"https://api.trycloudflare.com/tunnel\": no such host'\nexit 1\n");
+            fs::permissions(fake, fs::perms::owner_all);
+            m_mcp.tunnelCommand = fake.string();
+            check(static_cast<bool>(m_mcp.startTunnel()), "the tunnel program starts");
+#endif
+            break;
+        }
         case 320:
             check(m_smokeMcpPng.size() > 1000, "the MCP screenshot of the scene view arrives after its frames");
             check(m_mcp.server().callCount() >= 2 && !m_mcp.server().journal().empty(), "the MCP journal lists the calls");
+#ifndef _WIN32
+            check(!m_mcp.tunnelRunning() && m_mcp.publicEndpoint().empty(), "a failed tunnel is reported, no address given");
+            {  // then one that works: the banner cloudflared prints, then it keeps running
+                const fs::path fake = fs::path(m_options.smokeTestDir) / "fake_cloudflared.sh";
+                writeText(fake, "#!/bin/sh\necho 'INF Thank you for trying Cloudflare Tunnel (https://www.cloudflare.com/website-terms/)'\n"
+                                "echo 'INF POST https://api.trycloudflare.com/tunnel'\n"
+                                "echo 'INF |  https://agr-smoke-test.trycloudflare.com                                  |'\nexec sleep 60\n");
+                fs::permissions(fake, fs::perms::owner_all);
+                m_mcp.tunnelCommand = fake.string();
+                check(static_cast<bool>(m_mcp.startTunnel()), "the tunnel starts");
+                m_mcp.showRemoteTab = true;
+            }
+#endif
             break;
-        case 321: captureNextFrame((fs::path(m_options.smokeTestDir) / "editor_mcp.png").string()); break;
-        case 323:
+        case 326:
+#ifndef _WIN32
+            check(m_mcp.publicEndpoint() == "https://agr-smoke-test.trycloudflare.com/mcp/" + m_mcp.token && m_mcp.token.size() >= 32,
+                  "remote access gives the tunnel address with the token");
+            check(m_mcp.running() && m_mcp.requireToken, "remote access requires the token");
+#endif
+            captureNextFrame((fs::path(m_options.smokeTestDir) / "editor_mcp.png").string());
+            break;
+        case 328:
+            m_mcp.stopTunnel();
+            check(!m_mcp.tunnelRunning(), "remote access closes");
             m_mcp.stop();
             check(!m_mcp.running(), "the MCP server stops");
+            m_mcp.requireToken = false;
             m_shared->showMcp = false;
             break;
-        case 325: {
+        case 330: {
             const rhi::Device* device = m_shared->device();
             check(device && device->validationErrorCount() == 0, "no graphics API validation error");
             m_exitCode = m_failures.empty() ? 0 : 1;

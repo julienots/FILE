@@ -17,7 +17,7 @@ résultat, sous les yeux de l'utilisateur, sans jamais rien casser qu'un Ctrl+Z 
 | E1 | Protocole MCP à jour (2026-07-28, sans état) et versions à poignée de main (2024-11-05 → 2025-11-25) | ✅ |
 | E2 | Transport HTTP local pour Claude Code et les IDE | ✅ |
 | E3 | Transport stdio pour Claude Desktop, qui ouvre l'éditeur s'il est fermé | ✅ |
-| E4 | Accès ChatGPT : jeton exigé, tunnel HTTPS documenté | ✅ |
+| E4 | Accès depuis l'app Claude (téléphone, web) et ChatGPT : tunnel HTTPS ouvert par l'éditeur en un clic, jeton imposé, adresse prête à copier | ✅ (tunnel réel non testable ici : Cloudflare bloqué par le réseau du bac à sable) |
 | E5 | Sécurité : écoute locale seulement, Origin étrangère refusée, jeton en temps constant, fichiers confinés au projet | ✅ |
 | E6 | Outils couvrant projet, scènes, entités, composants (réflexion), fichiers, scripts, jeu, captures, annulation | ✅ 40 outils |
 | E7 | Tester en jouant : touches tenues, clics sur l'interface du jeu, état lu pendant la partie | ✅ (pas de clic à une position) |

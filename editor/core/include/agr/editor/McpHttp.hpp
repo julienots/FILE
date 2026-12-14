@@ -76,4 +76,8 @@ private:
 /// Random URL-safe access token (32 characters).
 std::string makeToken();
 
+/// Public HTTPS address printed by a "cloudflared tunnel --url" quick tunnel
+/// (https://<words>.trycloudflare.com), "" until it appears in `log`.
+std::string findTunnelUrl(std::string_view log);
+
 } // namespace agr::editor::mcp
