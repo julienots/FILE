@@ -143,6 +143,7 @@ u64 mixf(u64 h, float f) { return mix(h, std::bit_cast<u32>(f)); }
 /// Hash of a derived value (relative pose): rounded so float noise from a moving body does not
 /// look like a shape change (which would rebuild the body every frame).
 u64 mixq(u64 h, float f) { return mix(h, static_cast<u64>(static_cast<i64>(std::llround(static_cast<double>(f) * 1e4)))); }
+u64 mixScale(u64 h, float f) { return mix(h, static_cast<u64>(static_cast<i64>(std::llround(static_cast<double>(f) * 1e3)))); }
 
 struct Pose {
     Vec3 position;
@@ -928,9 +929,11 @@ struct Physics3DWorld::Impl {
                 }
                 placed.push_back({&col, rel, mesh});
                 h = mix(h, c.packed());
-                for (float f : {rel.position.x, rel.position.y, rel.position.z, rel.rotation.x, rel.rotation.y, rel.rotation.z, rel.rotation.w,
-                                rel.scale.x, rel.scale.y, rel.scale.z})
+                for (float f : {rel.position.x, rel.position.y, rel.position.z, rel.rotation.x, rel.rotation.y, rel.rotation.z, rel.rotation.w})
                     h = mixq(h, f);
+                // Scales taken out of a rotated matrix carry ~1e-6 of float noise: at 1e-4 a sleeping,
+                // turned body could cross a rounding step and be rebuilt (its joints jolted).
+                for (float f : {rel.scale.x, rel.scale.y, rel.scale.z}) h = mixScale(h, f);
                 for (float f : {col.size.x, col.size.y, col.size.z, col.radius, col.height, col.offset.x, col.offset.y, col.offset.z, col.density,
                                 col.friction, col.restitution})
                     h = mixf(h, f);
@@ -1346,6 +1349,12 @@ struct Physics3DWorld::Impl {
                     settings = st;
                     break;
                 }
+            }
+            // Limited articulations (ragdoll knees, elbows, shoulders) hold their limits under hard
+            // impacts with more solver iterations.
+            if (j.enableLimits && (j.type == JointType3D::Hinge || j.type == JointType3D::SwingTwist)) {
+                settings->mNumVelocityStepsOverride = 20;
+                settings->mNumPositionStepsOverride = 6;
             }
             rec.c = bi.CreateConstraint(settings, idB, idA);
             if (!rec.c) return;
@@ -1794,6 +1803,11 @@ std::optional<Vec3> Physics3DWorld::velocity(ecs::Entity e) const {
     const auto* b = m->find(e);
     if (!b) return std::nullopt;
     return fromJ(m->system->GetBodyInterface().GetLinearVelocity(b->id));
+}
+std::optional<Vec3> Physics3DWorld::angularVelocity(ecs::Entity e) const {
+    const auto* b = m->find(e);
+    if (!b) return std::nullopt;
+    return fromJ(m->system->GetBodyInterface().GetAngularVelocity(b->id));
 }
 bool Physics3DWorld::setVelocity(ecs::Entity e, Vec3 v) {
     if (auto it = m->characters.find(e.packed()); it != m->characters.end() && it->second.ch) {

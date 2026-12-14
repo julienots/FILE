@@ -189,6 +189,32 @@ void setControlRigGroundQuery(const std::string& name, GroundQuery query) {
     else queries().erase(name);
 }
 
+namespace {
+std::mutex& passesMutex() {
+    static std::mutex m;
+    return m;
+}
+std::map<std::string, PostAnimationPass>& passes() {
+    static std::map<std::string, PostAnimationPass> p;
+    return p;
+}
+} // namespace
+
+void setPostAnimationPass(const std::string& name, PostAnimationPass pass) {
+    std::lock_guard lock(passesMutex());
+    if (pass) passes()[name] = std::move(pass);
+    else passes().erase(name);
+}
+
+void runPostAnimationPasses(Scene& scene, float dt) {
+    std::vector<PostAnimationPass> run;
+    {
+        std::lock_guard lock(passesMutex());
+        for (auto& [name, p] : passes()) run.push_back(p);
+    }
+    for (auto& p : run) p(scene, dt);
+}
+
 bool controlRigGround(Scene& scene, Vec3 origin, float maxDistance, Vec3& point, Vec3& normal) {
     bool hit = false;
     float best = maxDistance;

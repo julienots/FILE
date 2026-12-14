@@ -1177,6 +1177,7 @@ void AnimationSystem::update(Scene& scene, float dt) {
     m_stats.ik2DChains = solveIK2D(scene);  // after the clips: IK overrides the animated pose
     m_stats.ik3DChains = solveIK3D(scene);
     m_stats.springBones = solveSpringBones(scene, dt);  // last: secondary motion on the final pose
+    runPostAnimationPasses(scene, dt);  // physics ragdolls override the bones they hold
     for (auto it = m_runtimes.begin(); it != m_runtimes.end();) {
         if (!alive.count(it->first)) it = m_runtimes.erase(it);
         else ++it;

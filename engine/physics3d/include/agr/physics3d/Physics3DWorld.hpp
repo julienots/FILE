@@ -109,6 +109,7 @@ public:
     /// gravityScale until reset with nullopt (Traversal3D: wall run, swim, ledge...).
     bool setCharacterGravityScale(ecs::Entity e, std::optional<float> scale);
     bool setAngularVelocity(ecs::Entity e, math::Vec3 radiansPerSecond);
+    std::optional<math::Vec3> angularVelocity(ecs::Entity e) const;
     bool applyForce(ecs::Entity e, math::Vec3 force);
     bool applyImpulse(ecs::Entity e, math::Vec3 impulse);
     std::optional<float> mass(ecs::Entity e) const;

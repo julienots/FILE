@@ -8,6 +8,7 @@
 #include "agr/physics3d/Physics3DComponents.hpp"
 #include "agr/physics3d/Traversal3D.hpp"
 #include "agr/physics3d/Destruction3D.hpp"
+#include "agr/physics3d/Ragdoll3D.hpp"
 #include "agr/render/RenderComponents.hpp"
 #include "agr/runtime/Input.hpp"
 #include "agr/runtime/InputActions.hpp"
@@ -66,6 +67,8 @@ Status Physics3DPlugin::onLoad(Engine& engine) {
     registerPhysics3DComponents();
     registerTraversal3DComponent();
     registerDestruction3DComponents();
+    registerRagdoll3DComponents();
+    setPostAnimationPass("physics3d.ragdoll", poseRagdollBones3D);
     m_world = std::make_unique<Physics3DWorld>();
     m_world->setJobSystem(&engine.jobs());
     // Mesh / Convex colliders: geometry imported from the model files (glTF, OBJ, FBX), cached.
@@ -107,6 +110,7 @@ void Physics3DPlugin::onUnload(Engine& engine) {
     engine.registerService<Physics3DPlugin>(nullptr);
     engine.registerService<LineOfSightService>(nullptr);
     setControlRigGroundQuery("physics3d", {});
+    setPostAnimationPass("physics3d.ragdoll", {});
     m_world.reset();  // detaches from engine.jobs() before the engine shuts it down
 }
 
@@ -258,6 +262,7 @@ void Physics3DPlugin::onFixedUpdate(Engine& engine, const FrameTime& time) {
     std::vector<Destruction3DEvent> broke;
     m_destruction.beforeStep(engine.scene(), *m_world, dt, broke);
     stepTraversalCharacters3D(*m_world, engine.scene(), dt);
+    stepRagdolls3D(engine.scene(), *m_world, dt);
     m_world->step(engine.scene(), dt);
     m_destruction.afterStep(engine.scene(), *m_world, m_world->events(), broke);
     for (const Destruction3DEvent& e : broke) engine.events().publish(e);

@@ -1,10 +1,17 @@
 #include "agr/physics3d/Physics3DComponents.hpp"
+#include "agr/physics3d/Destruction3D.hpp"
+#include "agr/physics3d/Ragdoll3D.hpp"
+#include "agr/physics3d/Traversal3D.hpp"
 
 #include "agr/scene/Reflection.hpp"
 
 namespace agr {
 
 void registerPhysics3DComponents() {
+    // Gameplay physics: listed in the editor with the rest of the 3D physics.
+    registerTraversal3DComponent();
+    registerDestruction3DComponents();
+    registerRagdoll3DComponents();
     auto& reg = ComponentRegistry::instance();
     if (reg.find<RigidBodyComponent>()) return;
     reg.add<RigidBodyComponent>("RigidBody")

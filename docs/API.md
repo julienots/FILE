@@ -2,7 +2,7 @@
 
 Produite par `agr_editor --api-reference docs/API.md` à partir du moteur lui-même : la liste est toujours celle du code. Guides : [SCRIPTING.md](SCRIPTING.md), [ARCHITECTURE.md](ARCHITECTURE.md).
 
-## Composants (87, 855 champs)
+## Composants (91, 938 champs)
 
 **2D** : [Bone2D](#Bone2D), [ChainIK2D](#ChainIK2D), [Light2D](#Light2D), [LightOccluder2D](#LightOccluder2D), [Line2D](#Line2D), [Parallax](#Parallax), [ParticleEmitter2D](#ParticleEmitter2D), [Polygon2D](#Polygon2D), [Skeleton2D](#Skeleton2D), [Skin2D](#Skin2D), [SpriteAnimator](#SpriteAnimator), [Tilemap](#Tilemap), [TwoBoneIK2D](#TwoBoneIK2D)
 
@@ -24,7 +24,7 @@ Produite par `agr_editor --api-reference docs/API.md` à partir du moteur lui-m�
 
 **Physics 2D** : [CharacterController2D](#CharacterController2D), [Collider2D](#Collider2D), [Joint2D](#Joint2D), [RigidBody2D](#RigidBody2D), [TilemapCollider2D](#TilemapCollider2D), [WaterVolume2D](#WaterVolume2D)
 
-**Physics 3D** : [CharacterController3D](#CharacterController3D), [Collider](#Collider), [Joint3D](#Joint3D), [RigidBody](#RigidBody), [SoftBody3D](#SoftBody3D), [Vehicle3D](#Vehicle3D), [WaterVolume3D](#WaterVolume3D)
+**Physics 3D** : [CharacterController3D](#CharacterController3D), [Collider](#Collider), [Destructible3D](#Destructible3D), [Joint3D](#Joint3D), [Ragdoll3D](#Ragdoll3D), [RagdollPart3D](#RagdollPart3D), [RigidBody](#RigidBody), [SoftBody3D](#SoftBody3D), [Traversal3D](#Traversal3D), [Vehicle3D](#Vehicle3D), [WaterVolume3D](#WaterVolume3D)
 
 **Rendering** : [BlobShadow](#BlobShadow), [Camera](#Camera), [Decal](#Decal), [DirectionalLight](#DirectionalLight), [Environment](#Environment), [MeshRenderer](#MeshRenderer), [Occluder](#Occluder), [ParticleEmitter3D](#ParticleEmitter3D), [PointLight](#PointLight), [PostProcess](#PostProcess), [ReflectionProbe](#ReflectionProbe), [SpotLight](#SpotLight), [SpriteRenderer](#SpriteRenderer), [Terrain](#Terrain), [Water](#Water)
 
@@ -838,6 +838,29 @@ Character capsule moved by its velocity: slides along walls, climbs steps and sl
 | `model` | asset | Mesh / Convex: model file; empty = the MeshRenderer's model |
 | `meshIndex` | int | Mesh / Convex: mesh of the model (-1 = the MeshRenderer's) ; plage -1 .. 100000 |
 
+### Destructible3D
+
+Breaks into convex pieces (Voronoi) on a strong impact, at 0 health or from a script (breakNow).
+
+*Physics 3D*
+
+| Champ | Type | Détails |
+|---|---|---|
+| `pieces` | int | plage 1 .. 128 |
+| `seed` | int |  |
+| `breakSpeed` | float | m/s of impact that breaks it; 0 = never by impacts ; plage 0 .. 100 |
+| `maxHealth` | float | > 0: breaks when health reaches 0 (combat damage) ; plage 0 .. 100000 |
+| `clusterAtImpact` | float | 0 = even pieces, 1 = small pieces around the impact ; plage 0 .. 1 |
+| `clusterRadius` | float | plage 0.01 .. 10 |
+| `explosion` | float | m/s outward given to the pieces ; plage 0 .. 50 |
+| `inheritImpact` | float | Fraction of the hitter's velocity given to the pieces ; plage 0 .. 1 |
+| `debrisLifetime` | float | s before the pieces shrink away; 0 = they stay ; plage 0 .. 600 |
+| `debrisFade` | float | plage 0 .. 10 |
+| `breakNow` | bool | Scripts: break at the next physics step (non enregistré) |
+| `breakPoint` | vec3 | World impact point for breakNow (zero = center) (non enregistré) |
+| `health` | float |  (non enregistré) |
+| `broken` | bool |  (non enregistré) (lecture seule) |
+
 ### Joint3D
 
 Joint between this body and another one (or the world): fixed, hinge, distance / spring, slider, ball.
@@ -870,6 +893,40 @@ Joint between this body and another one (or the world): fixed, hinge, distance /
 | `connectedPulleyPoint` | vec3 | Pulley: fixed world point above the connected body |
 | `ratio` | float | Pulley ratio ; plage 0.01 .. 100 |
 | `swingLimit` | angle | SwingTwist: cone half angle ; plage 0 .. 3.14159 |
+
+### Ragdoll3D
+
+Physics ragdoll generated from the humanoid skeleton under the entity: limp (death), active (follows the animation, staggers when hit), gets back up.
+
+*Physics 3D*
+
+| Champ | Type | Détails |
+|---|---|---|
+| `mode` | int | Animated: hit boxes. Ragdoll: limp. Powered: follows the animation, pushed by hits ; valeurs : `Animated`, `Ragdoll`, `Powered` |
+| `totalMass` | float | plage 1 .. 1000 |
+| `strength` | float | Powered: how hard the body follows the animation ; plage 0 .. 1 |
+| `hitStrength` | float | Powered: strength right after a hit ; plage 0 .. 1 |
+| `hitRecover` | float | s back to full strength after a hit ; plage 0 .. 10 |
+| `jointLimitScale` | float | Stiffer < 1 < looser ; plage 0.1 .. 2 |
+| `damping` | float | plage 0 .. 5 |
+| `friction` | float | plage 0 .. 2 |
+| `autoGetUp` | bool |  |
+| `getUpDelay` | float | plage 0 .. 30 |
+| `blendTime` | float | s from the ragdoll pose back to the animation ; plage 0 .. 5 |
+| `layer` | int | Collision layer of the parts (the character's capsule ignores it) ; plage 0 .. 31 |
+| `hitImpulse` | vec3 | Scripts: N·s applied once at hitPoint (non enregistré) |
+| `hitPoint` | vec3 |  (non enregistré) |
+| `settled` | bool |  (non enregistré) (lecture seule) |
+| `faceUp` | bool |  (non enregistré) (lecture seule) |
+| `partCount` | int |  (non enregistré) (lecture seule) |
+
+### RagdollPart3D
+
+Part of a Ragdoll3D (generated).
+
+*Physics 3D*
+
+(aucun champ)
 
 ### RigidBody
 
@@ -909,6 +966,67 @@ Deformable body (cloth, jelly, balloon) simulated by Jolt, drawn with the entity
 | `damping` | float | plage 0 .. 10 |
 | `gravityScale` | float | plage -10 .. 10 |
 | `enabled` | bool |  |
+
+### Traversal3D
+
+Advanced movement on the CharacterController3D: coyote jump, dash, wall run and wall jump, ledge grab and climb, swimming, grappling hook.
+
+*Physics 3D*
+
+| Champ | Type | Détails |
+|---|---|---|
+| `walkSpeed` | float | plage 0 .. 30 |
+| `runSpeed` | float | plage 0 .. 40 |
+| `acceleration` | float | m/s² on the ground ; plage 0 .. 300 |
+| `airControl` | float | Fraction of the acceleration in the air ; plage 0 .. 1 |
+| `turnSpeed` | float | rad/s, 0 = never turn the entity ; plage 0 .. 60 |
+| `jumpHeight` | float | plage 0 .. 20 |
+| `jumpCut` | float | Upward speed kept when jump is released early (variable height) ; plage 0 .. 1 |
+| `fallGravityScale` | float | plage 0.1 .. 5 |
+| `maxFallSpeed` | float | plage 1 .. 100 |
+| `coyoteTime` | float | s to still jump after walking off an edge ; plage 0 .. 0.5 |
+| `jumpBufferTime` | float | s a jump pressed before landing is remembered ; plage 0 .. 0.5 |
+| `enableDash` | bool |  |
+| `dashDistance` | float | plage 0 .. 30 |
+| `dashDuration` | float | plage 0.02 .. 2 |
+| `dashCooldown` | float | plage 0 .. 10 |
+| `airDashes` | int | plage 0 .. 10 |
+| `dashInvulnerable` | bool | Invulnerable while dashing (read by the combat) |
+| `enableWallRun` | bool |  |
+| `wallRunSpeed` | float | plage 0 .. 40 |
+| `wallRunMaxTime` | float | plage 0 .. 10 |
+| `wallRunGravity` | float | plage 0 .. 1 |
+| `wallRunMinHeight` | float | m of air under the feet to start a wall run ; plage 0 .. 10 |
+| `wallJumpUp` | float | plage 0 .. 30 |
+| `wallJumpOut` | float | plage 0 .. 30 |
+| `enableLedge` | bool |  |
+| `ledgeReach` | float | plage 0.05 .. 2 |
+| `ledgeMinHeight` | float | m above the feet ; plage 0.2 .. 5 |
+| `ledgeMaxHeight` | float | m above the feet ; plage 0.3 .. 6 |
+| `climbUpTime` | float | plage 0.05 .. 3 |
+| `shimmySpeed` | float | plage 0 .. 10 |
+| `enableSwim` | bool |  |
+| `swimSpeed` | float | plage 0 .. 20 |
+| `swimVerticalSpeed` | float | plage 0 .. 20 |
+| `floatDepth` | float | Fraction of the height under water when floating ; plage 0.1 .. 1 |
+| `enableGrapple` | bool |  |
+| `grappleRange` | float | plage 1 .. 200 |
+| `grappleReelSpeed` | float | m/s while run is held ; plage 0 .. 60 |
+| `grappleMinLength` | float | plage 0.2 .. 20 |
+| `grappleMaxSpeed` | float | plage 1 .. 100 |
+| `environmentMask` | uint | Layers of walls, ledges and grapple points |
+| `autoInput` | bool | Read move_x / move_y / jump / run / dash / grapple / descend |
+| `cameraRelative` | bool | Move relative to the primary camera |
+| `inputMove` | vec2 | x = right, y = forward (non enregistré) |
+| `inputRun` | bool |  (non enregistré) |
+| `inputJump` | bool |  (non enregistré) |
+| `inputDash` | bool |  (non enregistré) |
+| `inputGrapple` | bool |  (non enregistré) |
+| `inputDescend` | bool |  (non enregistré) |
+| `aimDirection` | vec3 | Grapple aim (world); zero = facing, raised 35° (non enregistré) |
+| `mode` | int | valeurs : `Grounded`, `Airborne`, `Dashing`, `WallRunning`, `LedgeHanging`, `Climbing`, `Swimming`, `Grappling` (non enregistré) (lecture seule) |
+| `invulnerable` | bool |  (non enregistré) (lecture seule) |
+| `grappleAnchor` | vec3 |  (non enregistré) (lecture seule) |
 
 ### Vehicle3D
 

@@ -121,6 +121,12 @@ using GroundQuery = std::function<bool(Scene& scene, math::Vec3 origin, float ma
 /// Extra ground provider (3D physics...). Several can be set by name; empty function removes.
 void setControlRigGroundQuery(const std::string& name, GroundQuery query);
 
+/// Passes run by the animation system after every clip, rig, IK and spring bone of the frame (the
+/// physics ragdolls write their bones here). Replaced / removed (empty) by name.
+using PostAnimationPass = std::function<void(Scene& scene, float dt)>;
+void setPostAnimationPass(const std::string& name, PostAnimationPass pass);
+void runPostAnimationPasses(Scene& scene, float dt);
+
 void registerControlRigComponents();
 
 /// Solves every enabled ControlRig3D and SpringBone3D of the scene; returns how many rigs ran.
