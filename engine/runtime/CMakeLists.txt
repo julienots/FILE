@@ -1,5 +1,9 @@
 agr_add_module(runtime
     SOURCES
+        src/GameVariables.cpp
+        src/Inventory.cpp
+        src/Dialogue.cpp
+        src/Quest.cpp
         src/EngineConfig.cpp
         src/Input.cpp
         src/Gestures.cpp

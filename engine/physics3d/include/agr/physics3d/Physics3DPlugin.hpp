@@ -18,6 +18,7 @@ public:
     Status onLoad(Engine& engine) override;
     void onUnload(Engine& engine) override;
     void onFixedUpdate(Engine& engine, const FrameTime& time) override;
+    void onUpdate(Engine& engine, const FrameTime& time) override;
 
     Physics3DWorld& world() { return *m_world; }
 
@@ -25,6 +26,10 @@ private:
     std::unique_ptr<Physics3DWorld> m_world;
     LineOfSightService m_lineOfSight;  // audio occlusion
 };
+
+/// One fixed step of every Traversal3D character (before Physics3DWorld::step): reads its inputs,
+/// runs the motor, sets the velocity, gravity and pose of its CharacterController3D.
+void stepTraversalCharacters3D(Physics3DWorld& world, Scene& scene, float dt);
 
 /// Ground under `origin` for ControlRig3D feet: casts straight down up to `maxDistance` and returns
 /// the first static or kinematic surface, skipping dynamic props and character capsules. Registered

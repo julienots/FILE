@@ -177,6 +177,18 @@ InputMap InputMap::defaults() {
     m.actions.push_back(button("jump", {keyBinding(Key::Space), south, rightTouch}));
     m.actions.push_back(button("fire", {click, keyBinding(Key::LeftCtrl), west}));
     m.actions.push_back(button("pause", {keyBinding(Key::Escape), keyBinding(Key::AndroidBack), start}));
+    // Movement abilities (Traversal3D, read by scripts too).
+    InputBinding east = south, rb = south, lb = south, ls = south;
+    east.button = GamepadButton::East;
+    rb.button = GamepadButton::RightShoulder;
+    lb.button = GamepadButton::LeftShoulder;
+    ls.button = GamepadButton::LeftStick;
+    InputBinding rightClick = click;
+    rightClick.mouse = MouseButton::Right;
+    m.actions.push_back(button("run", {keyBinding(Key::LeftShift), ls}));
+    m.actions.push_back(button("dash", {keyBinding(Key::F), east}));
+    m.actions.push_back(button("grapple", {keyBinding(Key::E), rightClick, rb}));
+    m.actions.push_back(button("descend", {keyBinding(Key::C), lb}));
     return m;
 }
 

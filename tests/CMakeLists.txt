@@ -26,6 +26,9 @@ add_executable(agr_tests
     test_script.cpp
     test_logic.cpp
     test_physics3d.cpp
+    test_traversal.cpp
+    test_gameplay_data.cpp
+    test_fracture.cpp
     test_audio.cpp
     test_ui.cpp
     test_animation.cpp

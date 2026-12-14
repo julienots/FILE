@@ -105,6 +105,9 @@ public:
 
     std::optional<math::Vec3> velocity(ecs::Entity e) const;
     bool setVelocity(ecs::Entity e, math::Vec3 velocity);
+    /// Character only: gravity multiplier applied to its velocity, replacing the component's
+    /// gravityScale until reset with nullopt (Traversal3D: wall run, swim, ledge...).
+    bool setCharacterGravityScale(ecs::Entity e, std::optional<float> scale);
     bool setAngularVelocity(ecs::Entity e, math::Vec3 radiansPerSecond);
     bool applyForce(ecs::Entity e, math::Vec3 force);
     bool applyImpulse(ecs::Entity e, math::Vec3 impulse);

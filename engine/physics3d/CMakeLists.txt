@@ -3,9 +3,12 @@ agr_add_module(physics3d
         src/Physics3DComponents.cpp
         src/Physics3DWorld.cpp
         src/Physics3DPlugin.cpp
+        src/Traversal3D.cpp
+        src/Fracture.cpp
     PUBLIC_DEPS
         agr::runtime
     PRIVATE_DEPS
         agr::assets
         agr::animation
+        agr::render
         Jolt)

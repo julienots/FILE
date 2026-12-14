@@ -334,6 +334,7 @@ struct Physics3DWorld::Impl {
         Vec3 velocity{0.0f};
         Vec3 lastPosition;
         float gravityScale = 1.0f, stepHeight = 0.3f;
+        float gravityOverride = -1.0f;  // >= 0: replaces gravityScale on the velocity (Traversal3D)
         u32 mask = 0xFFFFFFFFu;
         std::unordered_set<u32> contacts;
     };
@@ -1153,7 +1154,7 @@ struct Physics3DWorld::Impl {
             const bool grounded = c.ch->GetGroundState() == JPH::CharacterVirtual::EGroundState::OnGround;
             Vec3 v = c.velocity;
             if (grounded && v.y <= 0.0f) v.y = 0.0f;
-            else v += g * dt;
+            else v += (c.gravityOverride >= 0.0f ? gravity * c.gravityOverride : g) * dt;
             const Vec3 groundVel = grounded ? fromJ(c.ch->GetGroundVelocity()) : Vec3{0.0f};
             c.ch->SetLinearVelocity(toJ(v + groundVel));
             JPH::CharacterVirtual::ExtendedUpdateSettings us;
@@ -1803,6 +1804,12 @@ bool Physics3DWorld::setVelocity(ecs::Entity e, Vec3 v) {
     if (!b || b->type == BodyType3D::Static) return false;
     m->system->GetBodyInterface().SetLinearVelocity(b->id, toJ(v));
     m->system->GetBodyInterface().ActivateBody(b->id);
+    return true;
+}
+bool Physics3DWorld::setCharacterGravityScale(ecs::Entity e, std::optional<float> scale) {
+    auto it = m->characters.find(e.packed());
+    if (it == m->characters.end() || !it->second.ch) return false;
+    it->second.gravityOverride = scale ? std::max(*scale, 0.0f) : -1.0f;
     return true;
 }
 bool Physics3DWorld::setAngularVelocity(ecs::Entity e, Vec3 w) {
