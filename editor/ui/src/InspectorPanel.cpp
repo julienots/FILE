@@ -15,6 +15,8 @@
 #include "agr/scene/Terrain.hpp"
 #include "agr/editor/ui/ImGuiRenderer.hpp"
 #include "agr/editor/ui/Panels.hpp"
+#include "agr/render/GIVolume.hpp"
+#include "agr/render/RenderPlugin.hpp"
 #include "agr/render/ModelLibrary.hpp"
 #include "agr/script/ScriptComponent.hpp"
 #include "agr/twod/GridMap.hpp"
@@ -434,6 +436,22 @@ Edit drawComponentTools(EditorShared& s, const ComponentInfo& info, void* comp, 
             ImGui::TextColored(palette::toVec4(palette::kWarning), "Clip « %s » absent de la feuille.", anim.clip.c_str());
         if (sheet->clips.empty()) ImGui::TextDisabled("Cette feuille ne définit aucun clip (champ \"clips\" du .agrsheet).");
         ImGui::TextDisabled("L'animation se joue en mode Jeu.");
+        ImGui::PopID();
+    } else if (info.name == "GIVolume3D") {
+        const auto& gi = *static_cast<const GIVolumeComponent*>(comp);
+        ImGui::PushID("gi");
+        if (gi.baking) ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.3f, 1.0f), "Cuisson en cours...");
+        else if (gi.baked)
+            ImGui::TextDisabled("%d sondes (%d enterrées), %d triangles, %.0f ms", gi.bakedProbes, gi.buriedProbes, gi.bakedTriangles,
+                                static_cast<double>(gi.bakeMilliseconds));
+        else ImGui::TextDisabled("Pas encore cuit");
+        if (gi.probesX * gi.probesY * gi.probesZ > 336)
+            ImGui::TextColored(ImVec4(1.0f, 0.5f, 0.4f, 1.0f), "Plus de 336 sondes : la grille sera réduite");
+        ImGui::BeginDisabled(!s.render || !s.render->globalIllumination());
+        if (ImGui::SmallButton("Recuire maintenant") && s.render && s.render->globalIllumination()) s.render->globalIllumination()->rebake();
+        ImGui::EndDisabled();
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+            ImGui::SetTooltip("Relance le calcul de la lumière indirecte (sinon automatique quand la scène ne bouge plus)");
         ImGui::PopID();
     } else if (info.name == "ParticleEmitter3D") {
         auto& em = *static_cast<ParticleEmitter3DComponent*>(comp);

@@ -194,6 +194,31 @@ TEST_CASE("render scale and MSAA follow the profile") {
     CHECK(near(pixel(*gpu().device, 32, 32), 0, 0, 255));
 }
 
+TEST_CASE("render scale: bicubic + sharpening upscale keeps edges steeper than bilinear") {
+    RenderFixture f;
+    f.orthoCamera();
+    f.sprite("Left", {-2.0f, 0.0f, 0.0f}, {1, 1, 1, 1});  // white on [-4, 0]: a vertical edge at the screen center
+    GraphicsProfile p = graphicsProfile(GraphicsTier::Low);
+    p.renderScale = 0.5f;
+    auto steepest = [&](bool sharp) {
+        p.sharpUpscale = sharp;
+        f.renderer.setProfile(p);
+        f.frame();
+        CHECK(f.renderer.stats().sharpUpscale == sharp);
+        const u32 y = kHeight / 2;
+        int best = 0;
+        for (u32 x = kWidth / 2 - 6; x < kWidth / 2 + 6; ++x)
+            best = std::max(best, std::abs(int(pixel(*gpu().device, x, y).r) - int(pixel(*gpu().device, x + 1, y).r)));
+        // flat areas away from the edge are untouched (no ringing, no darkening)
+        CHECK(pixel(*gpu().device, kWidth / 2 - 10, y).r >= 250);
+        CHECK(pixel(*gpu().device, kWidth / 2 + 10, y).r <= 5);
+        return best;
+    };
+    const int bilinear = steepest(false), sharp = steepest(true);
+    MESSAGE("steepest step: bilinear " << bilinear << ", bicubic + CAS " << sharp);
+    CHECK(sharp >= bilinear + 15);
+}
+
 TEST_CASE("inactive entities are not drawn") {
     RenderFixture f;
     f.orthoCamera();

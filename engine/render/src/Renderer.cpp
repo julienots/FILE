@@ -27,6 +27,20 @@ using math::Vec4;
 
 namespace {
 
+/// Mirror of the shaders' PostData block (std140: vec4 / mat4 only).
+struct PostUniforms {
+    Vec4 texel, bloom, grade, filter, ao;
+    Mat4 proj, invProj;
+    Vec4 fog, fogColor, shafts, sun, camera, sunDir;
+    Mat4 invViewProj;
+    Vec4 dof, dof2, exposure, adapt;  // adapt.w: 0 = plain sampling, 1 + sharpness = bicubic upscale + CAS
+    Mat4 prevViewProj;
+    Vec4 taa;
+    Vec4 fogLightPos[8];    // xyz, range
+    Vec4 fogLightColor[8];  // linear rgb * intensity
+    Vec4 fogLightInfo;      // count, scatter
+};
+
 using detail::FrameUniforms;
 
 constexpr u32 kSlotFrame = 0;
@@ -1228,18 +1242,6 @@ void Renderer::renderView(Scene& scene, const RenderView& rv, rhi::RenderTargetH
         const bool readDepth = ao || atmos || dof || ssr || taa || motion || (custom && m_customPostDepth);  // a single-sampled, sampleable scene depth
         m_postReadDepth = readDepth;
         if (ensurePostTargets(renderW, renderH, readDepth ? 1u : samples, width, height, postHdr, bloom, fxaa, ao, atmos)) {
-            struct PostUniforms {
-                Vec4 texel, bloom, grade, filter, ao;
-                Mat4 proj, invProj;
-                Vec4 fog, fogColor, shafts, sun, camera, sunDir;
-                Mat4 invViewProj;
-                Vec4 dof, dof2, exposure, adapt;
-                Mat4 prevViewProj;
-                Vec4 taa;
-                Vec4 fogLightPos[8];    // xyz, range
-                Vec4 fogLightColor[8];  // linear rgb * intensity
-                Vec4 fogLightInfo;      // count, scatter
-            };
             // Extra targets of this frame's optional passes (released with the others).
             auto extra = [&](rhi::RenderTargetHandle& t, u32 tw, u32 th, rhi::TextureFormat f, const char* name) {
                 if (t) return;
@@ -1324,7 +1326,10 @@ void Renderer::renderView(Scene& scene, const RenderView& rv, rhi::RenderTargetH
                               std::max(post.ssrThickness, 0.01f));
                 u.exposure = Vec4(lumReady ? 1.0f : 0.0f, std::max(post.exposureTarget, 0.001f), std::max(post.exposureMin, 0.001f),
                                   std::max(post.exposureMax, std::max(post.exposureMin, 0.001f)));
-                u.adapt = Vec4(adaptBlend, m_lumValid ? 1.0f : 0.0f, static_cast<float>(std::fmod(m_time, 3600.0)), 0.0f);
+                const bool upscale = kind == PostPass::Composite && m_profile.sharpUpscale && (srcSize.x < dstSize.x || srcSize.y < dstSize.y);
+                u.adapt = Vec4(adaptBlend, m_lumValid ? 1.0f : 0.0f, static_cast<float>(std::fmod(m_time, 3600.0)),
+                               upscale ? 1.0f + std::clamp(m_profile.upscaleSharpness, 0.0f, 1.0f) : 0.0f);
+                if (upscale) m_stats.sharpUpscale = true;
                 u.prevViewProj = m_prevViewProj;
                 for (usize i = 0; i < 8; ++i) {
                     u.fogLightPos[i] = i < fogLights.size() ? fogLights[i].pos : Vec4(0.0f, 0.0f, 0.0f, 0.0f);
@@ -1401,6 +1406,18 @@ void Renderer::renderView(Scene& scene, const RenderView& rv, rhi::RenderTargetH
     m_prevViewProjValid = true;
     m_stats.collectMs = cpu.elapsedMilliseconds();
     pushProbeConversion();
+    // Without post-processing, a reduced render scale is enlarged by the composite shader too
+    // (bicubic + contrast-adaptive sharpening) with neutral grading, instead of a bilinear blit.
+    m_upscaleUniforms = kNoUpscale;
+    if (m_postPasses.empty() && m_profile.sharpUpscale && (renderW < width || renderH < height)) {
+        PostUniforms u{};
+        u.texel = Vec4(1.0f / static_cast<float>(renderW), 1.0f / static_cast<float>(renderH), 1.0f / static_cast<float>(width), 1.0f / static_cast<float>(height));
+        u.grade = Vec4(1.0f, 1.0f, 0.0f, 0.0f);   // contrast, saturation, no vignette, no tone mapping
+        u.filter = Vec4(1.0f, 1.0f, 1.0f, 0.0f);  // white filter, LDR input
+        u.adapt = Vec4(0.0f, 0.0f, 0.0f, 1.0f + std::clamp(m_profile.upscaleSharpness, 0.0f, 1.0f));
+        m_upscaleUniforms = pushUniforms(&u, sizeof u);
+        m_stats.sharpUpscale = true;
+    }
     Stopwatch submit;
     const rhi::FrameStats before = m_device.frameStats();
     uploadUniforms();
@@ -1439,12 +1456,12 @@ void Renderer::renderView(Scene& scene, const RenderView& rv, rhi::RenderTargetH
         }
     }
     if (offscreen && m_sceneTarget) {
-        if (m_resolveTarget) {
-            m_device.blit(m_sceneTarget, m_resolveTarget, rhi::Filter::Nearest);  // MSAA resolve
-            m_device.blit(m_resolveTarget, outputTarget, rhi::Filter::Linear);    // upscale
-        } else {
-            m_device.blit(m_sceneTarget, outputTarget, rhi::Filter::Linear);
-        }
+        if (m_resolveTarget) m_device.blit(m_sceneTarget, m_resolveTarget, rhi::Filter::Nearest);  // MSAA resolve
+        const rhi::RenderTargetHandle sceneOut = m_resolveTarget ? m_resolveTarget : m_sceneTarget;
+        if (m_upscaleUniforms != kNoUpscale && (!m_resolveTarget || m_device.renderTargetTexture(m_resolveTarget)))
+            runUpscale(sceneOut, outputTarget);
+        else
+            m_device.blit(sceneOut, outputTarget, rhi::Filter::Linear);
         if (!m_overlay.empty()) {
             // At full output resolution (crisp text), without MSAA.
             m_device.beginPass(outputTarget, {false, {}, false, 1.0f});
@@ -1880,6 +1897,21 @@ void Renderer::runPost(rhi::RenderTargetHandle output) {
         m_device.draw(3);
         m_device.endPass();
     }
+}
+
+void Renderer::runUpscale(rhi::RenderTargetHandle source, rhi::RenderTargetHandle output) {
+    const rhi::TextureHandle src = m_device.renderTargetTexture(source);
+    m_device.prepareTextureForSampling(src);
+    m_device.beginPass(output, {false, {}, false, 1.0f});
+    m_device.bindPipeline(m_postPipelines[PostPass::Composite]);
+    m_device.bindUniformBuffer(0, m_uniformBuffer, m_upscaleUniforms, kPostUniformBytes);
+    m_device.bindTexture(0, src);
+    m_device.bindTexture(1, m_assets.whiteTexture());  // bloom (intensity 0)
+    m_device.bindTexture(2, m_assets.whiteTexture());  // ambient occlusion (off)
+    m_device.bindTexture(3, m_assets.whiteTexture());  // exposure (off)
+    m_device.bindVertexBuffer(m_skyVertices);
+    m_device.draw(3);
+    m_device.endPass();
 }
 
 } // namespace agr

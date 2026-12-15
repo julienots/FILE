@@ -80,6 +80,36 @@ float intersectPlane(const math::Ray& ray, Vec3 n, float d) {
     return t >= 0.0f ? t : -1.0f;
 }
 
+std::vector<ecs::Entity> pickRect(Scene& scene, const math::Mat4& viewProj, math::Vec2 uvMin, math::Vec2 uvMax, PickAssets assets) {
+    const math::Vec2 lo{std::min(uvMin.x, uvMax.x), std::min(uvMin.y, uvMax.y)}, hi{std::max(uvMin.x, uvMax.x), std::max(uvMin.y, uvMax.y)};
+    std::vector<ecs::Entity> out;
+    auto test = [&](ecs::Entity e) {
+        const math::Aabb b = worldBounds(scene, e, assets);
+        math::Vec2 sMin{1e30f, 1e30f}, sMax{-1e30f, -1e30f};
+        bool any = false;
+        for (int c = 0; c < 8; ++c) {
+            const math::Vec3 p{(c & 1) ? b.max.x : b.min.x, (c & 2) ? b.max.y : b.min.y, (c & 4) ? b.max.z : b.min.z};
+            const math::Vec4 clip = viewProj * math::Vec4(p, 1.0f);
+            if (clip.w <= 1e-5f) continue;  // behind the camera
+            const math::Vec2 uv{clip.x / clip.w * 0.5f + 0.5f, 0.5f - clip.y / clip.w * 0.5f};
+            sMin = {std::min(sMin.x, uv.x), std::min(sMin.y, uv.y)};
+            sMax = {std::max(sMax.x, uv.x), std::max(sMax.y, uv.y)};
+            any = true;
+        }
+        if (!any) return;
+        const math::Vec2 c{(sMin.x + sMax.x) * 0.5f, (sMin.y + sMax.y) * 0.5f};
+        if (c.x >= lo.x && c.x <= hi.x && c.y >= lo.y && c.y <= hi.y) out.push_back(e);
+    };
+    auto& reg = scene.registry();
+    reg.view<MeshRendererComponent, WorldTransformComponent>().each([&](ecs::Entity e, MeshRendererComponent& mr, WorldTransformComponent& w) {
+        if (mr.visible && w.activeInHierarchy && pickable(scene, e)) test(e);
+    });
+    reg.view<SpriteRendererComponent, WorldTransformComponent>().each([&](ecs::Entity e, SpriteRendererComponent& sp, WorldTransformComponent& w) {
+        if (sp.visible && w.activeInHierarchy && pickable(scene, e)) test(e);
+    });
+    return out;
+}
+
 std::optional<PickHit> pick(Scene& scene, const math::Ray& ray, PickAssets assets) {
     SpriteSheetLibrary* sheets = assets.sheets;
     std::optional<PickHit> best;

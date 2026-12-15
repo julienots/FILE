@@ -200,6 +200,36 @@ TEST_CASE("the 2D showcase template only references shipped, valid 2D assets") {
     CHECK(copy.registry().get<UIRectComponent>(copy.findByName("Jump")).anchorMin.x == doctest::Approx(1.0f));
 }
 
+TEST_CASE("marquee selection: meshes whose screen center lies in the rectangle") {
+    EditorFixture f(ProjectMode::Mode3D);
+    f.ctx->newScene(SceneTemplate::Empty3D);
+    Scene& scene = f.scene();
+    auto& reg = scene.registry();
+    auto box = [&](const char* name, math::Vec3 p) {
+        const ecs::Entity e = scene.createEntity(name);
+        reg.get<TransformComponent>(e).position = p;
+        reg.emplace<MeshRendererComponent>(e).mesh = PrimitiveMesh::Cube;
+        return e;
+    };
+    const ecs::Entity left = box("Left", {-3.0f, 0.0f, 0.0f}), right = box("Right", {3.0f, 0.0f, 0.0f}), behind = box("Behind", {0.0f, 0.0f, 20.0f});
+    const ecs::Entity hidden = box("Hidden", {-3.0f, 0.5f, 0.0f});
+    (reg.has<StateComponent>(hidden) ? reg.get<StateComponent>(hidden) : reg.emplace<StateComponent>(hidden)).hiddenInEditor = true;
+    scene.updateTransforms();
+    // Camera at z = 10 looking down -z, 60 degrees vertical, square view.
+    const math::Mat4 view = math::Mat4::lookAt({0.0f, 0.0f, 10.0f}, {0.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f});
+    const math::Mat4 vp = math::Mat4::perspective(math::radians(60.0f), 1.0f, 0.1f, 100.0f, math::Mat4::DepthRange::NegativeOneToOne) * view;
+    auto has = [](const std::vector<ecs::Entity>& v, ecs::Entity e) { return std::find(v.begin(), v.end(), e) != v.end(); };
+    const auto leftHalf = pickRect(scene, vp, {0.0f, 0.0f}, {0.5f, 1.0f});
+    CHECK(has(leftHalf, left));
+    CHECK_FALSE(has(leftHalf, right));
+    CHECK_FALSE(has(leftHalf, hidden));
+    CHECK_FALSE(has(leftHalf, behind));  // behind the camera
+    const auto all = pickRect(scene, vp, {1.0f, 1.0f}, {0.0f, 0.0f});  // corners in any order
+    CHECK(has(all, left));
+    CHECK(has(all, right));
+    CHECK(pickRect(scene, vp, {0.45f, 0.45f}, {0.55f, 0.55f}).empty());  // nothing at the center
+}
+
 TEST_CASE("picking: tilemaps on painted cells, sprites with sheet frame pivots") {
     EditorFixture f(ProjectMode::Mode2D);
     f.ctx->newScene(SceneTemplate::Empty2D);

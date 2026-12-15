@@ -358,7 +358,7 @@ layout(std140) uniform PostData {
     vec4 u_dof;        // focus distance, focus range, largest blur radius (pixels), 1 = near blur
     vec4 u_dof2;       // 1 = far blur, -, -, -
     vec4 u_exposure;   // 1 = auto exposure, target, min, max
-    vec4 u_adapt;      // blend toward the measure this frame (0..1), 1 = history valid, -, -
+    vec4 u_adapt;      // blend toward the measure this frame (0..1), 1 = history valid, time, 0 or 1 + sharpness (bicubic upscale + CAS in the composite)
     mat4 u_prevViewProj;  // last frame's view-projection, without jitter (TAA)
     vec4 u_taa;        // weight of the new frame, 1 = history valid, -, -
     vec4 u_fogLightPos[8];    // lights in the fog: position, range
@@ -495,9 +495,43 @@ uniform sampler2D u_bloomTex;
 uniform sampler2D u_aoTex;
 uniform sampler2D u_exposureTex;  // 1 x 1: adapted average log luminance (auto exposure)
 layout(location = 0) out vec4 o_color;
+// Catmull-Rom bicubic in 9 bilinear taps (the 4 x 4 texel footprint, merged where weights share a sign).
+vec3 agrBicubic(vec2 uv) {
+    vec2 size = 1.0 / u_texel.xy;
+    vec2 p = uv * size - 0.5;
+    vec2 t1 = floor(p) + 0.5;
+    vec2 f = p - floor(p);
+    vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f));
+    vec2 w1 = 1.0 + f * f * (-2.5 + 1.5 * f);
+    vec2 w2 = f * (0.5 + f * (2.0 - 1.5 * f));
+    vec2 w3 = f * f * (-0.5 + 0.5 * f);
+    vec2 w12 = w1 + w2;
+    vec2 o12 = w2 / w12;
+    vec2 a = (t1 - 1.0) * u_texel.xy, b = (t1 + o12) * u_texel.xy, d = (t1 + 2.0) * u_texel.xy;
+    vec3 c = (texture(u_scene, vec2(a.x, a.y)).rgb * w0.x + texture(u_scene, vec2(b.x, a.y)).rgb * w12.x + texture(u_scene, vec2(d.x, a.y)).rgb * w3.x) * w0.y +
+             (texture(u_scene, vec2(a.x, b.y)).rgb * w0.x + texture(u_scene, vec2(b.x, b.y)).rgb * w12.x + texture(u_scene, vec2(d.x, b.y)).rgb * w3.x) * w12.y +
+             (texture(u_scene, vec2(a.x, d.y)).rgb * w0.x + texture(u_scene, vec2(b.x, d.y)).rgb * w12.x + texture(u_scene, vec2(d.x, d.y)).rgb * w3.x) * w3.y;
+    return max(c, vec3(0.0));  // the negative lobes can undershoot
+}
+// Upscale with contrast-adaptive sharpening (CAS principle): the cross of source texels bounds
+// the sharpening, weaker where the neighbourhood already has contrast, so edges do not ring.
+// HDR values are compressed (c / (1 + c)) for the weights and expanded back.
+vec3 agrUpscaleSharp(vec2 uv, float sharpness) {
+    vec3 m = agrBicubic(uv);
+    vec2 d = u_texel.xy;
+    vec3 n = texture(u_scene, uv + vec2(0.0, d.y)).rgb, s = texture(u_scene, uv - vec2(0.0, d.y)).rgb;
+    vec3 e = texture(u_scene, uv + vec2(d.x, 0.0)).rgb, w = texture(u_scene, uv - vec2(d.x, 0.0)).rgb;
+    vec3 cm = m / (1.0 + m), cn = n / (1.0 + n), cs = s / (1.0 + s), ce = e / (1.0 + e), cw = w / (1.0 + w);
+    vec3 mn = min(cm, min(min(cn, cs), min(ce, cw)));
+    vec3 mx = max(cm, max(max(cn, cs), max(ce, cw)));
+    vec3 amp = sqrt(clamp(min(mn, 2.0 - mx) / max(mx, vec3(1e-4)), 0.0, 1.0));
+    vec3 wgt = amp * (-1.0 / mix(8.0, 5.0, sharpness));
+    vec3 r = clamp((cm + (cn + cs + ce + cw) * wgt) / (1.0 + 4.0 * wgt), mn, mx);
+    return r / max(1.0 - r, vec3(1e-4));
+}
 void main() {
     vec2 uv = gl_FragCoord.xy * u_texel.zw;
-    vec3 c = texture(u_scene, uv).rgb;
+    vec3 c = u_adapt.w > 0.5 ? agrUpscaleSharp(uv, u_adapt.w - 1.0) : texture(u_scene, uv).rgb;
     if (u_ao.z > 0.5) c *= texture(u_aoTex, uv).r;  // before tone mapping, like light
     if (u_bloom.z > 0.0) c += texture(u_bloomTex, uv).rgb * u_bloom.z;
     if (u_exposure.x > 0.5) {

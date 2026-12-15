@@ -28,8 +28,10 @@ navigation, l'interface, le scripting et l'animation, et surestimait le total) :
   impact, ciel, plusieurs rebonds, sondes enfouies écartées, harmoniques sphériques L1 ;
   interpolation trilinéaire pondérée par l'orientation dans le shader PBR ; recuisson
   automatique en arrière-plan quand la scène change (éditeur) ou au chargement (jeu).
-- **Upscaling FSR 1** (EASU + RCAS, licence MIT d'AMD) à la place du bilinéaire quand l'échelle
-  de rendu est inférieure à 1.
+- **Upscaling net** à la place du bilinéaire quand l'échelle de rendu est inférieure à 1 :
+  bicubique Catmull-Rom (9 lectures) puis affûtage adaptatif au contraste (principe de CAS).
+  Décision : pas de FSR 1 réécrit de mémoire, qui porterait un nom qu'il ne mérite pas ;
+  l'algorithme est nommé tel qu'il est dans la doc et dans la comparaison.
 
 ### Lot 2 : éditeur (68 → 76 %)
 - Sélection par rectangle dans la vue de scène.

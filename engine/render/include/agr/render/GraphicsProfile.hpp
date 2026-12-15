@@ -14,7 +14,7 @@ enum class GraphicsTier : i32 { UltraMobile = 0, Low = 1, Medium = 2, High = 3, 
 struct GraphicsProfile {
     GraphicsTier tier = GraphicsTier::High;
     const char* name = "high";
-    float renderScale = 1.0f;    ///< 3D resolution relative to the screen (upscaled with bilinear filtering).
+    float renderScale = 1.0f;    ///< 3D resolution relative to the screen (enlarged as `sharpUpscale` says).
     u32 msaaSamples = 4;         ///< Clamped to the device maximum.
     u32 maxTextureSize = 4096;   ///< Larger textures are downscaled at load time.
     u32 targetFps = 0;           ///< Frame cap (0 = vsync / uncapped).
@@ -30,6 +30,8 @@ struct GraphicsProfile {
     bool depthOfField = true;    ///< PostProcess depth of field allowed (32 taps per pixel).
     bool ssr = true;             ///< PostProcess screen-space reflections allowed (ray march per pixel).
     bool taa = true;             ///< PostProcess temporal anti-aliasing allowed (history buffer).
+    bool sharpUpscale = true;    ///< Below 1: Catmull-Rom bicubic upscale + contrast-adaptive sharpening (else bilinear).
+    float upscaleSharpness = 0.5f;  ///< 0..1: sharpening strength of that upscale.
 };
 
 GraphicsProfile graphicsProfile(GraphicsTier tier);

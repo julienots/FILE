@@ -623,10 +623,37 @@ void ViewportPanel::handlePicking(EditorShared& s, ImVec2 origin, ImVec2 size) {
         m_pressed = true;
         m_pressPos = io.MousePos;
     }
-    if (!m_pressed || !ImGui::IsMouseReleased(ImGuiMouseButton_Left) || m_multiTouch) return;
-    m_pressed = false;
+    if (m_pressed && (ImGuizmo::IsUsing() || m_multiTouch)) m_pressed = false;
+    if (!m_pressed) return;
     const float dx = io.MousePos.x - m_pressPos.x, dy = io.MousePos.y - m_pressPos.y;
-    if (dx * dx + dy * dy > 16.0f || ImGuizmo::IsUsing()) return;  // that was a drag
+    const bool dragged = dx * dx + dy * dy > 16.0f;
+    // A drag on empty space draws a selection rectangle (marquee), as in Godot and Unity.
+    const bool marquee = dragged && !gameView;
+    if (marquee) {
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        const ImVec2 a{std::min(m_pressPos.x, io.MousePos.x), std::min(m_pressPos.y, io.MousePos.y)};
+        const ImVec2 b{std::max(m_pressPos.x, io.MousePos.x), std::max(m_pressPos.y, io.MousePos.y)};
+        dl->AddRectFilled(a, b, IM_COL32(90, 150, 255, 40));
+        dl->AddRect(a, b, IM_COL32(120, 175, 255, 220));
+    }
+    if (!ImGui::IsMouseReleased(ImGuiMouseButton_Left)) return;
+    m_pressed = false;
+    if (marquee) {
+        Scene& scene = s.ctx.scene();
+        const float aspect = size.x / std::max(size.y, 1.0f);
+        const math::Vec2 uvA{(m_pressPos.x - origin.x) / size.x, (m_pressPos.y - origin.y) / size.y};
+        const math::Vec2 uvB{(io.MousePos.x - origin.x) / size.x, (io.MousePos.y - origin.y) / size.y};
+        std::vector<ecs::Entity> hits = pickRect(scene, projectionGL(s, aspect) * viewMatrix(s), uvA, uvB, s.pickAssets());
+        const ImVec2 lo{std::min(m_pressPos.x, io.MousePos.x), std::min(m_pressPos.y, io.MousePos.y)};
+        const ImVec2 hi{std::max(m_pressPos.x, io.MousePos.x), std::max(m_pressPos.y, io.MousePos.y)};
+        for (auto& [e, p] : m_iconHits)  // lights, cameras, sounds... by their icon
+            if (p.x >= lo.x && p.x <= hi.x && p.y >= lo.y && p.y <= hi.y && std::find(hits.begin(), hits.end(), e) == hits.end()) hits.push_back(e);
+        Selection& sel = s.ctx.selection();
+        if (!io.KeyCtrl && !io.KeyShift) sel.clear();
+        for (ecs::Entity e : hits) sel.add(scene.uuidOf(e));  // Ctrl / Maj: added to the selection
+        return;
+    }
+    if (dragged) return;
 
     Scene& scene = s.ctx.scene();
     if (gameView && s.ui && m_lastSize.x > 0.0f) {  // a click on the game UI is not a pick in the scene

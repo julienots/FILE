@@ -153,6 +153,7 @@ struct RenderStats {
     u32 blobShadows = 0;     ///< Blob shadows drawn this frame.
     u32 waterSurfaces = 0;
     bool postProcessing = false;  ///< PostProcess active this frame.
+    bool sharpUpscale = false;    ///< Bicubic + sharpening upscale (render scale below 1) this frame.
     bool hdr = false;             ///< The frame was shaded into an HDR (half float) target.
     bool imageSky = false;        ///< An image sky lit and filled the background.
     bool environmentLoading = false;  ///< The Environment's sky image is still loading.
@@ -369,6 +370,7 @@ private:
     bool ensurePostTargets(u32 renderW, u32 renderH, u32 samples, u32 outW, u32 outH, bool hdr, bool bloom, bool fxaa, bool ao, bool atmos);
     void releasePostTargets();
     void runPost(rhi::RenderTargetHandle output);
+    void runUpscale(rhi::RenderTargetHandle source, rhi::RenderTargetHandle output);
     void sweepTextureCache();
 
     rhi::Device& m_device;
@@ -412,6 +414,8 @@ private:
     u32 m_postW = 0, m_postH = 0, m_postSamples = 0, m_postOutW = 0, m_postOutH = 0;
     bool m_postHdr = false, m_postBloom = false, m_postFxaa = false;
     std::vector<PostPass> m_postPasses;
+    static constexpr u32 kNoUpscale = ~0u;
+    u32 m_upscaleUniforms = kNoUpscale;  ///< Offset of the non-post upscale pass uniforms, if any.
     OverlayDrawList m_overlay;
     rhi::BufferHandle m_overlayVertices, m_overlayIndices;
     usize m_overlayVertexCapacity = 0, m_overlayIndexCapacity = 0;
