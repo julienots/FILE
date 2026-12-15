@@ -287,7 +287,7 @@ void GameplayPanel::draw(EditorShared& s) {
             ImGui::Separator();
             DialogueRunner* r = g.dialogue();
             if (!r || !r->active()) {
-                ImGui::TextDisabled(r && r->state() == DialogueRunner::State::Error ? r->lastError().c_str() : "Aucun dialogue en cours.");
+                ImGui::TextDisabled("%s", r && r->state() == DialogueRunner::State::Error ? r->lastError().c_str() : "Aucun dialogue en cours.");
             } else {
                 if (!r->speaker().empty()) ImGui::TextColored(palette::toVec4(palette::kAmber), "%s", r->speaker().c_str());
                 ImGui::TextWrapped("%s", r->text().empty() ? r->textKey().c_str() : r->text().c_str());

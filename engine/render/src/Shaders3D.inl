@@ -508,6 +508,7 @@ float cascadeLit(int i, vec3 N, float NoL) {
     }
     return lit / taps;
 }
+)" R"(
 float shadowFactor(vec3 N, vec3 L) {
     int count = int(u_shadowParams.x + 0.5);
     if (count == 0) return 1.0;
