@@ -750,9 +750,52 @@ void main() {
 )";
 
 // ----------------------------------------------------------------------------------------------
-// Water / lava. Vertex alpha holds the depth of the water column (precomputed from the terrain),
-// so no depth-buffer copy is needed for shoreline foam and depth absorption.
-const char* WATER_VS = R"(
+// Water / lava. Vertex alpha holds the depth of the water column (precomputed from the terrain); 3.12.0 the full
+// profiles also read the opaque scene (colour + depth) for refraction and the true thickness of the water.
+// 3.12.0 vertex colour: b = water body (0 river, ~0.3 lake, 1 open sea); g = 1 marks a waterfall sheet (its normal is
+// the real one, b = fall progress 0 at the lip .. 1 at the bottom).
+#define WATER_WAVES_SRC R"(
+// 3.12.0 Gerstner swell shared by both stages: six fixed wavelengths (sea, lakes and rivers meet without seams), the
+// amplitudes picked by the water body and the wind
+const float WAVE_L[6] = float[6](28.0, 16.5, 9.6, 5.7, 3.4, 2.1);
+const float WAVE_ROT[6] = float[6](0.0, 0.62, -0.47, 1.1, -1.32, 0.31);
+float waveAmp(int i, float body, float storm) {
+    const float SEA[6] = float[6](0.26, 0.15, 0.075, 0.04, 0.024, 0.013);
+    const float LAKE[6] = float[6](0.0, 0.01, 0.04, 0.036, 0.026, 0.015);
+    const float RIV[6] = float[6](0.0, 0.0, 0.0, 0.005, 0.007, 0.006);
+    float a = body < 0.3 ? mix(RIV[i], LAKE[i], body / 0.3) : mix(LAKE[i], SEA[i], (body - 0.3) / 0.7);
+    return a * (1.0 + storm * (i < 3 ? 1.7 : 1.0));
+}
+// p rest position; waves shorter than minL (vertex grid) or too small for the pixel at dist are dropped.
+// Returns the displacement; n = unnormalised normal, crest = -1 (trough) .. 1 (sharp crest)
+vec3 gerstner(vec2 p, float t, float body, float fade, float storm, float minL, float dist, out vec3 n, out float crest) {
+    vec2 wd = normalize(uWind.xy + vec2(1e-4, 0.0));
+    vec3 disp = vec3(0.0);
+    n = vec3(0.0, 1.0, 0.0);
+    float cs = 0.0, tot = 1e-4, qmax = mix(0.11, 0.16, storm);
+    for (int i = 0; i < 6; i++) {
+        float L = WAVE_L[i];
+        float w = smoothstep(minL * 0.7, minL + 0.01, L) * (1.0 - smoothstep(L * 8.0, L * 26.0, dist));
+        float A = waveAmp(i, body, storm) * fade * w;
+        if (A <= 1e-5) continue;
+        float c = cos(WAVE_ROT[i]), s = sin(WAVE_ROT[i]);
+        vec2 D = vec2(wd.x * c - wd.y * s, wd.x * s + wd.y * c);
+        float k = 6.2831853 / L;
+        float ph = k * dot(D, p) - sqrt(9.81 * k) * t + float(i) * 1.93;
+        float sp = sin(ph), cp = cos(ph);
+        float st = min(k * A * 1.7, qmax);             // steepness: sharp crests, never looping
+        disp.xz += D * (st / k * cp);
+        disp.y += A * sp;
+        n.xz -= D * (k * A * cp);
+        n.y -= st * sp;
+        cs += st * sp; tot += st;
+    }
+    crest = cs / tot;
+    return disp;
+}
+)"
+
+const char* WATER_VS = WATER_WAVES_SRC R"(
 in vec3 aPos;
 in vec4 aNormal;
 in vec4 aColor;
@@ -763,14 +806,26 @@ out vec3 vWorld;
 out vec4 vColor;
 out vec2 vFlow;
 out vec4 vShadow;
+out vec3 vBase;    // 3.12.0 rest position (waves are evaluated there per pixel)
+out vec4 vNrm;     // 3.12.0 xyz waterfall normal (or the swell normal on low profiles), w crest
 void main() {
     vec3 wp = (uModel * vec4(aPos, 1.0)).xyz;
     float t = uCamPos.w;
     float depth = aColor.a * 8.0;
     float amp = clamp(depth * 0.25, 0.0, 1.0);
+    vBase = wp;
+    vNrm = vec4(0.0, 1.0, 0.0, 0.0);
 #ifndef LAVA
-    // two Gerstner-ish waves
-    wp.y += (sin(dot(wp.xz, vec2(0.21, 0.13)) + t * 1.4) * 0.06 + sin(dot(wp.xz, vec2(-0.11, 0.31)) + t * 1.9) * 0.04) * amp;
+    if (aColor.g > 0.99) {
+        vNrm = vec4(normalize(aNormal.xyz + vec3(0.0, 1e-4, 0.0)), 0.0);   // waterfall sheet: no swell
+    } else {
+        // 3.12.0 only the waves the 2 m grid can carry move the vertices; the short ones live in the normals
+        float storm = smoothstep(0.6, 1.25, uWind.z);
+        float fade = smoothstep(0.05, 0.6 + 2.2 * aColor.b, depth);
+        vec3 n; float crest;
+        wp += gerstner(wp.xz, t, aColor.b, fade, storm, 8.5, 0.0, n, crest);
+        vNrm = vec4(n, crest);
+    }
 #else
     wp.y += sin(dot(wp.xz, vec2(0.15, 0.1)) + t * 0.6) * 0.04 * amp;
 #endif
@@ -782,16 +837,20 @@ void main() {
 }
 )";
 
-const char* WATER_FS = R"(
+const char* WATER_FS = WATER_WAVES_SRC R"(
 in vec3 vWorld;
 in vec4 vColor;
 in vec2 vFlow;
 in vec4 vShadow;
+in vec3 vBase;
+in vec4 vNrm;
 uniform vec4 uWaterDeep;    // rgb deep colour
 uniform vec4 uWaterShallow; // rgb shallow colour, a = frozen (ice) amount
-uniform sampler2D uReflTex;     // 1.12.0 opaque scene (half res) for screen-space reflections
+uniform sampler2D uReflTex;     // 1.12.0 opaque scene (half res) for screen-space reflections (3.12.0 and refraction)
 uniform highp sampler2D uSceneDepth;
-uniform vec4 uSsr;              // x on, y near, z far
+uniform vec4 uSsr;              // x on, y near, z far, w debug
+uniform vec4 uRefr;             // 3.12.0 x scene copy available (refraction, true depth)
+uniform vec4 uSkyTop, uSkyHorizon;   // 3.12.0 the sky's own colours for the reflection
 out vec4 fragColor;
 
 float ssrLinZ(float z) { float n = uSsr.y, f = uSsr.z; z = z * 2.0 - 1.0; return 2.0 * n * f / (f + n - z * (f - n)); }
@@ -808,7 +867,9 @@ vec4 traceSSR(vec3 P, vec3 R) {
         vec2 uv = ndc.xy * 0.5 + 0.5;
         if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) break;
         float sceneZ = ssrLinZ(texture(uSceneDepth, uv).r), rayZ = ssrLinZ(ndc.z * 0.5 + 0.5);
-        if (rayZ > sceneZ + 0.05 && rayZ - sceneZ < max(1.2, stepLen * 2.0)) {
+        // 3.12.0 what the pixel sees must stand above the water (the sea floor seen through it is no mirror hit)
+        float ys = uCamPos.y + (q.y - uCamPos.y) * (sceneZ / max(rayZ, 1e-3));
+        if (rayZ > sceneZ + 0.05 && rayZ - sceneZ < max(1.2, stepLen * 2.0) && ys > P.y - 0.3) {
             // refine between the last two points
             vec3 a = q - R * stepLen / 1.18, b = q;
             for (int k = 0; k < 4; k++) {
@@ -830,19 +891,63 @@ vec4 traceSSR(vec3 P, vec3 R) {
     return vec4(0.0);
 }
 
+// 3.12.0 gradients of the four noise channels at once (b coarse, g medium, r fine, a cells): 4 fetches, 3 octaves
+mat4 noiseGrad(vec2 uv) {
+    float e = 2.0 / 256.0;
+    vec4 px = texture(uNoiseTex, uv + vec2(e, 0.0)), nx = texture(uNoiseTex, uv - vec2(e, 0.0));
+    vec4 py = texture(uNoiseTex, uv + vec2(0.0, e)), ny = texture(uNoiseTex, uv - vec2(0.0, e));
+    return mat4(px - nx, py - ny, vec4(0.0), vec4(0.0));
+}
+// detail slope (xz) from the r/g/b octaves, each weighted
+vec2 detailSlope(vec2 uv, vec3 w) {
+    mat4 g = noiseGrad(uv);
+    return -vec2(dot(g[0].rgb, w), dot(g[1].rgb, w)) * 4.8;
+}
 vec3 sampleN(vec2 uv) {
-    // derivative of noise as normal (tileable noise texture)
-    // central differences over +-2 texels: smooth gradient, no 8-bit contour banding
     float e = 2.0 / 256.0;
     float hx = texture(uNoiseTex, uv + vec2(e, 0.0)).g - texture(uNoiseTex, uv - vec2(e, 0.0)).g;
     float hy = texture(uNoiseTex, uv + vec2(0.0, e)).g - texture(uNoiseTex, uv - vec2(0.0, e)).g;
     return vec3(-hx, -hy, 0.0) * 7.0;
 }
 
+// 3.12.0 what the water mirrors: the same sky as the sky pass (gradient, glow round the sun, sunset band, a slab of
+// cloud where the reflected ray meets the cloud base, the moon's path at night)
+vec3 skyRefl(vec3 R) {
+    vec3 S = uSunDir.xyz;
+    float night = uFogParams.w;
+    float h = max(R.y, 0.0);
+    float sd = max(dot(R, S), 0.0);
+    float low = 1.0 - smoothstep(0.02, 0.5, S.y);
+    vec3 col = mix(uSkyHorizon.rgb, uSkyTop.rgb, pow(h, 0.55));
+    col += uSunColor.rgb * pow(sd, 4.0) * 0.16 * (0.3 + low) * (1.0 - night);
+    col += vec3(1.0, 0.42, 0.14) * pow(sd, 2.2) * low * smoothstep(0.55, 0.0, h) * 0.38 * (1.0 - night);
+    col = mix(col, uFogColor.rgb, smoothstep(0.15, -0.1, R.y));
+    float cover = uSkyHorizon.a;
+    if (cover > 0.02 && R.y > 0.01) {
+        float tc = 1.25 / R.y;
+        vec2 q = R.xz * tc * 0.11 + uWind.xy * uCamPos.w * 0.0022;
+        float base = clamp((texture(uNoiseTex, q).b * 0.65 + texture(uNoiseTex, q * 2.3 + 0.37).g * 0.35 - 0.5) * 2.8 + 0.5, 0.0, 1.0);
+        float dens = clamp((base - (0.85 - cover * 0.75)) * 2.6, 0.0, 1.0) * smoothstep(0.01, 0.08, R.y) * exp(-tc * 0.045);
+        vec3 cc = (mix(uSkyHorizon.rgb, uSkyTop.rgb, 0.4) * 0.9 + vec3(0.03)) * 0.6 + uSunColor.rgb * min(uSunDir.w, 1.6) * (0.45 + 0.8 * pow(sd, 6.0));
+        col = mix(col, cc * (1.0 - night * 0.75), dens * 0.85 * (1.0 - night * 0.6));
+    }
+    col += vec3(0.55, 0.65, 1.0) * pow(max(dot(R, -S), 0.0), 400.0) * 3.0 * night;
+    return col;
+}
+
+// 3.12.0 bubbly lace: Worley cells (holes) in two scales, eroded by a coverage 0..1 (soft, never a hard band)
+float foamLace(vec2 p, float cover) {
+    float a = texture(uNoiseTex, p).a, b = texture(uNoiseTex, p * 2.37 + vec2(0.31, 0.67)).a;
+    float lace = a * 0.62 + b * 0.38;
+    float th = mix(0.8, 0.28, cover);                  // (the lace values sit in about 0.3 .. 0.8)
+    return smoothstep(th - 0.04, th + 0.07, lace) * smoothstep(0.0, 0.12, cover);
+}
+
 void main() {
     float t = uCamPos.w;
     float depth = vColor.a * 8.0;
     vec3 V = normalize(uCamPos.xyz - vWorld);
+    float dist = length(uCamPos.xyz - vWorld);
 #ifdef LAVA
     vec2 uv = vWorld.xz * 0.06 + vFlow * t * 0.02;
     float n1 = texture(uNoiseTex, uv).g, n2 = texture(uNoiseTex, uv * 2.3 - t * 0.01).r;
@@ -854,13 +959,82 @@ void main() {
     col = applyFog(col, vWorld);
     fragColor = vec4(col * uSkyColor.w, 1.0);
 #else
-    vec2 flow = vFlow;
-    vec2 uv1 = vWorld.xz * 0.045 + flow * t * 0.05 + vec2(t * 0.011, t * 0.007);
-    vec2 uv2 = vWorld.xz * 0.071 + flow * t * 0.07 - vec2(t * 0.009, -t * 0.013);
+    float frozen = uWaterShallow.a;
+    vec3 amb = mix(uGroundColor.rgb, uSkyColor.rgb, 0.8);
+    vec3 S = uSunDir.xyz;
 #ifdef WATER_SIMPLE
-    vec3 dn = sampleN(uv1) * 1.4;                      // low profiles: one normal octave
+    float sh = cloudShadow(vWorld);                    // no shadow-map lookup on low profiles
 #else
-    vec3 dn = sampleN(uv1) + sampleN(uv2) * 0.7;
+    float sh = shadowPCF(vShadow, 1.0) * cloudShadow(vWorld);
+#endif
+    sh = mix(1.0, sh, uSunColor.w);
+    vec3 sunL = uSunColor.rgb * uSunDir.w * sh;
+    vec3 sunSoft = uSunColor.rgb * uSunDir.w * mix(1.0, sh, 0.4);   // 3.12.0 light inside the water: the shadow-map texels must not show
+
+    // ---- 3.12.0 waterfall sheet: glassy water at the lip turning to white aerated foam, streaks rushing down
+    if (vColor.g > 0.99) {
+        vec3 Nw = normalize(vNrm.xyz);
+        float prog = vColor.b;
+        vec2 side = normalize(vec2(-Nw.z, Nw.x) + vec2(1e-4));
+        float across = dot(vWorld.xz, side);
+        vec2 su = vec2(across * 0.55, (vWorld.y + t * 7.0) * 0.045);
+        float s1 = texture(uNoiseTex, su).r, s2 = texture(uNoiseTex, su * vec2(2.1, 1.6) + vec2(0.37, t * 0.13)).g;
+        float streak = s1 * 0.6 + s2 * 0.4;
+        float aer = clamp(smoothstep(0.05, 0.85, prog) * 0.85 + smoothstep(0.55, 0.8, streak) * 0.5 * (0.3 + prog), 0.0, 1.0);
+        vec3 wl = vec3(0.85, 0.88, 0.9) * (amb + sunL * (0.35 + 0.65 * clamp(dot(Nw, S) * 0.5 + 0.5, 0.0, 1.0)));
+#ifdef WATER_SIMPLE
+        vec3 col = mix(uWaterShallow.rgb * (amb + sunL * 0.5), wl, aer);
+        float alpha = clamp(0.6 + aer * 0.4, 0.0, 1.0) * smoothstep(0.2, 0.42, streak + 0.12 + aer * 0.2);
+#else
+        vec3 Ns = normalize(Nw + vec3(side.x, 0.0, side.y) * (s2 - 0.5) * 0.6 + vec3(0.0, (s1 - 0.5) * 0.3, 0.0));
+        float NdV = clamp(dot(Ns, V), 0.0, 1.0);
+        float F = 0.02 + 0.98 * pow(1.0 - NdV, 5.0);
+        vec3 glass = mix(uWaterShallow.rgb, uWaterDeep.rgb, 0.35) * (amb * 0.8 + sunL * 0.4);
+        glass = mix(glass, skyRefl(reflect(-V, Ns)), F);
+        glass += sunL * pow(max(dot(Ns, normalize(S + V)), 0.0), 220.0) * 6.0;
+        vec3 col = mix(glass, wl, aer);
+        float rag = texture(uNoiseTex, vec2(across * 0.9, (vWorld.y + t * 6.0) * 0.11)).a;
+        float alpha = clamp(0.55 + aer * 0.45 + F * 0.2, 0.0, 1.0) * smoothstep(0.18, 0.4, rag * 0.7 + streak * 0.3 + 0.08 + aer * 0.12);
+#endif
+        col += vec3(uMisc.w) * 0.6;
+        col = applyFog(col, vWorld);
+        fragColor = vec4(col * uSkyColor.w, alpha);
+        return;
+    }
+
+    float body = vColor.b;
+    float storm = smoothstep(0.6, 1.25, uWind.z);
+    vec2 flow = vFlow;
+    float fl = length(flow);
+    // ---- 3.12.0 swell normal: every wave per pixel at the rest position (the short ones fade with distance)
+    vec3 Ng; float crest;
+    float fade = smoothstep(0.05, 0.6 + 2.2 * body, depth);
+#ifdef WATER_SIMPLE
+    Ng = vNrm.xyz; crest = vNrm.w;
+#else
+    gerstner(vBase.xz, t, body, fade, storm, 0.01, dist, Ng, crest);
+#endif
+    // ---- detail ripples: three octaves drifting with the wind; on rivers a two-phase flow map along the current
+    // (phases offset per place by noise, so the resets never pulse) - faster in the deep middle of the river
+    float near = 1.0 - smoothstep(20.0, 70.0, dist);
+    vec3 ow = vec3(0.55, 0.5 * (1.0 - smoothstep(45.0, 150.0, dist)), 0.38 * near) * mix(0.55, 1.0, max(body, clamp(fl * 2.0, 0.0, 1.0))) * (0.8 + 0.5 * storm);
+    vec2 wdrift = normalize(uWind.xy + vec2(1e-4, 0.0)) * t * 0.012;
+    vec2 base1 = vBase.xz * 0.045, base2 = vec2(vBase.x * 0.71 - vBase.z * 0.70, vBase.x * 0.70 + vBase.z * 0.71) * 0.083;
+    vec2 dn;
+#ifdef WATER_SIMPLE
+    dn = sampleN(base1 + wdrift + flow * t * 0.05).xy * 1.3;
+#else
+    if (fl > 0.02) {
+        float speed = 0.75 + 0.55 * smoothstep(0.3, 2.5, depth);
+        float off = texture(uNoiseTex, vBase.xz * 0.013).b * 2.0;
+        float ph0 = fract(t * 0.22 + off), ph1 = fract(t * 0.22 + off + 0.5);
+        float wA = 1.0 - abs(1.0 - 2.0 * ph0);
+        vec2 fv = flow * speed * 0.21;
+        dn = detailSlope(base1 - fv * ph0 * 4.5, ow) * wA + detailSlope(base1 - fv * ph1 * 4.5 + 0.37, ow) * (1.0 - wA);
+        dn += detailSlope(base2 + wdrift * 1.3 - fv * 0.3 * t, ow * vec3(0.0, 0.5, 0.5));
+    } else {
+        dn = detailSlope(base1 + wdrift, ow) + detailSlope(base2 - wdrift * 1.4, ow * 0.8);
+    }
 #endif
     // rain ripples: expanding rings in a cell grid
     float wet = uGroundColor.w;
@@ -871,71 +1045,122 @@ void main() {
         float ph = fract(t * 1.3 + h);
         float r = length(f - (vec2(h, fract(h * 7.3)) - 0.5) * 0.4);
         float ring = sin((r - ph * 0.5) * 40.0) * (1.0 - ph) * smoothstep(0.5 * ph + 0.05, 0.5 * ph, r);
-        dn.xy += vec2(ring) * 0.5 * wet * (1.0 - smoothstep(14.0, 34.0, length(vWorld - uCamPos.xyz)));   // 3.0.2 near only (no grid far away)
+        dn += vec2(ring) * 0.5 * wet * (1.0 - smoothstep(14.0, 34.0, dist));   // 3.0.2 near only (no grid far away)
     }
-    vec3 N = normalize(vec3(dn.x, 1.0, dn.y));
-    float frozen = uWaterShallow.a;
+    vec3 N = normalize(vec3(Ng.x + dn.x, Ng.y, Ng.z + dn.y));
     N = normalize(mix(N, vec3(0.0, 1.0, 0.0), frozen * 0.8));
     float NdV = clamp(dot(N, V), 0.0, 1.0);
+    // ---- 3.12.0 physical Fresnel (Schlick, F0 = 0.02 for water)
     float fres = 0.02 + 0.98 * pow(1.0 - NdV, 5.0);
-    fres = fres * 0.85 + 0.07;
     vec3 R = reflect(-V, N);
+    if (R.y < 0.0) R = normalize(vec3(R.x, -R.y * 0.3, R.z));   // rays turned down by a steep slope see the far horizon
+#ifdef WATER_SIMPLE
     vec3 refl = envColor(R, 0.05);
+#else
+    vec3 refl = skyRefl(R);
+#endif
     float ssrHit = 0.0;
 #ifndef WATER_SIMPLE
     if (uSsr.x > 0.5 && frozen < 0.5 && uSsr.w < 2.5) {
         // trees, bridges, houses and characters mirrored in the water (rippled by the waves)
-        vec3 Rr = normalize(reflect(-V, normalize(vec3(dn.x * 0.35, 1.0, dn.y * 0.35))));
+        vec3 Rr = normalize(reflect(-V, normalize(vec3(N.x * 0.5, 1.0, N.z * 0.5))));
         vec4 h = traceSSR(vWorld + vec3(0.0, 0.02, 0.0), Rr);
         refl = mix(refl, h.rgb, h.a);
         ssrHit = h.a;
     }
 #endif
-    float absorb = 1.0 - exp(-depth * 0.38);
-    vec3 body = mix(uWaterShallow.rgb, uWaterDeep.rgb, absorb);
-#ifdef WATER_SIMPLE
-    float sh = cloudShadow(vWorld);                    // no shadow-map lookup on low profiles
-#else
-    float sh = shadowPCF(vShadow, 1.0) * cloudShadow(vWorld);
-#endif
-    sh = mix(1.0, sh, uSunColor.w);
-    vec3 amb = mix(uGroundColor.rgb, uSkyColor.rgb, 0.8);
-    body *= amb + uSunColor.rgb * uSunDir.w * 0.55 * sh;
-    vec3 H = normalize(uSunDir.xyz + V);
-    float spec = pow(max(dot(N, H), 0.0), 700.0) * 5.0 * sh * uSunDir.w * (1.0 - 0.6 * wet);
-    // (stylised: mirrored objects read a bit stronger than physical Fresnel so they show from the high camera)
-    vec3 col = mix(body, refl, clamp(fres + ssrHit * 0.15, 0.0, 1.0)) + uSunColor.rgb * spec;
-    // shoreline foam
-    float fn = texture(uNoiseTex, vWorld.xz * 0.22 + flow * t * 0.08 + t * 0.02).r;
-    float foam = smoothstep(0.55, 0.0, depth) * smoothstep(0.35, 0.65, fn + 0.25 * sin(t * 2.0 + depth * 10.0));
-    foam += smoothstep(0.6, 1.0, length(flow) * fn) * 0.5;  // rapids
-    // current streaks: noise stretched along the flow direction, drifting downstream
-    float fl = length(flow);
-    if (fl > 0.02) {
-        vec2 fd = flow / fl;
-        vec2 suv = vec2(dot(vWorld.xz, fd) * 0.06 - t * fl * 0.12, dot(vWorld.xz, vec2(-fd.y, fd.x)) * 0.5);
-        float streak = smoothstep(0.66, 0.86, texture(uNoiseTex, suv).r);
-        foam += streak * 0.18 * clamp(fl * 3.0, 0.0, 1.0);
-    }
-    // 2.0.0 swash: bands of foam running up the beach with the waves (shallow open water only)
-    float swash = smoothstep(0.8, 0.0, depth) * smoothstep(0.82, 0.96, sin(depth * 8.0 - t * 1.1 + fn * 2.0) * 0.5 + 0.5) * 0.45 * (1.0 - clamp(length(flow) * 4.0, 0.0, 1.0));
-    foam += swash;
-    col = mix(col, vec3(0.95) * (amb + uSunColor.rgb * uSunDir.w * 0.6), clamp(foam, 0.0, 1.0) * (1.0 - frozen));
-    // 2.0.0 lagoon glow: sunlit shallow water scatters its own colour (turquoise over white sand)
-    col += uWaterShallow.rgb * uSunColor.rgb * uSunDir.w * sh * (1.0 - absorb) * smoothstep(0.0, 0.5, depth) * (0.18 + 0.32 * pow(max(dot(-V, uSunDir.xyz), 0.0), 2.0)) * (1.0 - frozen);
+    // ---- the water body: refracted bed absorbed along the true path (Beer-Lambert) + light scattered by the water
+    vec3 sig = max(-log(clamp(uWaterShallow.rgb, 0.03, 0.95)) * 0.3, vec3(0.02));   // what the region's water absorbs (per metre)
+    vec3 Linf = uWaterDeep.rgb * (amb * 0.95 + sunSoft * (0.4 * max(S.y, 0.0) + 0.1));   // light scattered back by deep water
+    float under = uWater.z;
+    bool refr = false;
+    vec3 water;
+    float tdepth = depth;   // vertical depth of the bed under this pixel
+    float pathLen = depth;  // length of the view ray inside the water
+    float edge = 1.0;
 #ifndef WATER_SIMPLE
-    // 1.11.2 caustics: the waves focus sunlight into a moving net of bright lines on the bed of shallow water
-    {
-        vec2 cp = vWorld.xz * 0.32 + N.xz * 0.35 + flow * t * 0.12;
+    if (uRefr.x > 0.5 && under < 0.5) {
+        refr = true;
+        vec2 suv = gl_FragCoord.xy / vec2(textureSize(uSceneDepth, 0));
+        float zW = ssrLinZ(gl_FragCoord.z);
+        float zS = ssrLinZ(texture(uSceneDepth, suv).r);
+        float th0 = max(zS - zW, 0.0);
+        // distort by the normal in screen space, more through a thicker layer, less far away
+        vec2 nv = (uView * vec4(N.x, 0.0, N.z, 0.0)).xy;
+        vec2 ruv = suv + nv * min(th0, 2.5) * 0.11 / max(zW, 1.0);
+        float dS = texture(uSceneDepth, ruv).r;
+        float zR = ssrLinZ(dS);
+        if (zR < zW + 0.02) { ruv = suv; zR = zS; dS = texture(uSceneDepth, suv).r; }   // something in front of the water: no shift
+        pathLen = max(zR - zW, 0.0) * dist / max(zW, 0.1);
+        if (dS > 0.9999) pathLen = 60.0;                                 // nothing drawn under the water (far away)
+        pathLen = min(pathLen, 80.0);
+        tdepth = pathLen * max(V.y, 0.05);
+        vec3 bed = texture(uReflTex, ruv).rgb / max(uSkyColor.w, 1e-3);
+        // caustics: the swell focuses the sun into a moving net on the bed of clear shallow water
+        vec2 cp = vBase.xz * 0.32 + N.xz * 0.35 + flow * t * 0.12;
         float c1 = texture(uNoiseTex, cp + vec2(t * 0.031, t * 0.019)).g;
         float c2 = texture(uNoiseTex, cp * 1.37 - vec2(t * 0.024, -t * 0.033)).g;
         float ca = pow(1.0 - abs(c1 - c2), 14.0);
-        float vis = (1.0 - absorb) * smoothstep(0.04, 0.4, depth) * sh * uSunDir.w * (1.0 - frozen) * (1.0 - fres);
-        col += uSunColor.rgb * ca * vis * 0.75;
+        bed *= 1.0 + ca * 1.5 * mix(1.0, sh, 0.5) * uSunDir.w * smoothstep(0.05, 0.4, tdepth) * exp(-tdepth * 0.25) * (1.0 - frozen);
+        vec3 T = exp(-sig * (pathLen + tdepth));                         // down to the bed and back up to the eye
+        water = bed * T + Linf * (1.0 - T);
+        // melts into the shore, no line: the thin film fades with the true depth and laps up and down the beach
+        float lap = 0.03 + 0.045 * body * (0.5 + 0.5 * sin(t * 0.9 + texture(uNoiseTex, vBase.xz * 0.03).g * 9.0));
+        edge = smoothstep(0.0, 0.12, pathLen) * smoothstep(lap * 0.3, lap + 0.09, tdepth);
     }
 #endif
+    float absorb = 1.0 - exp(-depth * 0.38);
+    if (!refr) {
+        // no scene copy (low profiles, under the surface): the old blended body, coloured by the vertex depth
+        water = mix(uWaterShallow.rgb * (amb + sunL * 0.5), Linf, absorb);
+    }
+    // ---- 3.12.0 light through the crests: a teal glow when looking towards the sun through a wave
+    float toSun = pow(clamp(dot(-V, normalize(vec3(S.x, max(S.y, 0.0) * 0.4, S.z))), 0.0, 1.0), 4.0);
+    float sss = (toSun * 0.9 + 0.1) * smoothstep(-0.1, 0.8, crest) * fade * max(body, 0.25);
+    water += mix(uWaterShallow.rgb, uWaterShallow.gbb * vec3(0.55, 1.0, 0.85), 0.3) * sunSoft * sss * 0.3 * (1.0 - frozen);
+    // ---- the sun: a sharp GGX highlight that widens with distance (the sun road) + sparkling glints, strongest
+    // when the sun is low
+    vec3 H = normalize(S + V);
+    float NdH = max(dot(N, H), 0.0);
+    float lowSun = 1.0 - smoothstep(0.08, 0.55, S.y);
+    float rough = 0.085 + min(dist * 0.0007, 0.1) + storm * 0.04 + lowSun * 0.05;   // low sun: a wider sun road
+    float a2 = rough * rough * rough * rough;
+    float dd = NdH * NdH * (a2 - 1.0) + 1.0;
+    float D = a2 / (PI * dd * dd);
+    float Fh = 0.02 + 0.98 * pow(1.0 - clamp(dot(H, V), 0.0, 1.0), 5.0);
+    float NdL = max(dot(N, S), 0.0);
+    float spec = min(D * Fh * 0.25 / max(NdV, 0.15), 40.0) * smoothstep(0.0, 0.05, NdL) * (1.0 - 0.6 * wet);
+#ifndef WATER_SIMPLE
+    vec2 gp = vBase.xz * 1.7;
+    float gl1 = texture(uNoiseTex, gp + vec2(t * 0.05, -t * 0.03)).r, gl2 = texture(uNoiseTex, gp * 1.31 - vec2(t * 0.04, t * 0.06)).r;
+    float glint = smoothstep(0.6, 0.78, gl1 * gl2 * 1.7) * pow(NdH, mix(140.0, 45.0, lowSun)) * (0.5 + 3.5 * lowSun) * (1.0 - smoothstep(60.0, 260.0, dist) * 0.6);
+    spec += glint * 12.0 * (1.0 - wet);
+#endif
+    vec3 col = mix(water, refl, clamp(fres, 0.0, 1.0)) + sunL * spec;
+    // ---- 3.12.0 foam: lace along the true shoreline, swash running up the beach, whitecaps on stormy crests,
+    // white water on rapids, current streaks
+    float fcov = (1.0 - smoothstep(0.0, 0.3 + 0.45 * body, tdepth)) * 0.45 * smoothstep(0.0, 0.05, pathLen);   // (nothing past the waterline)
+    float fn = texture(uNoiseTex, vBase.xz * 0.05 + flow * t * 0.02).g;
+    float swash = smoothstep(1.4, 0.1, tdepth) * smoothstep(0.5, 0.95, sin(tdepth * 5.0 - t * 1.1 + fn * 5.0) * 0.5 + 0.5) * 0.45 * smoothstep(0.25, 0.8, body) * (1.0 - clamp(fl * 4.0, 0.0, 1.0));
+    fcov += swash;
+    fcov += smoothstep(0.45, 0.95, crest) * storm * body * 0.9 * smoothstep(0.5, 3.0, depth);   // whitecaps (rough weather only)
+    fcov += smoothstep(0.55, 1.1, fl * (0.6 + 0.8 * fn)) * 0.8;                                           // rapids
+    if (fl > 0.02) {
+        vec2 fd = flow / fl;
+        vec2 suv2 = vec2(dot(vBase.xz, fd) * 0.06 - t * fl * 0.12, dot(vBase.xz, vec2(-fd.y, fd.x)) * 0.5);
+        fcov += smoothstep(0.66, 0.86, texture(uNoiseTex, suv2).r) * 0.35 * clamp(fl * 3.0, 0.0, 1.0);
+    }
+    vec2 lp = vBase.xz * 0.3 + flow * t * 0.09 + vec2(t * 0.006, -t * 0.004);
+    float foam = foamLace(lp, clamp(fcov, 0.0, 1.0)) * (1.0 - smoothstep(80.0, 200.0, dist) * 0.7);
+    foam *= 1.0 - frozen;
+    vec3 foamCol = vec3(0.92) * (amb + sunL * (0.35 + 0.65 * max(dot(N, S), 0.0)));
+    col = mix(col, foamCol, clamp(foam, 0.0, 1.0));
+#ifdef WATER_SIMPLE
+    // lagoon glow: sunlit shallow water scatters its own colour
+    col += uWaterShallow.rgb * sunL * (1.0 - absorb) * smoothstep(0.0, 0.5, depth) * 0.2 * (1.0 - frozen);
+#endif
     // ice
-    vec3 ice = vec3(0.75, 0.88, 0.97) * (amb + uSunColor.rgb * uSunDir.w * sh * 0.7) + uSunColor.rgb * spec * 0.4;
+    vec3 ice = vec3(0.75, 0.88, 0.97) * (amb + sunL * 0.7) + uSunColor.rgb * min(spec, 8.0) * 0.4;
     float crack = smoothstep(0.02, 0.0, abs(texture(uNoiseTex, vWorld.xz * 0.05).r - 0.5));
     ice *= 1.0 - crack * 0.3;
     col = mix(col, ice, frozen);
@@ -946,15 +1171,18 @@ void main() {
         vec3 lv = uLightPos[i].xyz - vWorld;
         float d = length(lv);
         float att = clamp(1.0 - d / uLightPos[i].w, 0.0, 1.0);
-        col += uLightCol[i].rgb * att * att * (0.15 + pow(max(dot(N, normalize(normalize(lv) + V)), 0.0), 60.0) * 2.0);
+        col += uLightCol[i].rgb * att * att * (0.08 + pow(max(dot(N, normalize(normalize(lv) + V)), 0.0), 120.0) * 3.0);
     }
 #endif
     col += vec3(uMisc.w) * 0.6;
-    float alpha = mix(clamp(0.45 + absorb * 0.6 + fres * 0.3 + foam, 0.0, 1.0), 0.97, frozen);
-    alpha *= smoothstep(0.0, 0.08, depth);
+    float alpha;
+    if (refr) alpha = mix(edge, 1.0, clamp(foam, 0.0, 1.0) * smoothstep(0.0, 0.03, tdepth));
+    else alpha = clamp(0.45 + absorb * 0.6 + fres * 0.3 + foam, 0.0, 1.0) * smoothstep(0.0, 0.08, depth);
+    alpha = mix(alpha, 0.97, frozen);
     col = applyFog(col, vWorld);
-    fragColor = vec4(col * uSkyColor.w, alpha);
+    fragColor = vec4(col * uSkyColor.w, clamp(alpha, 0.0, 1.0));
     if (uSsr.w > 0.5 && uSsr.w < 2.5) fragColor = uSsr.w > 1.5 ? vec4(refl, 1.0) : vec4(vec3(ssrHit), 1.0);   // LK_SSR_DEBUG=1 confidence, 2 reflection
+    if (uSsr.w > 2.5) fragColor = uSsr.w < 3.5 ? vec4(foam, clamp(fcov, 0.0, 1.0), crest * 0.5 + 0.5, 1.0) : (uSsr.w < 4.5 ? vec4(pathLen / 10.0, tdepth / 4.0, fres, 1.0) : vec4(NdV, V.y, alpha, 1.0));   // 3.12.0 3 foam/cover/crest, 4 path/depth/fresnel
 #endif
 }
 )";

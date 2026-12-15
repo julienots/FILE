@@ -221,7 +221,7 @@ void Renderer::createTargets() {
     ldrRT.create(w, h, GL_RGBA8, false);
     blurRT.create(std::max(8, w / 4), std::max(8, h / 4), GL_RGBA8, false);
     if (settings.ssao) aoRT.create(std::max(8, w / 2), std::max(8, h / 2), GL_RGBA8, false);
-    if (settings.ssr && !settings.simpleWater) {
+    if (!settings.simpleWater) {   // 3.12.0 also without SSR: the water refracts the scene and reads its true depth
         if (!reflRT.create(std::max(8, w / 2), std::max(8, h / 2), hdrFormat, false) || !depthCopyRT.create(w, h, 0, true, false)) { reflRT.destroy(); depthCopyRT.destroy(); }
     }
     if (settings.shadowRes > 0) shadowRT.create(settings.shadowRes, settings.shadowRes, 0, true, true);
@@ -470,8 +470,9 @@ void Renderer::render(ParticleSystem* particles) {
 
     gpuMark(3);
     // 1.12.0 copy the opaque scene (colour at half resolution, depth) for the water's screen-space reflections
-    bool doSsr = settings.ssr && reflRT.fbo && depthCopyRT.fbo && !waters.empty();
-    if (doSsr) {
+    bool doCopy = reflRT.fbo && depthCopyRT.fbo && !waters.empty();
+    bool doSsr = settings.ssr && doCopy;
+    if (doCopy) {
         glBindFramebuffer(GL_READ_FRAMEBUFFER, sceneRT.fbo);
         glBindFramebuffer(GL_DRAW_FRAMEBUFFER, reflRT.fbo);
         glBlitFramebuffer(0, 0, sceneRT.w, sceneRT.h, 0, 0, reflRT.w, reflRT.h, GL_COLOR_BUFFER_BIT, GL_LINEAR);
@@ -484,6 +485,9 @@ void Renderer::render(ParticleSystem* particles) {
     water.set("uReflTex", 6); water.set("uSceneDepth", 7);
     static const float ssrDebug = getenv("LK_SSR_DEBUG") ? (float)atoi(getenv("LK_SSR_DEBUG")) : 0.f;
     water.set("uSsr", vec4(doSsr ? 1.f : 0.f, camera.zNear, camera.zFar, ssrDebug));
+    water.set("uRefr", vec4(doCopy ? 1.f : 0.f, 0.f, 0.f, 0.f));   // 3.12.0 refraction + true water depth
+    water.set("uSkyTop", vec4(env.skyTop, 1));                     // 3.12.0 the sky mirrored by the water
+    water.set("uSkyHorizon", vec4(env.skyHorizon, env.cloudCover));
     // Water & lava (alpha blended, depth tested, no depth write)
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);

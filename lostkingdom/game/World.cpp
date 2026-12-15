@@ -2017,6 +2017,7 @@ void World::generateChunkSync(ChunkKey k, int lod, ChunkBuild& out) const {
         std::vector<float> lvl((WN + 1) * (WN + 1)), gnd((WN + 1) * (WN + 1));
         std::vector<uint8_t> lavaF((WN + 1) * (WN + 1)), frozenF((WN + 1) * (WN + 1));
         std::vector<vec2> flows((WN + 1) * (WN + 1));
+        std::vector<uint8_t> bodyF((WN + 1) * (WN + 1));
         bool any = false;
         for (int j = 0; j <= WN; j++)
             for (int i = 0; i <= WN; i++) {
@@ -2025,6 +2026,10 @@ void World::generateChunkSync(ChunkKey k, int lod, ChunkBuild& out) const {
                 float l = waterLevel(x, z, &lv, &fr, &fl);
                 int id = j * (WN + 1) + i;
                 lvl[id] = l; lavaF[id] = lv; frozenF[id] = fr; flows[id] = fl;
+                // 3.12.0 open sea (swell) / lake or swamp (chop) / river (almost flat, flowing)
+                bool sea = std::fabs(l - SEA_LEVEL) < 0.01f && length(fl) < 0.001f && regionAt(x, z).w[R_SHADOWS] < 0.5f;
+                bool lakeW = !sea && length(fl) < 0.001f;
+                bodyF[id] = sea ? 255 : (lakeW ? 77 : 0);
                 gnd[id] = (lod == 0 && (i * (int)ws) % step == 0) ? hAt(std::min(N, (int)(i * ws / step)), std::min(N, (int)(j * ws / step))) : height(x, z);
                 if (l > gnd[id] - 0.05f) any = true;
             }
@@ -2047,6 +2052,8 @@ void World::generateChunkSync(ChunkKey k, int lod, ChunkBuild& out) const {
                         float depth = std::max(0.f, level - gnd[id]);
                         v.a = (uint8_t)clampf(depth / 8.f * 255.f, 0, 255);
                         v.r = frozenF[id] ? 255 : 0;
+                        v.g = 0;                                 // (255 = waterfall sheet)
+                        v.b = bodyF[id];                         // 3.12.0 water body: river 0, lake ~0.3, open sea 1 (wave sizes)
                         vec2 f = flows[id];
                         float fm = std::min(1.f, length(f));
                         vec2 fd = fm > 0.001f ? f / fm : vec2(0, 0);

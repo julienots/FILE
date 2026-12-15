@@ -1,6 +1,7 @@
 #include "Game.h"
 #include "../engine/core/Platform.h"
 #include <algorithm>
+#include <cstdlib>
 
 namespace lk {
 
@@ -496,6 +497,8 @@ void Game::drawMinimap(Rect r) {
 void Game::drawHud(float dt) {
     if (player == NullEntity) return;
     if (cine.active) { drawCinematicShots(); return; }   // no HUD during story cinematics
+    static const bool noHud = getenv("LK_NO_HUD") != nullptr;   // 3.12.0 desktop captures without the HUD
+    if (noHud) return;
     if (endingChoice) return;                              // 1.12.0 nor under the ending choice
     if (dialog.open && dlgCamK > 0.3f) return;             // 3.8.0 a conversation is filmed without the HUD
     drawBuildHud();
