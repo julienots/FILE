@@ -1,3 +1,5 @@
+#include <cstring>
+#include <cstdlib>
 #include "agr/runtime/GameVariables.hpp"
 
 #include <charconv>
@@ -6,6 +8,21 @@
 #include <nlohmann/json.hpp>
 
 namespace agr {
+namespace {
+
+/// Whole-string number parse, locale-independent (the engine keeps the C locale). Not
+/// std::from_chars: Android's libc++ has no floating-point overloads.
+[[maybe_unused]] bool parseNumber(const char* first, const char* last, double& out) {
+    char buf[128];
+    const auto n = static_cast<std::size_t>(last - first);
+    if (n == 0 || n >= sizeof(buf)) return false;
+    std::memcpy(buf, first, n);
+    buf[n] = '\0';
+    char* end = nullptr;
+    out = std::strtod(buf, &end);
+    return end == buf + n;
+}
+} // namespace
 
 using json = nlohmann::ordered_json;
 
@@ -32,8 +49,7 @@ f64 GameValue::asNumber() const {
             f64 v = 0.0;
             const char* first = string.data();
             const char* last = first + string.size();
-            const auto res = std::from_chars(first, last, v);
-            return (res.ec == std::errc() && res.ptr == last) ? v : 0.0;
+            return parseNumber(first, last, v) ? v : 0.0;
         }
     }
     return 0.0;
@@ -122,8 +138,9 @@ Result<std::vector<Token>> tokenize(std::string_view src) {
             }
             if (j < src.size() && isIdentStart(src[j])) return parseError(j, "invalid character in number");
             t.kind = Token::Kind::Number;
-            const auto res = std::from_chars(src.data() + i, src.data() + j, t.number);
-            if (res.ec != std::errc()) return parseError(i, "invalid number");
+            double num = 0.0;
+            if (!parseNumber(src.data() + i, src.data() + j, num)) return parseError(i, "invalid number");
+            t.number = num;
             t.length = j - i;
             i = j;
         } else if (c == '"' || c == '\'') {

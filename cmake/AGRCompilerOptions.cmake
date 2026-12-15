@@ -14,6 +14,11 @@ else()
         -Woverloaded-virtual -Wnull-dereference -Wno-missing-field-initializers)
     if(AGR_WARNINGS_AS_ERRORS)
         target_compile_options(agr_compiler_options INTERFACE -Werror)
+        if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+            # GCC at -O3 reports null dereferences inside libstdc++ and nlohmann::json after
+            # inlining (false positives that move with the optimizer): kept visible, not fatal.
+            target_compile_options(agr_compiler_options INTERFACE -Wno-error=null-dereference)
+        endif()
     endif()
     if(AGR_ENABLE_ASAN)
         target_compile_options(agr_compiler_options INTERFACE -fsanitize=address,undefined -fno-omit-frame-pointer)

@@ -1,3 +1,5 @@
+#include <cstring>
+#include <cstdlib>
 #include "agr/physics3d/Combat3D.hpp"
 
 #include <algorithm>
@@ -15,6 +17,21 @@
 #include "agr/scene/Scene.hpp"
 
 namespace agr {
+namespace {
+
+/// Whole-string number parse, locale-independent (the engine keeps the C locale). Not
+/// std::from_chars: Android's libc++ has no floating-point overloads.
+[[maybe_unused]] bool parseNumber(const char* first, const char* last, double& out) {
+    char buf[128];
+    const auto n = static_cast<std::size_t>(last - first);
+    if (n == 0 || n >= sizeof(buf)) return false;
+    std::memcpy(buf, first, n);
+    buf[n] = '\0';
+    char* end = nullptr;
+    out = std::strtod(buf, &end);
+    return end == buf + n;
+}
+} // namespace
 
 using math::Vec3;
 
@@ -100,10 +117,10 @@ std::vector<ComboStep3D> parseCombo3D(std::string_view text) {
                 name = part.substr(0, sp);
                 while (!name.empty() && std::isspace(static_cast<unsigned char>(name.back()))) name.remove_suffix(1);
             }
-            float v = 0.0f;
-            const auto r = num.empty() ? std::from_chars_result{nullptr, std::errc::invalid_argument}
-                                       : std::from_chars(num.data(), num.data() + num.size(), v);
-            if (!num.empty() && r.ec == std::errc() && r.ptr == num.data() + num.size()) {
+            double parsed = 0.0;
+            const bool ok = !num.empty() && parseNumber(num.data(), num.data() + num.size(), parsed);
+            const float v = static_cast<float>(parsed);
+            if (ok) {
                 s.damage = std::max(0.0f, v);
                 s.name = std::string(name);
             } else {
