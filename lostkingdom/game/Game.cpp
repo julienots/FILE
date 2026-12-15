@@ -374,14 +374,14 @@ static const SkyKey SKY[] = {
     {10.f, 0xfff4e4, 0x9ab4d8, 0x6a5a44, 0xb8cad8, 0x2f64b8, 0xb8d0e8, 3.1f, 1.f},
     {14.f, 0xfff6ea, 0x9ab4d8, 0x6a5a44, 0xbccbd8, 0x2f64b8, 0xb8d0e8, 3.2f, 1.f},
     {17.f, 0xffd8a0, 0x8a9ec0, 0x6a5038, 0xd0b8a0, 0x3a6aa8, 0xf0c090, 2.6f, 0.9f},
-    {18.8f, 0xff7a40, 0x6a4a6a, 0x3a2420, 0xb07060, 0x3a3a7a, 0xff8a50, 1.3f, 0.75f},
+    {18.8f, 0xff9458, 0x6a5470, 0x3a2822, 0xa87868, 0x3a3a7a, 0xff9058, 1.3f, 0.75f},   // 3.12.0 a golden rather than blood-red low sun (was ff7a40 / fog b07060)
     {20.f, 0x9a8aff, 0x2a2a50, 0x141218, 0x2a2a44, 0x0c1028, 0x3a3060, 0.45f, 0.6f},
     {24.f, 0x8aa4ff, 0x1a2440, 0x0e1018, 0x141a2c, 0x050a18, 0x1a2440, 0.35f, 0.55f},
 };
 
 struct RegionGrade { vec3 lift, gamma, gain; float sat, contrast, temp, fogMul, fogBase; vec3 fogTint; float exposure; };
 static const RegionGrade GRADE[R_COUNT] = {
-    {{0.0f, 0.0f, 0.01f}, {1.0f, 1.0f, 1.0f}, {1.03f, 1.0f, 0.95f}, 0.98f, 1.1f, 0.15f, 1.0f, 0, {1, 1, 1}, 1.0f},          // Greenhaven
+    {{0.0f, 0.0f, 0.01f}, {1.0f, 1.0f, 1.0f}, {1.01f, 1.0f, 0.985f}, 0.98f, 1.1f, 0.04f, 1.0f, 0, {1, 1, 1}, 1.0f},          // Greenhaven (3.12.0 neutral white balance: was gain 1.03/1/0.95, temp 0.15)
     {{0.01f, 0.02f, 0.04f}, {1.0f, 1.0f, 1.02f}, {0.95f, 0.99f, 1.06f}, 0.95f, 1.08f, -0.5f, 1.1f, 0, {0.85f, 0.9f, 1.0f}, 0.72f}, // Frostheim
     {{0.02f, 0.0f, 0.0f}, {1.02f, 0.99f, 0.97f}, {1.04f, 0.97f, 0.9f}, 0.92f, 1.1f, 0.3f, 1.2f, 0, {1.05f, 0.88f, 0.78f}, 1.0f},     // Ashen
     {{0.0f, 0.01f, 0.02f}, {1.0f, 1.01f, 1.01f}, {0.96f, 1.02f, 1.0f}, 0.96f, 1.08f, -0.1f, 1.3f, 0, {0.85f, 1.0f, 0.98f}, 1.0f},  // Elderwood
@@ -552,7 +552,7 @@ void Game::updateEnvironment(float dt) {
     env.exposure = g.exposure * (1.f + env.night * 0.35f);
     env.saturation = g.sat * (1.f - overcast * 0.2f) * (1.f - env.night * 0.25f);
     env.contrast = g.contrast;
-    env.temperature = g.temp + (h > 16.5f && h < 19.5f ? 0.4f : 0.f) - env.night * 0.3f;
+    env.temperature = g.temp + (h > 16.5f && h < 19.5f ? 0.2f : 0.f) - env.night * 0.3f;   // 3.12.0 evening warmth 0.2 (was 0.4: on top of the orange sun it turned everything red)
     env.lift = g.lift; env.gamma = g.gamma; env.gain = g.gain;
     env.bloomIntensity = 0.05f + env.night * 0.04f;
     // 1.11.1 light shafts: strongest with a low sun (morning, evening) and in mist or after rain, faint at noon

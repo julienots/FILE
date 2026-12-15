@@ -330,7 +330,8 @@ void Game::renderWorld(float dt) {
             if (d < 42.f && ch.lod == 0 && gs.grassDensity > 0.01f) {
                 it.castShadow = false; it.tint.w = 0;
                 // 2.3.6 distance thinning; 3.0.2 the grass stays thick: full up to ~24 m, never under 60 %
-                float keep = clampf(1.f - (d - 24.f) / 45.f, 0.6f, 1.f);
+                // 3.12.0 a gentler slope down to 55 %: the vertex shader widens the far blades, so the cover holds
+                float keep = clampf(1.f - (d - 22.f) / 44.f, 0.55f, 1.f);
                 if (ch.grass.valid()) { it.mesh = &ch.grass; it.flags = LIT_INSTANCED | LIT_WIND | LIT_GRASS; it.instances = (int)(ch.grass.instanceCount * keep); renderer.submit(it); }
                 if (ch.flowers.valid()) { it.mesh = &ch.flowers; it.flags = LIT_INSTANCED | LIT_WIND | LIT_GRASS; it.instances = (int)(ch.flowers.instanceCount * keep); renderer.submit(it); }
                 it.instances = -1;
@@ -338,7 +339,8 @@ void Game::renderWorld(float dt) {
             } else if (d < 100.f && ch.grassFar.valid() && gs.grassDensity > 0.01f) {
                 // 3.0.2 beyond, the cheap 4-blade tufts carry the meadow to the horizon of the detailed chunks
                 it.castShadow = false; it.tint.w = 0;
-                float keep = clampf(1.f - (d - 42.f) / 80.f, 0.4f, ch.lod == 0 ? 0.85f : 1.f);
+                // 3.12.0 the 12-blade far tufts take over at full count (no thin ring right past the detailed grass)
+                float keep = clampf(1.f - (d - 42.f) / 90.f, 0.45f, 1.f);
                 it.mesh = &ch.grassFar; it.flags = LIT_INSTANCED | LIT_WIND | LIT_GRASS; it.instances = (int)(ch.grassFar.instanceCount * keep); renderer.submit(it); it.instances = -1;
             }
             // 2.9.1 wheat fields: thinned with distance (the golden ground carries the field further away)

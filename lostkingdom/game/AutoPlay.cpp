@@ -3030,7 +3030,7 @@ static std::vector<Step> scenario(const std::string& name) {
             // face the sun: the camera looks from behind the hero towards it
             vec3 sd = g.env.sunDir; g.camYaw = std::atan2(-sd.x, -sd.z); g.camPitch = -0.3f;
             static bool sh = false; if (!sh && t > 6.5f) { sh = true; sc[2] = g.env.scorch; g.requestScreenshot("build/shots/SU2_sun_burst.png"); } }, "facing the sun"});
-        s.push_back({7.f, at("brindlemere", 12.5f, 2.2f, 0.5f, 14.f), [](Game& g, float t) { g.timeOfDay = 22.f; }, "night"});
+        s.push_back({7.f, at("brindlemere", 12.5f, 2.2f, 0.5f, 14.f), [](Game& g, float t) { g.timeOfDay = 22.f; static bool sh = false; if (!sh && t > 6.5f) { sh = true; g.requestScreenshot("build/shots/SU3_night.png"); } }, "night"});   // 3.12.0 the night view too (grading check)
         s.push_back({0.5f, [](Game& g) { bool ok = sc[0] > 0.7f && sc[1] > 0.45f && sc[2] < 0.3f && g.env.scorch < 0.05f;   // the evening sun no longer blazes
             AGR_LOG("SUN scorch canyon %.2f greenhaven %.2f evening %.2f night %.2f -> %s", sc[0], sc[1], sc[2], g.env.scorch, ok ? "SUN TEST PASSED" : "SUN TEST FAILED"); }, idle, "check"});
         return s;
