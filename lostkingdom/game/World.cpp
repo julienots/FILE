@@ -1006,7 +1006,9 @@ void World::buildPlan() {
                 for (int i = 0; i < n; i++) {
                     float a = ae + (i + 0.5f) * TAU / n;
                     vec2 t = p.pos + vec2(std::cos(a), std::sin(a)) * R;
-                    S(S_CASTLE_TOWER, t, a, pi, 1.f, 3);
+                    // the towers flanking a gatehouse are a little slimmer so the gate fits between them
+                    bool flank = i == 0 || i == n - 1 || i == n / 2 || i == n / 2 - 1;
+                    S(S_CASTLE_TOWER, t, a, pi, flank ? 0.7f : 1.f, 3);
                     float a2 = ae + i * TAU / n;
                     vec2 m = p.pos + vec2(std::cos(a2), std::sin(a2)) * R * std::cos(PI / n);
                     bool gateHere = i == 0 || i == n / 2;   // east (i = 0) and west (i = n/2, the angle of aw)

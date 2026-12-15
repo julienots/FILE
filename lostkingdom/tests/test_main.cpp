@@ -328,7 +328,7 @@ static void testPlacement(World& w, bool verbose) {
             props++;
             bool bad = false;
             for (const Structure& s : w.structures) {
-                if (s.kind == S_BRIDGE || s.kind == S_FIELD || s.kind == S_PEN) continue;
+                if (s.kind == S_BRIDGE || s.kind == S_GORGE_BRIDGE || s.kind == S_FIELD || s.kind == S_PEN) continue;
                 if (length(s.pos - c.c) > 40.f) continue;
                 if (insideFootprint(s, c.c, c.r * 0.5f)) { inBuilding++; bad = true; if (verbose) std::printf("    prop r=%.1f inside a building (kind %d) at (%.1f, %.1f)\n", c.r, s.kind, c.c.x, c.c.y); break; }
             }
@@ -341,12 +341,12 @@ static void testPlacement(World& w, bool verbose) {
     int overlaps = 0, sOnRoad = 0, sInWater = 0;
     for (size_t i = 0; i < w.structures.size(); i++) {
         const Structure& a = w.structures[i];
-        if (a.kind == S_BRIDGE || a.kind == S_FIELD || a.kind == S_PEN || a.kind == S_DOCK || a.kind == S_PIER) continue;
+        if (a.kind == S_BRIDGE || a.kind == S_GORGE_BRIDGE || a.kind == S_FIELD || a.kind == S_PEN || a.kind == S_DOCK || a.kind == S_PIER) continue;
         vec2 fa = structureFootprint(a.kind) * a.scale;
         if (fa.x <= 0) continue;
         for (size_t j = i + 1; j < w.structures.size(); j++) {
             const Structure& b = w.structures[j];
-            if (b.kind == S_BRIDGE || b.kind == S_FIELD || b.kind == S_PEN || b.kind == S_DOCK || b.kind == S_PIER || length(a.pos - b.pos) > 40.f) continue;
+            if (b.kind == S_BRIDGE || b.kind == S_GORGE_BRIDGE || b.kind == S_FIELD || b.kind == S_PEN || b.kind == S_DOCK || b.kind == S_PIER || length(a.pos - b.pos) > 40.f) continue;
             vec2 fb = structureFootprint(b.kind) * b.scale;
             if (fb.x <= 0) continue;
             // corners of b inside a (or centres within each other)
@@ -399,7 +399,7 @@ static void testBuildingsGrounded(World& w) {
     int n = 0, floatingOld = 0, floatingNew = 0, deepKind = -1; float worstOld = 0, worstNew = 0, deepest = 0;
     for (const Structure& s : w.structures) {
         if (s.kind == S_FIELD || s.kind == S_PEN) continue;   // they follow the terrain vertex by vertex
-        if (s.kind == S_BRIDGE || s.kind == S_DOCK || s.kind == S_PIER || s.kind == S_CASTLE_WALL || s.kind == S_CAVE || s.kind == S_MINE || s.kind == S_RUIN_WALL || s.kind == S_ELVEN_ARCH || s.kind == S_PORTAL || s.kind == S_SKYISLAND || s.kind == S_GEYSER || s.kind == S_SKYGEYSER) continue;   // 2.8.0 islands float on purpose, geysers are pools (3.2.0 and their deck springs)
+        if (s.kind == S_BRIDGE || s.kind == S_GORGE_BRIDGE || s.kind == S_DOCK || s.kind == S_PIER || s.kind == S_CASTLE_WALL || s.kind == S_CAVE || s.kind == S_MINE || s.kind == S_RUIN_WALL || s.kind == S_ELVEN_ARCH || s.kind == S_PORTAL || s.kind == S_SKYISLAND || s.kind == S_GEYSER || s.kind == S_SKYGEYSER) continue;   // 2.8.0 islands float on purpose, geysers are pools (3.2.0 and their deck springs)
         n++;
         float oldY = s.poi >= 0 ? w.pois[s.poi].height : w.height(s.pos.x, s.pos.y);
         float newY = structureGroundY(s, w);
