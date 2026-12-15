@@ -27,6 +27,6 @@ HOST=release
 [ -d build/release ] || { HOST=debug; [ -d build/debug ] || cmake --preset debug; }
 cmake "build/$HOST" -DAGR_BUILD_TESTS=ON > /dev/null  # a build configured without tests (CI) gets them
 cmake --build "build/$HOST" --target agr_tests
-AGR_EXPORT_TEMPLATES="$PWD/$TPL" AGR_EDITOR_APK="$PWD/$OUT_APK" \
+AGR_EXPORT_TEMPLATES="$PWD/$TPL" AGR_EDITOR_APK="$(realpath -m "$OUT_APK")" \
     "./build/$HOST/bin/agr_tests" -tc="Android editor APK*"
 echo "editor APK: $OUT_APK"
