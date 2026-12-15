@@ -1012,7 +1012,7 @@ void World::buildPlan() {
                     float a2 = ae + i * TAU / n;
                     vec2 m = p.pos + vec2(std::cos(a2), std::sin(a2)) * R * std::cos(PI / n);
                     bool gateHere = i == 0 || i == n / 2;   // east (i = 0) and west (i = n/2, the angle of aw)
-                    if (gateHere) S(S_GATE, m, -a2 + PI / 2, pi, 1.f, 0);
+                    if (gateHere) S(S_GATE, m, -a2 + PI / 2, pi, 0.9f, 0);
                     else S(S_CASTLE_WALL, m, -a2 + PI / 2, pi, 2.f * R * std::sin(PI / n) / 10.f, 3);
                 }
                 (void)aw;
@@ -1257,6 +1257,7 @@ void World::resolvePlacement() {
     for (size_t i = 0; i < structures.size(); i++) {
         Structure& s = structures[i];
         if (!movable(s.kind) || s.poi < 0) continue;
+        if (pois[s.poi].faille && s.kind == S_CASTLE_TOWER) continue;   // 3.12.0 the curtain of the Faille is laid out by hand
         float limit = s.kind == S_LANTERN ? 0.55f : 0.3f;
         bool onRoad = roadOn(s) > limit, overlap = overlapsAny(i);
         if (!onRoad && !overlap) continue;

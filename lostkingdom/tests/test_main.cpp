@@ -352,7 +352,7 @@ static void testPlacement(World& w, bool verbose) {
             // corners of b inside a (or centres within each other)
             bool hit = insideFootprint(a, b.pos, 0) || insideFootprint(b, a.pos, 0);
             for (int cx = -1; cx <= 1 && !hit; cx += 2) for (int cz = -1; cz <= 1 && !hit; cz += 2) hit = insideFootprint(a, b.pos + rotate(vec2(cx * fb.x, cz * fb.y) * 0.8f, -b.rot), 0);
-            if (hit) { overlaps++; if (verbose) std::printf("    structures %d and %d overlap at (%.0f, %.0f)\n", a.kind, b.kind, a.pos.x, a.pos.y); }
+            if (hit) { overlaps++; if (verbose) std::printf("    structures %d and %d overlap at (%.0f, %.0f) / (%.1f, %.1f) scales %.2f %.2f rots %.2f %.2f\n", a.kind, b.kind, a.pos.x, a.pos.y, b.pos.x, b.pos.y, a.scale, b.scale, a.rot, b.rot); }
         }
         // (roads end at the door of a place's main building - a tower, a crypt -, and pass castle walls at their gate)
         bool atPoiCentre = a.poi >= 0 && length(a.pos - w.pois[a.poi].pos) < 1.f;
