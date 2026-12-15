@@ -25,6 +25,7 @@ mkdir -p "$(dirname "$OUT_APK")"
 # The packaging step is a unit test: reuse a configured host build (release first), else make a debug one.
 HOST=release
 [ -d build/release ] || { HOST=debug; [ -d build/debug ] || cmake --preset debug; }
+cmake "build/$HOST" -DAGR_BUILD_TESTS=ON > /dev/null  # a build configured without tests (CI) gets them
 cmake --build "build/$HOST" --target agr_tests
 AGR_EXPORT_TEMPLATES="$PWD/$TPL" AGR_EDITOR_APK="$PWD/$OUT_APK" \
     "./build/$HOST/bin/agr_tests" -tc="Android editor APK*"
