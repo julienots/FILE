@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <functional>
 #include <cstdlib>
+#include <cstring>
 #include <fstream>
 #include <iterator>
 
@@ -2918,6 +2919,96 @@ static std::vector<Step> scenario(const std::string& name) {
         shot(14.f, 1, "build/shots/SK1_clouds.png");
         shot(18.3f, 0, "build/shots/SK2_sunset.png");
         s.push_back({0.2f, [](Game& g) { AGR_LOG("SKY cover %.2f -> SKY TEST PASSED", g.env.cloudCover); }, idle, "end"});
+        return s;
+    }
+    if (name == "waterlook") {
+        // 3.12.0 the water up close: a river at eye level, a lake at sunset (sun glitter), the sea coast (waves,
+        // foam), a coral lagoon (the bed through clear water), the sea under a storm, the lake at night. The hero is
+        // hidden and the camera is framed on a point of the water (LK_NO_HUD=1 hides the HUD for clean pictures)
+        static vec2 rivF, rivTo, lakeF, lakeTo, coastF, coastTo, lagF, lagTo; static vec2 riv, lake, coast, lag, coastSea, lagSea; static int found;
+        // a dry beach point near the anchor with open sea (no river, no lake) 40 m away in one of 8 directions
+        auto findCoast = [](Game& g, vec2 anchor, int region, vec2& shore, vec2& sea) {
+            for (float r = 0; r < 1800.f; r += 16.f)
+                for (float a = 0; a < TAU; a += r > 0 ? 16.f / r : TAU) {
+                    vec2 p = anchor + vec2(std::cos(a), std::sin(a)) * r;
+                    float h = g.world.height(p.x, p.y);
+                    if (h < SEA_LEVEL + 0.25f || h > SEA_LEVEL + 2.5f) continue;
+                    if (region >= 0 && g.world.regionId(p.x, p.y) != region) continue;
+                    for (int k = 0; k < 8; k++) {
+                        vec2 d(std::cos(k * TAU / 8), std::sin(k * TAU / 8));
+                        vec2 q = p + d * 18.f, q2 = p + d * 40.f;
+                        bool lv = false, fr = false; vec2 fl;
+                        float wl = g.world.waterLevel(q.x, q.y, &lv, &fr, &fl), wl2 = g.world.waterLevel(q2.x, q2.y);
+                        if (std::fabs(wl - SEA_LEVEL) > 0.01f || std::fabs(wl2 - SEA_LEVEL) > 0.01f || lv || fr || length(fl) > 0.001f) continue;
+                        float d1 = wl - g.world.height(q.x, q.y), d2 = wl2 - g.world.height(q2.x, q2.y);
+                        if (d1 > 0.6f && d1 < 3.f && d2 > 2.f) { shore = p; sea = q2; return true; }
+                    }
+                }
+            return false;
+        };
+        // walk from a point towards a target until the water is that deep
+        auto toDepth = [](Game& g, vec2 from, vec2 to, float dep) {
+            vec2 d = normalize(to - from);
+            for (float r = 0; r < 200.f; r += 0.5f) { vec2 p = from + d * r; float wl = g.world.waterLevel(p.x, p.y); if (wl > -1e8f && wl - g.world.height(p.x, p.y) > dep) return p; }
+            return from;
+        };
+        s.push_back({0.5f, [findCoast, toDepth](Game& g) {
+            g.toastHint.clear(); g.tutStep = -1; found = 0;
+            // river: the river point closest to Brindlemere, looking downstream from its middle
+            const Poi* b = g.world.poiById("brindlemere");
+            float best = 1e9f;
+            for (auto& rv : g.world.rivers) for (size_t i = 0; i + 2 < rv.pts.size(); i++) { float dd = length(rv.pts[i] - b->pos); if (dd < best) { best = dd; riv = rv.pts[i]; rivF = riv; rivTo = rv.pts[i + 2]; } }
+            found += best < 1e8f;
+            // lake: the nearest plain (not lava, not frozen) lake
+            best = 1e9f;
+            for (auto& l : g.world.lakes) if (!l.lava && !l.frozen) { float dd = length(l.c - b->pos); if (dd < best) { best = dd; lake = l.c; } }
+            found += best < 1e8f;
+            found += findCoast(g, b->pos, -1, coast, coastSea);
+            found += findCoast(g, vec2(2750, 4420), R_CORAL, lag, lagSea);
+            coastF = toDepth(g, coast, coastSea, 0.25f); coastTo = coastSea;
+            lagF = toDepth(g, lag, lagSea, 1.2f); lagTo = lagSea;
+            AGR_LOG("WATERLOOK river (%.0f %.0f) lake (%.0f %.0f) coast (%.0f %.0f) lagoon (%.0f %.0f) found %d", riv.x, riv.y, lake.x, lake.y, coastF.x, coastF.y, lagF.x, lagF.y, found);
+        }, idle, "find"});
+        // the lake: a few metres out from the shore away from the evening sun, so the camera looks into the glitter
+        s.push_back({0.2f, [](Game& g) { g.timeOfDay = 18.4f; }, idle, "sun"});
+        s.push_back({0.05f, [](Game& g) {
+            vec2 sd = normalize(vec2(g.env.sunDir.x, g.env.sunDir.z) + vec2(1e-4f));
+            lakeF = lake;
+            for (float r = 4; r < 400; r += 1) { vec2 p = lake - sd * r; if (g.world.height(p.x, p.y) > g.world.waterLevel(p.x, p.y) - 0.2f) { lakeF = p + sd * 5.f; break; } }
+            lakeTo = lakeF + sd * 50.f;
+        }, idle, "lake shore"});
+        struct V { int spot; float hour; int weather; float pitch, dist; const char* shot; bool rain; };
+        static const V views[] = {{0, 11.5f, Game::W_CLEAR, 0.1f, 6.f, "WL0_river_eye", false}, {0, 15.f, Game::W_CLEAR, 0.55f, 13.f, "WL1_river_high", false},
+            {1, 18.4f, Game::W_CLEAR, 0.05f, 6.f, "WL2_lake_sunset", false}, {2, 13.f, Game::W_CLEAR, 0.1f, 7.f, "WL3_coast", false},
+            {3, 12.f, Game::W_CLEAR, 0.6f, 10.f, "WL4_lagoon", false}, {2, 15.f, Game::W_STORM, 0.12f, 7.f, "WL5_coast_storm", true},
+            {1, 23.f, Game::W_CLEAR, 0.1f, 6.f, "WL6_lake_night", false}, {2, 9.f, Game::W_CLEAR, 0.35f, 26.f, "WL7_coast_far", false}};
+        const char* only = getenv("LK_WATERLOOK");   // e.g. "3,5": only these views (quicker iterations)
+        for (const V& v : views) {
+            const V* q = &v;
+            if (only && !std::strchr(only, '0' + (int)(q - views))) continue;
+            auto place = [q](Game& g) {
+                vec2 from = q->spot == 0 ? rivF : q->spot == 1 ? lakeF : q->spot == 2 ? coastF : lagF;
+                vec2 to = q->spot == 0 ? rivTo : q->spot == 1 ? lakeTo : q->spot == 2 ? coastTo : lagTo;
+                Character& c = g.pc();
+                float wl = g.world.waterLevel(from.x, from.y);
+                c.pos = vec3(from.x, std::max(g.world.groundHeight(from.x, from.y), wl), from.y); c.vel = vec3(0);
+                c.swimming = wl > g.world.groundHeight(from.x, from.y) + 0.5f;
+                g.camFocus = c.pos;
+                vec2 d = to - from; g.camYaw = std::atan2(-d.x, -d.y); c.yaw = std::atan2(d.x, d.y);
+                c.vis.scale = 0.01f; c.invuln = 1.f;
+                g.camPitch = q->pitch; g.camDist = g.camDistTarget = q->dist; g.timeOfDay = q->hour; g.camIdleT = 0; g.input.move = vec2(0);
+                g.regionBannerT = 0; g.toastHint.clear();
+                if (q->rain) g.rainAmt = 1.f;
+            };
+            s.push_back({0.05f, [q, place](Game& g) {
+                g.weather = g.weatherNext = q->weather; g.weatherBlend = 1; g.weatherTimer = 999;
+                g.rainAmt = q->rain ? 1.f : 0.f; g.env.wetness = g.rainAmt;
+                place(g);
+            }, idle, "go"});
+            s.push_back({q->rain ? 5.f : 4.f, none, [place](Game& g, float) { place(g); g.reg.each<Character>([&](Entity e, Character& c) { if (c.team == Team::Enemy) g.reg.destroyLater(e); }); }, "settle"});
+            s.push_back({0.05f, [q](Game& g) { g.requestScreenshot(std::string("build/shots/") + q->shot + ".png"); }, idle, "shot"});
+        }
+        s.push_back({0.1f, [](Game& g) { g.pc().vis.scale = 1.f; AGR_LOG("WATERLOOK %d/4 places -> %s", found, found == 4 ? "WATERLOOK TEST PASSED" : "WATERLOOK TEST FAILED"); }, idle, "end"});
         return s;
     }
     if (name == "reef") {
