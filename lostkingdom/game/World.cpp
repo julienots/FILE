@@ -2088,7 +2088,7 @@ void World::generateChunkSync(ChunkKey k, int lod, ChunkBuild& out) const {
                     v.px = q.x; v.py = lerpf(F.lipY, F.poolY, t); v.pz = q.y;
                     vec2 nn = -vec2(std::cos(a), std::sin(a));   // facing the cirque
                     v.nx = (int8_t)(nn.x * 127); v.ny = 0; v.nz = (int8_t)(nn.y * 127);
-                    v.r = 0; v.g = 255; v.b = (uint8_t)(t * 255.f); v.a = (uint8_t)(0.25f / 8.f * 255.f);
+                    v.r = (uint8_t)((float)c / C * 255.f); v.g = 255; v.b = (uint8_t)(t * 255.f);   // r: across the sheet (ragged sides) v.a = (uint8_t)(0.25f / 8.f * 255.f);
                     v.rough = 127; v.metal = 127; v.emis = 0;
                     M.v.push_back(v);
                 }

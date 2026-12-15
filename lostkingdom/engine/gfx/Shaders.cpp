@@ -980,11 +980,14 @@ void main() {
         vec2 su = vec2(across * 0.55, (vWorld.y + t * 7.0) * 0.045);
         float s1 = texture(uNoiseTex, su).r, s2 = texture(uNoiseTex, su * vec2(2.1, 1.6) + vec2(0.37, t * 0.13)).g;
         float streak = s1 * 0.6 + s2 * 0.4;
-        float aer = clamp(smoothstep(0.05, 0.85, prog) * 0.85 + smoothstep(0.55, 0.8, streak) * 0.5 * (0.3 + prog), 0.0, 1.0);
-        vec3 wl = vec3(0.85, 0.88, 0.9) * (amb + sunL * (0.35 + 0.65 * clamp(dot(Nw, S) * 0.5 + 0.5, 0.0, 1.0)));
+        // white water gathers in ropes (the streaks) with glassy darker water between them; it thickens as it falls
+        float rope = smoothstep(0.38, 0.72, streak);
+        float aer = clamp(smoothstep(0.08, 0.9, prog) * (0.35 + 0.65 * rope) + rope * 0.25 * (0.4 + prog), 0.0, 0.95);
+        vec3 wl = vec3(0.74, 0.79, 0.82) * (amb * 0.85 + sunL * (0.18 + 0.32 * clamp(dot(Nw, S) * 0.5 + 0.5, 0.0, 1.0)));
+        float u = vColor.r, edgeD = min(u, 1.0 - u);   // across the sheet: thin ragged sides, never a straight cut
 #ifdef WATER_SIMPLE
         vec3 col = mix(uWaterShallow.rgb * (amb + sunL * 0.5), wl, aer);
-        float alpha = clamp(0.6 + aer * 0.4, 0.0, 1.0) * smoothstep(0.2, 0.42, streak + 0.12 + aer * 0.2);
+        float alpha = clamp(0.6 + aer * 0.4, 0.0, 1.0) * smoothstep(0.2, 0.42, streak + 0.12 + aer * 0.2) * smoothstep(0.0, 0.12 + streak * 0.14, edgeD);
 #else
         vec3 Ns = normalize(Nw + vec3(side.x, 0.0, side.y) * (s2 - 0.5) * 0.6 + vec3(0.0, (s1 - 0.5) * 0.3, 0.0));
         float NdV = clamp(dot(Ns, V), 0.0, 1.0);
@@ -995,6 +998,7 @@ void main() {
         vec3 col = mix(glass, wl, aer);
         float rag = texture(uNoiseTex, vec2(across * 0.9, (vWorld.y + t * 6.0) * 0.11)).a;
         float alpha = clamp(0.55 + aer * 0.45 + F * 0.2, 0.0, 1.0) * smoothstep(0.18, 0.4, rag * 0.7 + streak * 0.3 + 0.08 + aer * 0.12);
+        alpha *= smoothstep(0.0, 0.1 + rag * 0.16 + prog * 0.05, edgeD);
 #endif
         col += vec3(uMisc.w) * 0.6;
         col = applyFog(col, vWorld);

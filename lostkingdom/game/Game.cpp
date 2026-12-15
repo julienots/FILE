@@ -861,7 +861,7 @@ void Game::updateAmbientFx(float dt) {
             else if (kind == EM_WATERFALL) {   // 3.12.0 the foot of a waterfall: spray thrown up, and a cloud of mist drifting off
                 bool high = e.w - EM_WATERFALL > 0.25f;
                 if (!high && r.f() < dt * 9) particles.splash(p + vec3(r.range(-3.f, 3.f), 0.f, r.range(-2.f, 2.f)), r.range(0.8f, 1.6f));
-                particles.smoke(p + vec3(r.range(-3.5f, 3.5f), r.range(-1.f, 1.f), r.range(-3.f, 3.f)), high ? 2.6f : 1.8f, dt * (high ? 1.2f : 2.2f), vec3(0.86f, 0.89f, 0.92f));
+                particles.smoke(p + vec3(r.range(-4.5f, 4.5f), r.range(-1.f, 1.f), r.range(-3.f, 3.f)), high ? 2.6f : 1.8f, dt * (high ? 0.7f : 1.4f), vec3(0.62f, 0.66f, 0.7f));   // thin grey-blue drifting spray, not a glowing cloud
             }
         }
     });
