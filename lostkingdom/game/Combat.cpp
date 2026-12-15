@@ -1,5 +1,6 @@
 #include <cstdlib>
 #include "Game.h"
+#include "Faille.h"
 #include "../engine/core/Platform.h"
 #include <algorithm>
 
@@ -561,6 +562,7 @@ void Game::physicsStep(Entity e, Character& c, float dt) {
     float gy = groundAt(c.pos.x, c.pos.z);
     if (step > gy) gy = step;
     if (!dungeon.active) { float dk; if (world.skyDeck(c.pos, dk) && dk > gy) gy = dk; }   // 2.8.0 floating islands
+    if (!dungeon.active && faille::near(c.pos.x, c.pos.z)) { float dk = faille::deckAt(c.pos.x, c.pos.z); if (dk > gy && c.pos.y > dk - 1.5f) gy = dk; }   // 3.12.0 the bridges of the Faille (not for whoever walks the river under them)
     bool lava = false, frozenW = false;
     float wl = waterAt(c.pos.x, c.pos.z, &lava, &frozenW);
     if (frozenW && wl > gy) gy = wl;  // walk on ice

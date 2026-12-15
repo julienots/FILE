@@ -2,6 +2,7 @@
 // validates core systems and captures screenshots. Enabled with --autoplay=<scenario>.
 #include "Game.h"
 #include "Props.h"
+#include "Faille.h"
 #include "../engine/core/Platform.h"
 #include <algorithm>
 #include <functional>
@@ -3033,6 +3034,77 @@ static std::vector<Step> scenario(const std::string& name) {
         s.push_back({7.f, at("brindlemere", 12.5f, 2.2f, 0.5f, 14.f), [](Game& g, float t) { g.timeOfDay = 22.f; }, "night"});
         s.push_back({0.5f, [](Game& g) { bool ok = sc[0] > 0.7f && sc[1] > 0.45f && sc[2] < 0.3f && g.env.scorch < 0.05f;   // the evening sun no longer blazes
             AGR_LOG("SUN scorch canyon %.2f greenhaven %.2f evening %.2f night %.2f -> %s", sc[0], sc[1], sc[2], g.env.scorch, ok ? "SUN TEST PASSED" : "SUN TEST FAILED"); }, idle, "check"});
+        return s;
+    }
+    if (name == "faille") {
+        // 3.12.0 the Faille du Roi Perdu: shape checks (spur, gorge, rims, river, falls, bridges, fortress), walking on a
+        // viaduct, and views from the rim, the bridge, the river, the falls, the courtyard and the air
+        static int ok = 0, total = 0;
+        auto check = [](bool c, const char* what) { total++; if (c) ok++; AGR_LOG("FAILLE %s: %s", what, c ? "ok" : "FAILED"); };
+        s.push_back({1.f, [check](Game& g) {
+            g.newGame(); g.startPlaying(); g.toastHint.clear(); g.tutStep = -1; g.level = 30; g.recomputeStats(); ok = total = 0;
+            World& w = g.world;
+            float top = w.height(faille::PILLAR_X, faille::PILLAR_Z);
+            check(std::fabs(top - faille::TOP) < 1.f, "spur top level");
+            vec2 b0 = faille::bridge(0).b, b1 = faille::bridge(1).b;
+            check(w.height(b0.x, b0.y) > faille::TOP - 3.f && w.height(b1.x, b1.y) > faille::TOP - 3.f, "both rims high");
+            float s; float minFloor = 1e9f;
+            for (float z = 6350.f; z < 7350.f; z += 25.f) for (float x = 5850.f; x < 6100.f; x += 2.f) if (faille::axisDistance(x, z, &s) < 3.f) minFloor = std::min(minFloor, w.height(x, z));
+            check(minFloor < 10.f, "gorge floor deep");
+            vec2 mid = (faille::pillar() + faille::bridge(0).b) * 0.5f;   // under the west bridge: the channel
+            float chan = 1e9f; for (float d = 0; d < 30.f; d += 1.f) { vec2 q = faille::pillar() + normalize(faille::bridge(0).b - faille::pillar()) * (faille::PILLAR_R + 6.f + d); chan = std::min(chan, w.height(q.x, q.y)); }
+            check(chan < 12.f, "channel beside the spur");
+            (void)mid;
+            int wet = 0, flowing = 0;
+            for (float z = 6400.f; z < 7300.f; z += 50.f) { float x = 0; float best = 1e9f; for (float xx = 5850.f; xx < 6100.f; xx += 1.f) { float dd = faille::axisDistance(xx, z); if (dd < best) { best = dd; x = xx; } }
+                if (std::fabs(z - faille::PILLAR_Z) < 45.f) continue;
+                vec2 fl; bool lv, fr; float wl = w.waterLevel(x, z, &lv, &fr, &fl); if (wl > w.height(x, z) + 0.3f) wet++; if (length(fl) > 0.1f) flowing++; }
+            check(wet >= 14 && flowing >= 14, "river along the gorge");
+            int br = 0, tw = 0, gates = 0;
+            for (const Structure& st : w.structures) { if (st.kind == S_GORGE_BRIDGE) br++; if (st.poi >= 0 && w.pois[st.poi].faille) { if (st.kind == S_CASTLE_TOWER) tw++; if (st.kind == S_GATE) gates++; } }
+            check(br == 2 && tw == 10 && gates == 2, "two viaducts, ten towers, two gates");
+            const faille::Falls& F = faille::falls();
+            check(F.lipD > 8.f && F.lipD < 50.f && F.footD > 3.f && F.footD < F.lipD, "falls geometry");
+            AGR_LOG("FAILLE numbers: spur %.1f, rims %.1f / %.1f, floor %.1f, channel %.1f, river %d wet %d flowing, falls lip %.1f m foot %.1f m",
+                    top, w.height(b0.x, b0.y), w.height(b1.x, b1.y), minFloor, chan, wet, flowing, F.lipD, F.footD);
+        }, idle, "setup"});
+        struct V { int kind; float hour, pitch, dist; const char* shot; };   // kind: 0 west rim, 1 bridge, 2 river south, 3 falls, 4 aerial, 5 courtyard, 6 dusk bridge, 7 river under the bridge
+        static const V views[] = {{0, 17.2f, 0.16f, 15.f, "FA0_rim_west"}, {1, 16.f, 0.1f, 9.f, "FA1_bridge"}, {2, 12.5f, 0.06f, 7.f, "FA2_river"},
+                                  {3, 12.f, 0.12f, 9.f, "FA3_falls"}, {4, 15.5f, 0.62f, 48.f, "FA4_aerial"}, {5, 10.5f, 0.32f, 13.f, "FA5_courtyard"},
+                                  {6, 19.1f, 0.12f, 11.f, "FA6_dusk_bridge"}, {7, 13.f, -0.05f, 6.f, "FA7_under_bridge"}};
+        for (const V& v : views) {
+            const V* q = &v;
+            s.push_back({4.5f, [q](Game& g) {
+                vec2 P = faille::pillar(), bw = faille::bridge(0).b, ba = faille::bridge(0).a;
+                vec2 dw = normalize(bw - ba);   // pointing west
+                vec2 pos, look;
+                float y = -1e9f;
+                switch (q->kind) {
+                case 0: pos = bw + dw * 14.f + vec2(-dw.y, dw.x) * 8.f; look = P; break;
+                case 1: case 6: pos = (bw + ba) * 0.5f + dw * 6.f; look = P; y = faille::bridgeDeckY(); break;
+                case 2: { float z = 6960.f; float x = 0, best = 1e9f; for (float xx = 5900.f; xx < 6100.f; xx += 0.5f) { float dd = faille::axisDistance(xx, z); if (dd < best) { best = dd; x = xx; } } pos = vec2(x - 11.f, z); look = P; break; }
+                case 3: { const faille::Falls& F = faille::falls(); float am = (F.a0 + F.a1) * 0.5f; pos = F.c - vec2(std::cos(am), std::sin(am)) * 4.f + vec2(5.f, 18.f); look = F.c + vec2(std::cos(am), std::sin(am)) * F.lipD; break; }
+                case 4: pos = P + vec2(-80.f, 150.f); look = P; break;
+                case 5: pos = P + vec2(0, 2.f) - dw * 10.f; look = P + dw * 20.f; break;
+                default: pos = P + dw * (faille::PILLAR_R + 13.f) + vec2(0.f, 9.f); look = (bw + ba) * 0.5f; break;
+                }
+                teleport(g, pos.x, pos.y, 0.f);
+                if (y > -1e8f) { g.pc().pos.y = y; g.camFocus = g.pc().pos; }
+                vec2 d = look - pos; g.pc().yaw = std::atan2(d.x, d.y); g.camYaw = g.pc().yaw + PI;
+                g.camPitch = q->pitch; g.camDist = g.camDistTarget = q->dist; g.timeOfDay = q->hour; g.weather = g.weatherNext = Game::W_CLEAR; g.weatherBlend = 1; g.weatherTimer = 999; },
+                [](Game& g, float) { g.camIdleT = 0; g.pc().invuln = 1.f; g.reg.each<Character>([&](Entity e, Character& c) { if (c.team == Team::Enemy) g.reg.destroyLater(e); }); }, "go"});
+            if (q->kind == 1) s.push_back({0.05f, [check](Game& g) { float dy = g.pc().pos.y - faille::bridgeDeckY(); check(std::fabs(dy) < 0.6f, "standing on the viaduct deck"); AGR_LOG("FAILLE deck: hero y %.2f deck %.2f", g.pc().pos.y, faille::bridgeDeckY()); }, idle, "deck"});
+            s.push_back({0.1f, [q](Game& g) { g.requestScreenshot(std::string("build/shots/") + q->shot + ".png"); }, idle, "shot"});
+        }
+        // walk along the deck toward the fortress: the hero must stay on it (parapets, deck physics)
+        s.push_back({3.5f, [](Game& g) { vec2 bw = faille::bridge(0).b, ba = faille::bridge(0).a; vec2 p = (bw + ba) * 0.5f + normalize(bw - ba) * 12.f; teleport(g, p.x, p.y, 0.f); g.pc().pos.y = faille::bridgeDeckY(); vec2 d = ba - bw; g.pc().yaw = std::atan2(d.x, d.y); g.camYaw = g.pc().yaw + PI; },
+                     [](Game& g, float) { g.input.move = vec2(0.f, 1.f); g.camIdleT = 0; }, "walk"});
+        s.push_back({0.1f, [check](Game& g) { g.input.move = vec2(0, 0); vec2 P = faille::pillar(); float dp = length(g.pc().pos.xz() - P);
+            check(g.pc().pos.y > faille::TOP - 1.f && dp < 52.f, "walked along the viaduct without falling");
+            AGR_LOG("FAILLE walk: hero at %.1f m from the spur centre, y %.1f", dp, g.pc().pos.y); g.requestScreenshot("build/shots/FA8_walk.png"); }, idle, "walked"});
+        s.push_back({0.5f, [](Game& g) { g.menu = Menu::Map; for (auto& p : g.world.pois) g.discovered.insert(p.id); for (auto& f : g.fog) f = 1; }, idle, "map"});
+        s.push_back({0.1f, [](Game& g) { g.requestScreenshot("build/shots/FA9_map.png"); }, idle, "shot"});
+        s.push_back({0.1f, [](Game& g) { g.menu = Menu::None; AGR_LOG("FAILLE %d/%d checks -> %s", ok, total, ok == total ? "FAILLE TEST PASSED" : "FAILLE TEST FAILED"); }, idle, "end"});
         return s;
     }
     if (name == "canyons") {

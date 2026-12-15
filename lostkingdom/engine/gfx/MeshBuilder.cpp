@@ -22,6 +22,7 @@ uint32_t MeshBuilder::vertSkin(vec3 p, vec3 n, const Mat& m, int b0, int b1, flo
     o.r = unorm8(c.x); o.g = unorm8(c.y); o.b = unorm8(c.z); o.a = unorm8(ao);
     o.rough = unorm8(m.rough); o.metal = unorm8(m.metal); o.emis = unorm8(m.emis / 4.f); o.wind = unorm8(m.wind);
     o.b0 = (uint8_t)b0; o.b1 = (uint8_t)b1; o.w0 = unorm8(w); o.ex = m.night ? 255 : 0;
+    if (m.masonry) o.b0 = 255;   // 3.12.0 (never a bone index: skeletons have far fewer bones)
     v.push_back(o);
     return (uint32_t)v.size() - 1;
 }

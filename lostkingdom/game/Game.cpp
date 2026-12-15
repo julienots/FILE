@@ -1,4 +1,5 @@
 #include "Game.h"
+#include "Faille.h"
 #include "../engine/core/Platform.h"
 #include <algorithm>
 #include <cstring>
@@ -857,6 +858,11 @@ void Game::updateAmbientFx(float dt) {
             if (kind == EM_SMOKE) particles.smoke(p, 1.f, dt * (0.6f + env.night * 0.6f));
             else if (kind == EM_FIRE) particles.fire(p, 1.f, dt);
             else if (kind == EM_SPARKLES && r.f() < dt * 8) particles.magicTrail(p + vec3(r.range(-1, 1), r.range(0, 2.5f), r.range(-1, 1)), vec3(0.4f, 0.9f, 1.f), 0.6f);
+            else if (kind == EM_WATERFALL) {   // 3.12.0 the foot of a waterfall: spray thrown up, and a cloud of mist drifting off
+                bool high = e.w - EM_WATERFALL > 0.25f;
+                if (!high && r.f() < dt * 9) particles.splash(p + vec3(r.range(-3.f, 3.f), 0.f, r.range(-2.f, 2.f)), r.range(0.8f, 1.6f));
+                particles.smoke(p + vec3(r.range(-3.5f, 3.5f), r.range(-1.f, 1.f), r.range(-3.f, 3.f)), high ? 2.6f : 1.8f, dt * (high ? 1.2f : 2.2f), vec3(0.86f, 0.89f, 0.92f));
+            }
         }
     });
     if (dungeon.active) for (const vec4& e : dungeon.emitters) {
@@ -924,6 +930,11 @@ void Game::updateAudioDirector(float dt) {
     audio.setAmbience("amb_cave", under && (!dungeon.interior || dungeon.interiorKind == -2) ? 0.8f : 0.f);   // 3.6.0 + your cellar
     float river = 0;
     if (!under) { vec2 fl; bool lv, fr; float wl = world.waterLevel(p.pos.x, p.pos.z, &lv, &fr, &fl); river = (wl > -1e8f && length(fl) > 0.01f) ? 0.8f : 0.f; }
+    if (!under && faille::near(p.pos.x, p.pos.z)) {   // 3.12.0 the river of the Faille roars between the walls (heard from the rims too)
+        float gk = faille::gorgeFloorAmount(p.pos.x, p.pos.z);
+        float fd = length(p.pos.xz() - faille::falls().c);
+        river = std::max(river, clampf(gk * 0.9f + (1.f - smoothstepf(20.f, 140.f, fd)) * 0.7f, 0.f, 1.f));
+    }
     audio.setAmbience("amb_river", river);
     int vi = world.nearestPoi(p.pos.xz(), 70.f);
     bool villageNear = !under && vi >= 0 && (world.pois[vi].type == PoiType::Village || world.pois[vi].type == PoiType::Mill || world.pois[vi].type == PoiType::Monastery);

@@ -14,12 +14,14 @@ struct Mat {
     vec3 color{0.8f, 0.8f, 0.8f};
     float rough = 0.8f, metal = 0.f, emis = 0.f, wind = 0.f;
     bool night = false;  // emissive only at night (windows, lanterns)
+    bool masonry = false;  // 3.12.0 dressed stone: the shader draws courses, blocks, joints and weathering (static props)
     Mat() = default;
     Mat(vec3 c, float r = 0.8f, float m = 0.f, float e = 0.f, float w = 0.f) : color(c), rough(r), metal(m), emis(e), wind(w) {}
     Mat withColor(vec3 c) const { Mat m = *this; m.color = c; return m; }
     Mat withWind(float w) const { Mat m = *this; m.wind = w; return m; }
     Mat withEmis(float e) const { Mat m = *this; m.emis = e; return m; }
     Mat nightGlow(float e) const { Mat m = *this; m.emis = e; m.night = true; return m; }
+    Mat stone() const { Mat m = *this; m.masonry = true; return m; }
 };
 
 class MeshBuilder {

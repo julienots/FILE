@@ -65,6 +65,8 @@ struct Poi {
     bool coastal = false;  // 2.0.0 harbour: kept low so the sea stays where the piers are
     bool hostile = false;  // 3.0.0 enemy fortress: a garrison of the Iron Legion holds it until its warlord falls
     bool city = false;     // 3.0.0 walled city: avenues, alleys, market square, ramparts (see buildPlan)
+    bool noLevel = false;  // 3.12.0 not levelled by the terrain (the Faille fortress stands on its own rock spur)
+    bool faille = false;   // 3.12.0 the fortress of the Faille du Roi Perdu: its own layout (see buildPlan)
 };
 
 struct Road { std::vector<vec2> pts; float width; bool cobble; };

@@ -1,4 +1,5 @@
 #include "Props.h"
+#include "Faille.h"
 #include <unordered_map>
 #include <unordered_set>
 #include <mutex>
@@ -1255,7 +1256,7 @@ static void field(MeshBuilder& M, MeshBuilder& Fo, int variant) {
 }
 
 static vec3 castleStone(int variant) {
-    return variant == 1 ? hexColor(0x4a4650) : (variant == 2 ? hexColor(0xa8b2ba) : (variant == 3 ? hexColor(0xd2b078) : hexColor(0x9a948a)));
+    return variant == 1 ? hexColor(0x4a4650) : (variant == 2 ? hexColor(0xa8b2ba) : (variant == 3 ? hexColor(0xb8906e) : hexColor(0x9a948a)));
 }
 
 static void crenellations(MeshBuilder& M, float x0, float x1, float y, float z, float depth, const Mat& m) {
@@ -1287,6 +1288,7 @@ static void castleWall(MeshBuilder& M, int variant, float lengthScale) {
     (void)lengthScale;   // built in 10 m modules, repeated by the caller
     vec3 sc = castleStone(variant);
     Mat s(sc, 0.9f), dk(sc * 0.82f, 0.9f), lt(sc * 1.08f, 0.88f);
+    s.masonry = dk.masonry = lt.masonry = true;   // 3.12.0 dressed stone
     Rng rng(variant * 13 + 5);
     M.jitter = 0.07f; M.jitterSeed = variant * 3 + 1;
     M.box({0, 3.f, 0}, {5.2f, 4.2f, 1.1f}, s);
@@ -1311,6 +1313,7 @@ static void castleWall(MeshBuilder& M, int variant, float lengthScale) {
 static void castleTower(MeshBuilder& M, int variant) {
     vec3 sc = castleStone(variant);
     Mat s(sc, 0.9f), dk(sc * 0.82f, 0.9f);
+    s.masonry = dk.masonry = true;   // 3.12.0
     M.jitter = 0.07f; M.jitterSeed = variant + 77;
     M.lathe({{3.9f, -1.f}, {3.55f, 1.6f}, {3.2f, 2.2f}, {3.f, 8.6f}, {0.01f, 8.6f}}, s, 16);
     M.jitter = 0;
@@ -1334,6 +1337,7 @@ static void castleTower(MeshBuilder& M, int variant) {
 static void keep(MeshBuilder& M, int variant) {
     vec3 sc = castleStone(variant);
     Mat s(sc, 0.9f), dk(sc * 0.8f, 0.9f), lt(sc * 1.1f, 0.85f), roof(castleRoof(variant), 0.6f), cloth(castleCloth(variant), 0.9f), gold(pal::gold, 0.35f, 0.9f);
+    s.masonry = dk.masonry = lt.masonry = true;   // 3.12.0
     M.jitter = 0.06f; M.jitterSeed = 31;
     M.box({0, 6.f, 0}, {9.f, 7.f, 7.f}, s);
     M.jitter = 0;
@@ -1388,6 +1392,7 @@ static void keep(MeshBuilder& M, int variant) {
 static void gate(MeshBuilder& M, int variant) {
     vec3 sc = castleStone(variant);
     Mat s(sc, 0.9f), dk(sc * 0.8f, 0.9f), lt(sc * 1.1f, 0.85f), wood(hexColor(0x4a3020), 0.85f), iron(pal::iron, 0.4f, 1.f), cloth(castleCloth(variant), 0.9f);
+    s.masonry = dk.masonry = lt.masonry = true;   // 3.12.0
     // flanking round towers
     for (int sd = -1; sd <= 1; sd += 2) {
         vec3 c{sd * 3.7f, 0, 0.2f};
@@ -2005,6 +2010,7 @@ vec2 structureFootprint(int kind) {
     case S_BEACHHUT: return {2.7f, 3.4f}; case S_COLONNADE: return {6.4f, 1.f}; case S_ARCHWAY: return {5.f, 1.2f};
     case S_MINE: return {6.5f, 6.f};   // 3.1.0 the knoll, the adit and the cart track (neighbours are pushed off it)
     case S_GEYSER: return {1.6f, 1.6f}; case S_SKYISLAND: case S_SKYGEYSER: return {0.5f, 0.5f};   // 2.8.0 (the island floats: the ground under it stays free)
+    case S_GORGE_BRIDGE: return {2.6f, 23.f};   // 3.12.0
     case S_FOUNTAIN: return {2.6f, 2.6f}; case S_MARKET_HALL: return {6.2f, 4.4f}; case S_TOWNHALL: return {6.6f, 5.6f}; case S_TOWNHOUSE: return {3.0f, 3.6f};   // 3.9.0
     case S_OBELISK: return {0.9f, 0.9f}; case S_ALTAR: return {1.6f, 0.9f}; case S_WAYSTONE: return {0.7f, 0.7f}; case S_CAMPFIRE: return {0.8f, 0.8f}; case S_LANTERN: return {0.6f, 0.3f};
     default: return {2.f, 2.f};
@@ -2050,6 +2056,7 @@ float structureGroundY(const Structure& s, const World& w) {
     float gy = w.height(s.pos.x, s.pos.y);
     if (s.poi >= 0) gy = w.pois[s.poi].height;
     if (s.kind == S_BRIDGE) return s.variant / 100.f + 1.2f;
+    if (s.kind == S_GORGE_BRIDGE) return faille::bridgeDeckY();   // 3.12.0 the deck of the viaduct
     if (s.baseY > -1e8f) return s.baseY - 0.04f;   // 2.2.1 levelled pad
     if (!restsOnFootprint(s.kind)) return gy;
     float lo, hi;
@@ -2585,6 +2592,76 @@ void dressStructure(ChunkBuild& out, const Structure& s, const World& w) {
     }
 }
 
+// 3.12.0 the viaducts of the Faille du Roi Perdu. Local frame: z runs from the spur (z = -L/2) to the rim (+L/2),
+// y = 0 is the top of the deck. One great round arch springs from the two rock faces ~25 m below the deck; the
+// spandrel over it, and the abutments at both ends, are built down to the REAL rock under them (sampled from the
+// terrain), so the masonry always sits on the cliff instead of floating or hanging in the void.
+static void gorgeBridge(MeshBuilder& M, ChunkBuild& out, const Structure& s, const World& w, float gy) {
+    const faille::Bridge& fb = faille::bridge(s.variant);
+    const float L = length(fb.b - fb.a), half = L * 0.5f;
+    const float dA = length(fb.a - faille::pillar());          // distance of the spur end from the spur centre
+    auto dOf = [&](float z) { return dA + (z + half); };
+    auto zOf = [&](float d) { return d - dA - half; };
+    auto world = [&](float x, float z) { return rotate(vec2(x, z), -s.rot) + s.pos; };
+    vec3 sc = castleStone(3) * 0.96f;
+    Mat st = Mat(sc, 0.9f).stone(), dk = Mat(sc * 0.84f, 0.92f).stone(), lt = Mat(sc * 1.07f, 0.86f).stone();
+    // the arch: from the face of the spur to the face of the gorge wall, ~25 m under the deck
+    const float zS = zOf(faille::PILLAR_R + 2.f), zW = zOf(faille::PILLAR_R + 5.5f + 17.f + 6.f);
+    const float zc = (zS + zW) * 0.5f, R = (zW - zS) * 0.5f, ring = 1.8f;
+    const float ys = 45.f - gy;
+    const int segs = 30;
+    for (int i = 0; i < segs; i++) {
+        float t0 = PI * i / segs, t1 = PI * (i + 1) / segs, th = (t0 + t1) * 0.5f;
+        float rr = R + ring * 0.5f;
+        vec3 c{0.f, ys + std::sin(th) * rr, zc + std::cos(th) * rr};
+        float seg = rr * (t1 - t0) * 0.5f;
+        bool key = i == segs / 2 || i == segs / 2 - 1;
+        M.box(c, {2.45f, ring * 0.5f, seg * 0.97f}, (i % 2 ? dk : (key ? lt : st)), quat::axisAngle({1, 0, 0}, PI / 2 - th));
+    }
+    // archivolt: a projecting moulding round the arch on both faces
+    for (int sd = -1; sd <= 1; sd += 2)
+        for (int i = 0; i < segs; i++) {
+            float th = PI * (i + 0.5f) / segs, rr = R + ring + 0.18f;
+            M.box({sd * 2.5f, ys + std::sin(th) * rr, zc + std::cos(th) * rr}, {0.1f, 0.2f, rr * PI / segs * 0.5f}, lt, quat::axisAngle({1, 0, 0}, PI / 2 - th));
+        }
+    // spandrels and abutments: 1 m columns from the deck down to the arch or to the rock (whichever is higher)
+    for (float z = -half - 1.5f; z < half + 1.5f; z += 1.f) {
+        float zm = z + 0.5f;
+        float rock = 1e9f;
+        for (float x : {-2.3f, 0.f, 2.3f}) { vec2 q = world(x, zm); rock = std::min(rock, w.height(q.x, q.y)); }
+        float bottom = rock - gy - 1.6f;
+        float dz = zm - zc, re = R + ring;
+        if (std::fabs(dz) < re) bottom = std::max(bottom, ys + std::sqrt(re * re - dz * dz) - 0.1f);
+        else if (zm > zS - 1.f && zm < zW + 1.f) bottom = std::max(bottom, ys - 0.5f);
+        float top = -1.0f;
+        if (top - bottom < 0.05f) continue;
+        M.box({0, (top + bottom) * 0.5f, zm}, {2.3f, (top - bottom) * 0.5f, 0.52f}, st);
+        // pilaster strips on the faces every 6 m and a darker footing course where it meets the rock
+        if ((int)std::floor(z + 100.f) % 6 == 0) for (int sd = -1; sd <= 1; sd += 2) M.box({sd * 2.38f, (top + bottom) * 0.5f, zm}, {0.1f, (top - bottom) * 0.5f, 0.45f}, dk);
+        if (bottom < rock - gy - 1.f) for (int sd = -1; sd <= 1; sd += 2) M.box({sd * 2.36f, bottom + 0.9f, zm}, {0.12f, 0.9f, 0.53f}, dk);
+    }
+    // deck, cornice, parapets with coping and little piers
+    M.box({0, -0.5f, 0}, {2.6f, 0.5f, half + 2.f}, st);
+    M.box({0, -1.05f, 0}, {2.78f, 0.14f, half + 2.f}, dk);
+    for (int sd = -1; sd <= 1; sd += 2) {
+        M.box({sd * 2.42f, 0.55f, 0}, {0.2f, 0.55f, half + 1.5f}, st);
+        M.box({sd * 2.42f, 1.16f, 0}, {0.3f, 0.07f, half + 1.55f}, lt);
+        for (float z = -half; z <= half + 0.01f; z += 6.f) M.box({sd * 2.42f, 0.72f, z}, {0.33f, 0.74f, 0.33f}, dk);
+        addBoxCollider(out, s, gy, {sd * 2.42f, 0}, 0.26f, half + 1.5f, 1.25f);
+    }
+    // a lantern on an iron bracket at each end, lit at night
+    for (int e = -1; e <= 1; e += 2)
+        for (int sd = -1; sd <= 1; sd += 2) {
+            vec3 b{sd * 2.42f, 1.46f, e * (half - 0.5f)};
+            M.tube(b, b + vec3(0, 1.3f, 0), 0.05f, 0.04f, Mat(pal::iron, 0.45f, 1.f), 5, false);
+            M.box(b + vec3(0, 1.5f, 0), {0.14f, 0.2f, 0.14f}, Mat(pal::window, 0.4f).nightGlow(3.f));
+            M.box(b + vec3(0, 1.74f, 0), {0.18f, 0.04f, 0.18f}, Mat(pal::iron, 0.45f, 1.f));
+            vec2 lp = world(b.x, b.z);
+            if (sd > 0) out.lights.push_back(vec4(lp.x, gy + 3.f, lp.y, LI_LANTERN));
+        }
+    M.bakeHeightAO(ys - 30.f, 1.5f, 0.78f);
+}
+
 void buildStructure(ChunkBuild& out, const Structure& s, const World& w) {
     float gy = structureGroundY(s, w);
     MeshBuilder M, Fo;
@@ -2646,6 +2723,7 @@ void buildStructure(ChunkBuild& out, const Structure& s, const World& w) {
     }
     case S_CASTLE_TOWER: castleTower(M, s.variant); addCircleCollider(out, s, gy, L, 3.4f, 12.f); out.emitters.push_back(vec4(s.pos.x, gy + 17.f, s.pos.y, EM_BANNER)); break;
     case S_KEEP: keep(M, s.variant); addBoxCollider(out, s, gy, L, 9.5f, 7.5f, 14.f); break;
+    case S_GORGE_BRIDGE: gorgeBridge(M, out, s, w, gy); break;
     case S_GATE: gate(M, s.variant); addBoxCollider(out, s, gy, {-3.7f, 0}, 1.5f, 1.3f, 8.f); addBoxCollider(out, s, gy, {3.7f, 0}, 1.5f, 1.3f, 8.f); break;
     case S_CHAPEL: chapel(M, s.variant); addBoxCollider(out, s, gy, L, 3.6f, 6.2f, 8.f); break;
     case S_RUIN_WALL: ruinWall(M, s.variant, rng); addBoxCollider(out, s, gy, L, 3.6f, 0.5f, 1.2f); out.colliders.back().climb = 1; break;

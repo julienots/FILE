@@ -1,4 +1,5 @@
 #include "World.h"
+#include "Faille.h"
 #include <sstream>
 #include "Props.h"
 #include "../engine/core/Platform.h"
@@ -232,6 +233,7 @@ static float regionHeight(int r, float x, float z) {
 float World::baseHeight(float x, float z, const RegionWeights& rw) const {
     float h = 0;
     for (int i = 0; i < R_COUNT; i++) if (rw.w[i] > 0.002f) h += rw.w[i] * regionHeight(i, x, z);
+    if (faille::near(x, z)) h = faille::applyTerrain(x, z, h);   // 3.12.0 the Faille du Roi Perdu (gorge, plateau, spur)
     // coastline: the kingdom is an island; the sea forms a natural boundary (2.4.0: an L-shaped land, see landEdgeDistance)
     float e = landEdgeDistance(x, z);
     e += 40.f * fbm2(x * 0.004f, z * 0.004f, 3, 71);
@@ -463,6 +465,10 @@ void World::buildPlan() {
     Pf("ws_roc", "Pierre de Roc-Écarlate", PoiType::Waystone, 4480, 6560, 10);
     Pf("ws_aiguille", "Pierre d'Aiguille-Rouge", PoiType::Waystone, 6320, 6880, 10);
     Pf("ws_jaguar", "Pierre du Jaguar", PoiType::Waystone, 5420, 4500, 10);
+    // 3.12.0 the Faille du Roi Perdu: a fortress on a rock spur in the middle of a deep gorge (Faille.h)
+    P("faille_roi", "Forteresse de la Faille", PoiType::Castle, faille::PILLAR_X, faille::PILLAR_Z, 30);
+    pois.back().noLevel = true; pois.back().faille = true;
+    { vec2 w = faille::bridge(0).b; vec2 d = normalize(faille::bridge(0).b - faille::bridge(0).a); P("ws_faille", "Pierre de la Faille", PoiType::Waystone, w.x + d.x * 16.f - d.y * 7.f, w.y + d.y * 16.f + d.x * 7.f, 10); }
     // ---- 3.9.0 Aldrenbourg, the big walled market town of Greenhaven (north of Brindlemere, between Fort Aldren and Vael)
     Pf("aldrenbourg", "Aldrenbourg, la Ville du Marché", PoiType::Village, 1610, 1320, 118, -1, -1, 160); pois.back().city = true;
     { vec2 c = pois.back().pos; Pf("ws_aldren", "Pierre d'Aldrenbourg", PoiType::Waystone, c.x + 14.f, c.y + 118.f * 1.2f, 10, -1, -1, 30); }
@@ -539,6 +545,7 @@ void World::buildPlan() {
         p.height = std::max(h, 2.0f);
         if (p.coastal) p.height = 3.0f;   // 2.0.0 harbour: a low plain, so the beach and the sea stay where the piers are
         if (p.type == PoiType::BossArena && p.boss == 2) p.height = lakes[1].level + 0.02f;  // on the ice
+        if (p.faille) p.height = faille::TOP;   // 3.12.0 the flat top of the spur
     }
     // Roads between settlements
     auto pos = [&](const char* id) { return poiById(id)->pos; };
@@ -612,7 +619,12 @@ void World::buildPlan() {
         // 3.3.0 down to the Scarlet Canyons from Xochi, along the coast to the Citadel and Aiguille-Rouge
         addRoad(*this, {pos("xochi"), {4500, 5700}, {4450, 6200}, pos("roc_ecarlate")}, 5, false);
         addRoad(*this, {pos("roc_ecarlate"), {4950, 6800}, pos("citadelle_falaises")}, 5, false);
-        addRoad(*this, {pos("citadelle_falaises"), {6000, 7000}, pos("aiguille_rouge")}, 5, false);
+        {   // 3.12.0 the coast road now crosses the Faille by the fortress: west rim, two bridges and the courtyard, east rim
+            vec2 w = faille::bridge(0).b, e = faille::bridge(1).b;
+            vec2 dw = normalize(w - faille::bridge(0).a), de = normalize(e - faille::bridge(1).a);
+            addRoad(*this, {pos("citadelle_falaises"), {5700, 6900}, w + dw * 40.f, w + dw * 2.f}, 5, false);
+            addRoad(*this, {e + de * 2.f, e + de * 40.f, {6230, 6860}, pos("aiguille_rouge")}, 5, false);
+        }
         addRoad(*this, {pos("aiguille_rouge"), {6750, 6600}, pos("arches_couchant")}, 4, false);
     }
 
@@ -984,6 +996,40 @@ void World::buildPlan() {
             break;
         }
         case PoiType::Castle: {
+            if (p.faille) {
+                // 3.12.0 the fortress of the Faille: a curtain of ten towers around the spur, a gatehouse facing each
+                // bridge, the lord's keep, barracks against the walls, a well, a little market under the walls
+                vec2 bw = faille::bridge(0).a - p.pos, be = faille::bridge(1).a - p.pos;
+                float aw = std::atan2(bw.y, bw.x), ae = std::atan2(be.y, be.x);
+                const float R = 25.5f;
+                const int n = 10;
+                for (int i = 0; i < n; i++) {
+                    float a = ae + (i + 0.5f) * TAU / n;
+                    vec2 t = p.pos + vec2(std::cos(a), std::sin(a)) * R;
+                    S(S_CASTLE_TOWER, t, a, pi, 1.f, 3);
+                    float a2 = ae + i * TAU / n;
+                    vec2 m = p.pos + vec2(std::cos(a2), std::sin(a2)) * R * std::cos(PI / n);
+                    bool gateHere = i == 0 || i == n / 2;   // east (i = 0) and west (i = n/2, the angle of aw)
+                    if (gateHere) S(S_GATE, m, -a2 + PI / 2, pi, 1.f, 0);
+                    else S(S_CASTLE_WALL, m, -a2 + PI / 2, pi, 2.f * R * std::sin(PI / n) / 10.f, 3);
+                }
+                (void)aw;
+                vec2 ax = normalize(be), up(-ax.y, ax.x);   // ax: west -> east through the gates; up: across
+                S(S_KEEP, p.pos + up * 9.5f, std::atan2(-up.x, -up.y), pi, 1.f, 3);   // its door faces the courtyard road
+                for (int sd = -1; sd <= 1; sd += 2) { vec2 q = p.pos - up * 13.f + ax * (sd * 9.f); S(S_LONGHOUSE, q, std::atan2(ax.x, ax.y), pi, 1.f, 1); }
+                S(S_WELL, p.pos - up * 4.5f + ax * 5.f, 0.3f, pi);
+                for (int i = 0; i < 2; i++) S(S_STALL, p.pos - up * 5.5f - ax * (6.f + i * 4.2f), std::atan2(up.x, up.y), pi, 1.f, i);
+                for (int sd = -1; sd <= 1; sd += 2) S(S_BANNER, p.pos + up * 1.2f + ax * (sd * 12.f), std::atan2(-up.x, -up.y), pi, 1.f, 0);
+                for (int sd = -1; sd <= 1; sd += 2) for (int k = -1; k <= 1; k += 2) S(S_LANTERN, p.pos + ax * (sd * 16.f) + up * (k * 3.6f), 0, pi);
+                // the two viaducts (not part of the place: no levelling, no clutter)
+                for (int b = 0; b < 2; b++) {
+                    const faille::Bridge& fb = faille::bridge(b);
+                    vec2 d = fb.b - fb.a;
+                    Structure st; st.kind = S_GORGE_BRIDGE; st.pos = (fb.a + fb.b) * 0.5f; st.rot = std::atan2(d.x, d.y); st.variant = b; st.region = R_CANYON; st.poi = -1;
+                    structures.push_back(st);
+                }
+                break;
+            }
             int n = 8;
             for (int i = 0; i < n; i++) {
                 float a = i * TAU / n;
@@ -1169,7 +1215,7 @@ void World::buildPlan() {
 // find room within a few metres is removed (only small furniture: lanterns, stalls, wells, banners).
 void World::resolvePlacement() {
     auto movable = [](int k) {
-        return k != S_BRIDGE && k != S_FIELD && k != S_PEN && k != S_DOCK && k != S_CASTLE_WALL && k != S_GATE && k != S_PALISADE &&
+        return k != S_BRIDGE && k != S_GORGE_BRIDGE && k != S_FIELD && k != S_PEN && k != S_DOCK && k != S_CASTLE_WALL && k != S_GATE && k != S_PALISADE &&
                k != S_CAVE && k != S_MINE && k != S_WAYSTONE && k != S_RUIN_WALL && k != S_KEEP && k != S_PORTAL && k != S_FENCE &&
                k != S_PIER && k != S_GEYSER && k != S_SKYISLAND && k != S_SKYGEYSER && k != S_ZIGGURAT && k != S_SPHINX && k != S_PAGODA && k != S_ARCHWAY && k != S_COLONNADE && k != S_LIGHTHOUSE;
     };
@@ -1193,7 +1239,7 @@ void World::resolvePlacement() {
             if (j == i) continue;
             const Structure& b = structures[j];
             if (!movable(b.kind) && b.kind != S_KEEP) continue;
-            if (b.kind == S_BRIDGE || length(a.pos - b.pos) > 40.f) continue;
+            if (b.kind == S_BRIDGE || b.kind == S_GORGE_BRIDGE || length(a.pos - b.pos) > 40.f) continue;
             vec2 fb = structureFootprint(b.kind) * b.scale;
             if (inside(a, b.pos, 0) || inside(b, a.pos, 0)) return true;
             for (int cx = -1; cx <= 1; cx += 2)
@@ -1581,7 +1627,7 @@ float World::heightNoDig(float x, float z) const {
     if (ci >= 0) {
         for (int pi : chunkPois[ci]) {
             const Poi& p = pois[pi];
-            if (p.type == PoiType::Lake) continue;
+            if (p.type == PoiType::Lake || p.noLevel) continue;   // 3.12.0 the Faille fortress stands on its own spur
             float d = length(vec2(x, z) - p.pos);
             float w = 1.f - smoothstepf(p.radius * 0.75f, p.radius + 22.f, d);
             w *= 1.f - ri;   // 1.11.1: never fill a river channel (a village next to a river left a dry, stepped bed)
@@ -1603,7 +1649,7 @@ float World::heightNoDig(float x, float z) const {
                 // under it (the city avenues were pulling the houses' corners up and down)
                 for (int pi : chunkPois[ci]) {
                     const Poi& p = pois[pi];
-                    if (p.type == PoiType::Lake) continue;
+                    if (p.type == PoiType::Lake || p.noLevel) continue;
                     float pw = 1.f - smoothstepf(p.radius * 0.75f, p.radius + 22.f, length(q - p.pos));
                     if (pw > 0) target = lerpf(target, p.height, pw);
                 }
@@ -1652,6 +1698,7 @@ float World::waterLevel(float x, float z, bool* lava, bool* frozen, vec2* flow) 
     if (level < SEA_LEVEL && regionAt(x, z).w[R_SHADOWS] > 0.5f) level = SEA_LEVEL;
     float surf; vec2 fl;
     if (riverInfluence(x, z, surf, fl) > 0.f && surf > level) { level = surf; if (flow) *flow = fl; }
+    if (faille::near(x, z)) { vec2 ff; float fs = faille::waterSurface(x, z, &ff); if (fs > level) { level = fs; if (flow) *flow = ff; } }   // 3.12.0 the river of the Faille
     for (const Lake& l : lakes) {
         float d = length(vec2(x, z) - l.c);
         if (d < l.r * 1.3f + 10 && l.level > level) {
@@ -1878,6 +1925,7 @@ void World::generateChunkSync(ChunkKey k, int lod, ChunkBuild& out) const {
             }
             // slopes become rock, altitude snow anywhere
             wRock += smoothstepf(0.22f, 0.4f, slope) * 0.8f;
+            // 3.12.0 the sandstone beds of the canyon cliffs are drawn per pixel by the terrain shader (strataK)
             wSnow = std::max(wSnow, smoothstepf(85.f, 110.f, y));
             // 2.4.0 dug ground: bare soil (mud deep down, dirt on the walls and the thrown-up rim), never paving
             {
@@ -1893,6 +1941,10 @@ void World::generateChunkSync(ChunkKey k, int lod, ChunkBuild& out) const {
             if (wl > -1e8f && y < wl + 1.6f && y > wl - 3.f) {
                 float s = 1.f - smoothstepf(wl + 0.4f, wl + 1.6f, y);
                 if (rw.dominant == R_SHADOWS) wMud += s; else if (rw.dominant == R_ASHEN) wAsh += s * 0.5f; else wSand += s;
+            }
+            if (faille::near(x, z)) {   // 3.12.0 the bottom of the gorge: grey-brown river gravel and a green ribbon of grass, not beach sand
+                float gf = faille::gorgeFloorAmount(x, z) * (1.f - smoothstepf(0.1f, 0.3f, slope));
+                if (gf > 0.f) { float sd = wSand * gf; wSand -= sd * 0.85f; wDirt += sd * 0.55f; wRock += sd * 0.3f; tint = lerp(tint, vec3(0.9f, 0.95f, 0.88f), gf * 0.7f); }
             }
             // roads & plazas
             bool cob = false;
@@ -2003,6 +2055,42 @@ void World::generateChunkSync(ChunkKey k, int lod, ChunkBuild& out) const {
                     M.tri(base, base + 3, base + 2); M.tri(base, base + 2, base + 1);
                     if (isLava && ((i + j) % 5 == 0)) out.lights.push_back(vec4(x0 + (i + 0.5f) * ws, lv + 1.5f, z0 + (j + 0.5f) * ws, LI_LAVA));
                 }
+        }
+    }
+    // 3.12.0 the falls of the Faille: a curved sheet from the cleft to the plunge pool (vertical water, flagged g = 255
+    // for the water shader; b = progress down the fall), built by the chunk that holds the middle of the sheet
+    if (lod <= 2) {
+        const faille::Falls& F = faille::falls();
+        float am = (F.a0 + F.a1) * 0.5f;
+        vec2 mid = F.c + vec2(std::cos(am), std::sin(am)) * (F.lipD + F.footD) * 0.5f;
+        if (chunkOf(mid.x, mid.y) == k) {
+            const int C = 10, Rw = 18;
+            MeshBuilder& M = out.water;
+            uint32_t base = (uint32_t)M.v.size();
+            for (int r = 0; r <= Rw; r++)
+                for (int c = 0; c <= C; c++) {
+                    float t = (float)r / Rw, a = lerpf(F.a0, F.a1, (float)c / C);
+                    float spread = 1.f + 0.25f * t;   // the sheet widens a little as it falls
+                    a = am + (a - am) * spread;
+                    float d = F.lipD - (F.lipD - F.footD) * std::sqrt(t);
+                    vec2 q = F.c + vec2(std::cos(a), std::sin(a)) * d;
+                    Vertex v{};
+                    v.px = q.x; v.py = lerpf(F.lipY, F.poolY, t); v.pz = q.y;
+                    vec2 nn = -vec2(std::cos(a), std::sin(a));   // facing the cirque
+                    v.nx = (int8_t)(nn.x * 127); v.ny = 0; v.nz = (int8_t)(nn.y * 127);
+                    v.r = 0; v.g = 255; v.b = (uint8_t)(t * 255.f); v.a = (uint8_t)(0.25f / 8.f * 255.f);
+                    v.rough = 127; v.metal = 127; v.emis = 0;
+                    M.v.push_back(v);
+                }
+            for (int r = 0; r < Rw; r++)
+                for (int c = 0; c < C; c++) {
+                    uint32_t a = base + r * (C + 1) + c, b = a + 1, d = a + (C + 1), e = d + 1;
+                    M.tri(a, d, e); M.tri(a, e, b);
+                    M.tri(a, e, d); M.tri(a, b, e);   // both sides
+                }
+            vec2 foot = F.c + vec2(std::cos(am), std::sin(am)) * F.footD;
+            out.emitters.push_back(vec4(foot.x, F.poolY + 0.3f, foot.y, EM_WATERFALL));
+            out.emitters.push_back(vec4(foot.x, F.poolY + 6.f, foot.y, EM_WATERFALL + 0.5f));
         }
     }
     if (lod >= 3) return;  // 3.4.1 very distant chunks: terrain + water only (LOD 2 now keeps buildings and trees: villages and forests on the horizon)
@@ -2458,6 +2546,8 @@ void World::generateChunkSync(ChunkKey k, int lod, ChunkBuild& out) const {
                 if (r == R_STEPPE) gd = 1.15f;   // 2.4.0 the steppe is a sea of grass
                 if (r == R_TITANS) gd = 0.9f;    // 3.0.2 alpine pasture (thicker again, as asked)
                 if (r == R_CANYON) gd = 0.22f;   // 3.3.0 tufts of dry grass in the gorges
+                float gorgeK = faille::near(x, z) ? faille::gorgeFloorAmount(x, z) : 0.f;   // 3.12.0 lush by the river of the Faille
+                if (gorgeK > 0.f) gd = lerpf(gd, 1.f, gorgeK);
                 if (g.f() > wg * gd * 1.1f) continue;
                 float y = hAt(vi, vj);
                 float wl = waterLevel(x, z);
@@ -2466,6 +2556,7 @@ void World::generateChunkSync(ChunkKey k, int lod, ChunkBuild& out) const {
                 // colour follows large patches (lush hollows / dry crests) with per-blade jitter
                 float patch = fbm2(x * 0.021f, z * 0.021f, 3, 321) * 0.5f + 0.5f;
                 vec3 col = foliageColor(r, clampf(patch * 0.75f + g.f() * 0.35f - 0.05f, 0.f, 1.f));
+                if (gorgeK > 0.f) col = lerp(col, foliageColor(R_TITANS, clampf(patch * 0.7f + g.f() * 0.3f, 0.f, 1.f)), gorgeK * 0.85f);
                 InstanceData d;
                 // re-sample exact height across the quad (cheap bilinear)
                 y = height(x, z);

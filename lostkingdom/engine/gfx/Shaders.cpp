@@ -389,6 +389,46 @@ void main() {
     emis = 0.0;
     if (!gl_FrontFacing) N = -N;   // double-sided imported meshes (capes)
 #endif
+#if !defined(SKINNED) && !defined(TERRAIN) && !defined(GRASS) && !defined(TEXTURED) && !defined(WIND)
+    // 3.12.0 dressed stone (Mat::stone, flagged in aSkin.x): courses of blocks of uneven length laid in bond, sunk
+    // mortar joints, softened arrises, a tone per block, weathering and rain streaks. Faded out with the pixel
+    // footprint so the joints never shimmer in the distance.
+    if (vSkin.x > 0.99) {
+        vec3 an = abs(N);
+        bool topFace = an.y > 0.72;
+        vec3 T = topFace ? vec3(1.0, 0.0, 0.0) : (an.x > an.z ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0));
+        vec3 B = topFace ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);
+        vec2 fc = vec2(dot(vWorld, T), dot(vWorld, B));
+        float course = topFace ? 0.62 : 0.44;
+        float row = floor(fc.y / course);
+        if (!topFace) { course *= 0.82 + 0.4 * hash12(vec2(row, 9.3)); }   // courses of uneven height
+
+        float hr = hash12(vec2(row, 3.7));
+        float blen = (topFace ? 0.8 : 0.7) + 0.55 * hr;
+        float u = fc.x / blen + hr * 3.1;
+        float col = floor(u);
+        vec2 sz = vec2(blen, course);
+        vec2 f = vec2(fract(u) * blen, fract(fc.y / course) * course);
+        vec2 e = min(f, sz - f);
+        float j = min(e.x, e.y);
+        float fw = length(fwidth(fc));
+        float fade = 1.0 - smoothstep(0.035, 0.16, fw);
+        float joint = (1.0 - smoothstep(0.012, 0.012 + max(fw, 0.006), j)) * fade;
+        float bid = hash12(vec2(col, row) + 0.37);
+        float wn = texture(uNoiseTex, vWorld.xz * 0.09 + vec2(vWorld.y * 0.05, -vWorld.y * 0.03)).r;
+        float wn2 = texture(uNoiseTex, vec2(fc.x * 0.6, fc.y * 0.06)).g;           // long vertical streaks
+        float tone = mix(1.0, 0.84 + 0.3 * bid, fade) * (0.86 + 0.26 * wn);
+        float streak = topFace ? 0.0 : smoothstep(0.55, 0.85, wn2) * 0.22;            // rain run-off stains
+        albedo *= tone * (1.0 - streak);
+        albedo = mix(albedo, albedo * vec3(0.5, 0.48, 0.45), joint * 0.85);
+        rough = mix(rough, 0.98, joint);
+        // arrises: the normal rolls over the edge of each block within ~4 cm of the joint
+        float bev = 1.0 - smoothstep(0.0, 0.045, j);
+        vec2 gdir = e.x < e.y ? vec2(f.x < sz.x - f.x ? -1.0 : 1.0, 0.0) : vec2(0.0, f.y < sz.y - f.y ? -1.0 : 1.0);
+        N = normalize(N + (T * gdir.x + B * gdir.y) * bev * 0.55 * fade);
+        ao *= 1.0 - joint * 0.35;
+    }
+#endif
 
 #ifdef TERRAIN
     // Splat weights from vertex: mat.r rock, mat.g dirt, mat.b snow, mat.a sand, skin.x mud, skin.y cobble, skin.z ash
@@ -414,12 +454,15 @@ void main() {
     // 1.11.1 rock: true triplanar - the three projections are sampled and their COLOURS blended by the normal
     // (blending the coordinates, as before, smeared the texture into diagonal streaks on banks and slopes)
     vec2 uvT = vWorld.xz * 0.22, uvX = vWorld.zy * 0.22, uvZ = vWorld.xy * 0.22;
+    // 3.12.0 red sandstone country (the canyon tint in the vertex colour): its cliffs show beds
+    float strataK = smoothstep(1.12, 1.32, vColor.r / max(vColor.g, 0.02)) * cliff;
     vec2 tX = dFdx(uvT), tY = dFdy(uvT), xX = dFdx(uvX), xY = dFdy(uvX), zX = dFdx(uvZ), zY = dFdy(uvZ);
     float bxw = abs(N.x), bzw = abs(N.z);
     float bsum = bxw + bzw + 1e-4; bxw /= bsum; bzw /= bsum;
     bxw = smoothstep(0.2, 0.8, bxw); bzw = 1.0 - bxw;
     vec2 rockUV = cliff > 0.5 ? (bxw > 0.5 ? uvX : uvZ) : uvT;      // normal map: dominant projection
     vec2 rX = cliff > 0.5 ? (bxw > 0.5 ? xX : zX) : tX, rY = cliff > 0.5 ? (bxw > 0.5 ? xY : zY) : tY;
+    if (strataK > 0.3) { rockUV *= vec2(0.3, 1.6); rX *= vec2(0.3, 1.6); rY *= vec2(0.3, 1.6); }   // 3.12.0 the relief follows the beds too
     vec2 dX = dFdx(uv), dY = dFdy(uv);   // gradients outside branches
     mat2 rot2 = mat2(0.8, -0.6, 0.6, 0.8);
     vec2 uv2 = rot2 * uv * 0.53 + vec2(0.37, 0.71);
@@ -434,10 +477,26 @@ void main() {
             // 3.0.2 a second, rotated and larger sample breaks the repeating strata on big mountain flanks
             float tbs = smoothstep(0.25, 0.75, texture(uNoiseTex, vWorld.xz * 0.017 + vWorld.y * 0.011).g);
             mat2 rs = mat2(0.6, -0.8, 0.8, 0.6);
+            if (strataK < 0.3) {
             if (bxw > 0.01) side += mix(sampleLayer(2, uvX, xX, xY), sampleLayer(2, rs * uvX * 0.43 + 0.31, rs * xX * 0.43, rs * xY * 0.43), tbs * 0.7) * bxw;
             if (bzw > 0.01) side += mix(sampleLayer(2, uvZ, zX, zY), sampleLayer(2, rs * uvZ * 0.43 + 0.57, rs * zX * 0.43, rs * zY * 0.43), tbs * 0.7) * bzw;
+            } else {
+                // 3.12.0 sandstone: the rock texture stretched along the beds (long horizontal grain, not polygonal cracks)
+                vec2 sX = vec2(uvX.x * 0.3, uvX.y * 1.6), sZ = vec2(uvZ.x * 0.3, uvZ.y * 1.6);
+                if (bxw > 0.01) side += sampleLayer(2, sX, xX * vec2(0.3, 1.6), xY * vec2(0.3, 1.6)) * bxw;
+                if (bzw > 0.01) side += sampleLayer(2, sZ, zX * vec2(0.3, 1.6), zY * vec2(0.3, 1.6)) * bzw;
+            }
         }
         smp[2] = mix(top, side, cliff);
+        if (strataK > 0.01) {
+            // 3.12.0 beds of 0.6-4 m: light sandstone, dark mudstone, pale ash bands, gently warped
+            float wy = vWorld.y + 3.0 * (texture(uNoiseTex, vWorld.xz * 0.0037).r - 0.5) + 0.8 * (texture(uNoiseTex, vWorld.xz * 0.021).g - 0.5);
+            float b1 = sin(wy * 1.15) * 0.5 + 0.5, b2 = sin(wy * 0.37 + 1.3) * 0.5 + 0.5, b3 = sin(wy * 3.1) * 0.5 + 0.5;
+            vec3 band = mix(vec3(0.78, 0.64, 0.58), vec3(1.1, 1.02, 0.94), smoothstep(0.15, 0.85, b1));
+            band = mix(band, vec3(1.28, 1.2, 1.08), smoothstep(0.86, 0.97, b2) * 0.8);
+            band *= 0.92 + 0.12 * b3;
+            smp[2].rgb *= mix(vec3(1.0), band, strataK);
+        }
     }
     if (ws[3] > 0.001) smp[3] = sampleLayer(3, uv * 0.7, dX * 0.7, dY * 0.7);
     if (ws[4] > 0.001) smp[4] = sampleLayer(4, uv * 0.8, dX * 0.8, dY * 0.8);
