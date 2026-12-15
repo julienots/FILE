@@ -126,3 +126,11 @@ jobs:
         with:
           name: android-apk
           path: ${{ runner.temp }}/apk/*.apk
+      - name: Editor APK (the AGR ENGINE editor itself, arm64, signed with a debug key)
+        env:
+          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/28.2.13676358
+        run: tools/build_android_editor.sh "$RUNNER_TEMP/editor/AGR-ENGINE-Editor-Android.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-editor-apk
+          path: ${{ runner.temp }}/editor/*.apk
