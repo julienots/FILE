@@ -1,4 +1,5 @@
 #include "Game.h"
+#include "Faille.h"
 #include <cstring>
 #include "../engine/core/Platform.h"
 #include <algorithm>
@@ -774,6 +775,11 @@ void Game::updatePlayer(float dt) {
     if (!dungeon.active) {
         int pi = world.nearestPoi(c.pos.xz(), 40.f);
         if (pi >= 0 && length(world.pois[pi].pos - c.pos.xz()) < world.pois[pi].radius + 10.f) discover(world.pois[pi].id);
+        // 3.12.0 the Faille du Roi Perdu: its story opens when you first look down into it from a rim or a bridge
+        if (!cine.active && !loreFound.count("p_faille") && faille::near(c.pos.x, c.pos.z) && faille::axisDistance(c.pos.x, c.pos.z) < 90.f) {
+            unlockLore("p_faille");
+            toastHint = "La Faille du Roi Perdu : une forteresse sur un éperon, au-dessus du vide. Chronique ajoutée.";
+        }
         int r = world.regionId(c.pos.x, c.pos.z);
         if (r != lastRegion) {
             if (lastRegion >= 0 || true) { regionBanner = regionName(r); regionBannerSub = regionSubtitle(r); regionBannerT = 5.f; }

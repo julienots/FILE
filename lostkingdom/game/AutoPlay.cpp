@@ -3070,7 +3070,7 @@ static std::vector<Step> scenario(const std::string& name) {
         }, idle, "setup"});
         struct V { int kind; float hour, pitch, dist; const char* shot; };   // kind: 0 west rim, 1 bridge, 2 river south, 3 falls, 4 aerial, 5 courtyard, 6 dusk bridge, 7 river under the bridge
         static const V views[] = {{0, 17.2f, 0.16f, 15.f, "FA0_rim_west"}, {1, 16.f, 0.1f, 9.f, "FA1_bridge"}, {2, 12.5f, 0.06f, 7.f, "FA2_river"},
-                                  {3, 12.f, 0.12f, 9.f, "FA3_falls"}, {4, 15.5f, 0.62f, 48.f, "FA4_aerial"}, {5, 10.5f, 0.32f, 13.f, "FA5_courtyard"},
+                                  {3, 12.f, 0.12f, 9.f, "FA3_falls"}, {4, 16.5f, 0.3f, 16.f, "FA4_overlook"}, {5, 10.5f, 0.32f, 13.f, "FA5_courtyard"},
                                   {6, 19.1f, 0.12f, 11.f, "FA6_dusk_bridge"}, {7, 13.f, -0.05f, 6.f, "FA7_under_bridge"}};
         for (const V& v : views) {
             const V* q = &v;
@@ -3084,7 +3084,7 @@ static std::vector<Step> scenario(const std::string& name) {
                 case 1: case 6: pos = (bw + ba) * 0.5f + dw * 6.f; look = P; y = faille::bridgeDeckY(); break;
                 case 2: { float z = 6960.f; float x = 0, best = 1e9f; for (float xx = 5900.f; xx < 6100.f; xx += 0.5f) { float dd = faille::axisDistance(xx, z); if (dd < best) { best = dd; x = xx; } } pos = vec2(x - 11.f, z); look = P; break; }
                 case 3: { const faille::Falls& F = faille::falls(); float am = (F.a0 + F.a1) * 0.5f; pos = F.c - vec2(std::cos(am), std::sin(am)) * 4.f + vec2(5.f, 18.f); look = F.c + vec2(std::cos(am), std::sin(am)) * F.lipD; break; }
-                case 4: pos = P + vec2(-80.f, 150.f); look = P; break;
+                case 4: { float best = 0; for (float x = P.x - 40.f; x > P.x - 120.f; x -= 1.f) if (g.world.height(x, P.y - 75.f) > faille::TOP - 4.f) { best = x; break; } pos = vec2(best - 4.f, P.y - 75.f); look = P + vec2(10.f, 10.f); break; }
                 case 5: pos = P + vec2(0, 2.f) - dw * 10.f; look = P + dw * 20.f; break;
                 default: pos = P + dw * (faille::PILLAR_R + 13.f) + vec2(0.f, 9.f); look = (bw + ba) * 0.5f; break;
                 }

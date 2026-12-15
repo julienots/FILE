@@ -148,12 +148,14 @@ float applyTerrain(float x, float z, float h0) {
         else h = q.surf - 0.25f - std::min(2.6f, (edge - 3.5f) * 0.42f) - (q.s < 30.f ? 1.5f : 0.f);   // the bed (deeper plunge pool)
     }
     // ---- the spur of the fortress
-    if (q.dp < PILLAR_R + 12.f) {
+    if (q.dp < PILLAR_R + 14.f) {
         // eroded flanks: buttresses and hollows, except where the two viaducts land
         vec2 tg = normalize(vec2(axis().sampleK(PILLAR_Z), 1.f));
         float offLine = std::fabs(dot(vec2(x, z) - pillar(), tg));
         float amp = smoothstepf(5.f, 13.f, offLine);
-        float dpn = q.dp + amp * (2.6f * fbm2(x * 0.055f, z * 0.055f, 3, 3320) + 0.9f * fbm2(x * 0.19f, z * 0.19f, 2, 3321));
+        float ang = std::atan2(z - PILLAR_Z, x - PILLAR_X);
+        float gully = std::fabs(fbm2(ang * 7.f, 1.7f, 2, 3322)) * 2.f - 0.6f;   // vertical ravines and ribs down the flanks
+        float dpn = q.dp + amp * clampf(4.2f * fbm2(x * 0.04f, z * 0.04f, 3, 3320) + 1.2f * fbm2(x * 0.17f, z * 0.17f, 2, 3321) + 2.4f * gully, -4.f, 6.f);   // never closer than 4 m: the channels stay open
         float t = q.dp <= PILLAR_R ? 0.f : clampf((dpn - PILLAR_R) / (5.5f + 3.f * amp), 0.f, 1.f);
         float hs = TOP + 0.15f * (1.f - (q.dp / PILLAR_R) * (q.dp / PILLAR_R));
         if (t > 0.f) hs = foot + terraceF((TOP - foot) * (1.f - std::pow(t, 0.85f)), 7.5f, 0.3f);
