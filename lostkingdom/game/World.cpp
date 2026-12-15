@@ -2577,7 +2577,9 @@ void World::generateChunkSync(ChunkKey k, int lod, ChunkBuild& out) const {
     };
     if (lod == 0) {
         // 1.11.1: denser (-12 % spacing) and about 30 % taller, as asked
-        float spacing = 0.6f / std::pow(std::max(0.05f, grassDensity), 0.35f);   // 3.7.1 lower profiles thin the grass less (it looked sparse on phones)   // 3.6.1 (finer, more numerous blades per tuft); 3.4.0 tighter (was 0.72 m); 3.0.0 a closer sward (was 0.8 m) of fuller tufts: the meadow reads as one carpet
+        // 3.12.0 a tighter sward: 0.53 m (was 0.6) with 26-blade tufts (was 18), ~1.8x the blades per m2 on the high
+        // profiles; the lower ones thin more steeply (sqrt): Medium/Low gain ~1.6x/1.45x, the battery saver stays as it was
+        float spacing = 0.53f / std::sqrt(std::max(0.05f, grassDensity));   // was 0.6 / gd^0.35   // 3.7.1 lower profiles thin the grass less (it looked sparse on phones)   // 3.6.1 (finer, more numerous blades per tuft); 3.4.0 tighter (was 0.72 m); 3.0.0 a closer sward (was 0.8 m) of fuller tufts: the meadow reads as one carpet
         scatter(777, spacing, out.grass, &out.flowers, 0.8f, 1.5f);
         if (grassDensity >= 0.5f) scatter(778, spacing * 0.9f, out.grassNear, nullptr, 1.0f, 1.6f);
         // 2.3.6 shuffled: drawing the first N instances thins the whole chunk evenly (distance LOD of the grass)
@@ -2586,7 +2588,7 @@ void World::generateChunkSync(ChunkKey k, int lod, ChunkBuild& out) const {
             for (int i = (int)v->size() - 1; i > 0; i--) std::swap((*v)[i], (*v)[sh.irange(0, i)]);
     } else if (lod == 1 && grassDensity >= 0.3f) {
         // 3.0.2 the middle distance (56-100 m) keeps its grass too: a lighter layer of cheap tufts
-        float spacing = 0.72f / std::sqrt(std::max(0.05f, grassDensity)) * 1.45f;
+        float spacing = 0.72f / std::sqrt(std::max(0.05f, grassDensity)) * 1.25f;   // 3.12.0 a little denser (was x1.45): no thin band beyond 56 m
         scatter(777, spacing, out.grass, nullptr, 1.0f, 1.7f);
         Rng sh(hash2i(k.x, k.z, 9001));
         for (int i = (int)out.grass.size() - 1; i > 0; i--) std::swap(out.grass[i], out.grass[sh.irange(0, i)]);
@@ -2631,9 +2633,9 @@ void World::generateChunkSync(ChunkKey k, int lod, ChunkBuild& out) const {
                 float a = wheatAmount(x, z);
                 if (a <= 0.f || g.f() > a * 1.15f) continue;
                 float ripe = fbm2(x * 0.02f, z * 0.02f, 2, 7272) * 0.5f + 0.5f;
-                vec3 col = lerp(hexColor(0xb89a3e), hexColor(0xd8bc68), smoothstepf(0.3f, 0.8f, ripe));
+                vec3 col = lerp(hexColor(0xa88c3a), hexColor(0xc8aa5c), smoothstepf(0.3f, 0.8f, ripe));   // 3.12.0 a deeper gold (was b89a3e-d8bc68: the sunlit field burnt to a pale cream)
                 col = lerp(col, hexColor(0x9a9a48), smoothstepf(0.72f, 0.95f, fbm2(x * 0.05f, z * 0.05f, 2, 7373) * 0.5f + 0.5f) * 0.6f);   // greener patches
-                col *= g.range(0.9f, 1.08f);
+                col *= g.range(0.82f, 1.08f);   // 3.12.0 more stalk-to-stalk variation (was 0.9-1.08)
                 InstanceData d;
                 d.x = x; d.y = height(x, z) - 0.05f; d.z = z; d.rotY = g.range(0, TAU);
                 d.scale = g.range(0.88f, 1.12f) * (0.55f + 0.45f * a);
@@ -2837,7 +2839,7 @@ void World::uploadBuild(ChunkBuild& b, Chunk& c) {
                 vec3 e0 = top - normalize(top - mid) * 0.02f, e1 = top + nod;
                 for (int c = 0; c < 2; c++) {
                     vec3 w = c == 0 ? sd : vec3(-sd.z, 0, sd.x);
-                    quad(e0 - w * 0.022f, e0 + w * 0.022f, e1 + w * 0.012f, e1 - w * 0.012f, normalize(vec3(-w.z, 0.8f, w.x)), 0.95f, 1.f, 245, 255);
+                    quad(e0 - w * 0.022f, e0 + w * 0.022f, e1 + w * 0.012f, e1 - w * 0.012f, normalize(vec3(-w.z, 0.8f, w.x)), 0.95f, 1.f, 205, 222);   // 3.12.0 (was 245-255)
                 }
             }
             for (int l = 0; l < 2; l++) {   // two low leaves
@@ -2870,11 +2872,33 @@ void World::uploadBuild(ChunkBuild& b, Chunk& c) {
                     vec3 base{off.x, -0.02f, off.y};
                     bool under = i % 3 == 0;   // one blade in three is short undercoat
                     float h = under ? br.range(hMin * 0.45f, hMin * 0.75f) : br.range(hMin, hMax);
+                    if (!under && br.chance(0.18f)) h *= br.range(1.12f, 1.3f);   // 3.12.0 a few stems overtop the sward (an uneven, living silhouette)
                     vec2 ld = br.inDisk();
-                    vec3 lean = vec3(ld.x, 0, ld.y) * h * br.range(0.12f, 0.32f);
+                    vec3 lean = vec3(ld.x, 0, ld.y) * h * br.range(0.1f, under ? 0.3f : 0.45f);   // 3.12.0 the tall blades arc over further
                     float sh = br.range(0.72f, 1.18f);   // 3.6.1 more contrast from blade to blade (it read as a blur)
-                    Mat root(hexColor(0x223e14) * sh, 0.9f, 0, 0, 0.f), tip(hexColor(0xb4d468) * sh, 0.7f, 0, 0, under ? 0.5f : 1.f);
-                    m.blade(base, base + vec3(0, h, 0) + lean, under ? br.range(0.032f, 0.046f) : br.range(0.026f, 0.04f), side, root, tip, br.range(0.6f, 1.2f));   // 3.6.1 fine blades (were 3.5-7 cm wide)
+                    // 3.12.0 each blade has its own hue (a neutral multiplier of the instance tint, see the pass below): most are
+                    // plain green, some lush and cool, some yellowing at the tip, a few dry and straw-coloured
+                    float hv = br.f();
+                    vec3 hue = hv < 0.5f ? vec3(1.f) : hv < 0.72f ? vec3(0.86f, 1.02f, 0.9f) : hv < 0.9f ? vec3(1.14f, 1.04f, 0.74f) : vec3(1.32f, 1.1f, 0.6f);
+                    Mat root(lerp(vec3(1.f), hue, 0.25f) * sh, 0.9f, 0, 0, 0.f), tip(hue * sh, 0.7f, 0, 0, under ? 0.5f : 1.f);
+                    float w = under ? br.range(0.024f, 0.034f) : br.range(0.018f, 0.03f);   // 3.12.0 finer still (were 2.6-4 cm): more blades, each thinner
+                    size_t v0 = m.v.size();
+                    if (under) {
+                        // 3.12.0 the short undercoat is a single triangle (1 instead of 3): the denser sward costs ~25 % fewer
+                        // triangles than its blade count says
+                        vec3 sd = side * (w * 0.5f), tp = base + vec3(0, h, 0) + lean;
+                        vec3 nn = normalize(cross(sd, tp - base));
+                        m.tri(m.vert(base - sd, nn, root), m.vert(base + sd, nn, root), m.vert(tp, nn, tip));
+                    } else m.blade(base, base + vec3(0, h, 0) + lean, w, side, root, tip, br.range(0.7f, 1.5f));
+                    // 3.12.0 each vertex's lateral offset from the blade's axis, for the vertex shader that widens the fine blades
+                    // with distance (they would shimmer under a pixel wide): xz in the two bone bytes, ex = 77 marks it (w0 is 255 on every mesh)
+                    size_t nv = m.v.size() - v0;
+                    Vertex* q = &m.v[v0];
+                    for (size_t j = 0; j < nv; j++) {
+                        size_t a0 = j < 2 ? 0 : (j + 1 < nv ? 2 : j), a1 = j < 2 ? 1 : (j + 1 < nv ? 3 : j);
+                        vec2 o{q[j].px - (q[a0].px + q[a1].px) * 0.5f, q[j].pz - (q[a0].pz + q[a1].pz) * 0.5f};
+                        q[j].b0 = (uint8_t)clampf(128.f + o.x / 0.04f * 127.f, 1, 255); q[j].b1 = (uint8_t)clampf(128.f + o.y / 0.04f * 127.f, 1, 255); q[j].ex = 77;
+                    }
                 }
                 for (int i = 0; i < seeds; i++) {   // a few seed stalks above the tuft
                     float a = br.range(0, TAU);
@@ -2886,9 +2910,9 @@ void World::uploadBuild(ChunkBuild& b, Chunk& c) {
                     m.blade(top - (top - base) * 0.16f, top + (top - base) * 0.04f, 0.06f, side, head.withWind(0.95f), head);
                 }
             };
-            tuft(blade, 18, 0.36f, 0.66f, 0, 5);   // 3.4.0 patches of 15 thin blades (was 10 in a starburst), 20 for the layer near the hero
-            tuft(bladeNear, 24, 0.34f, 0.62f, 0, 6);
-            tuft(bladeFar, 5, 0.45f, 0.75f, 0, 7);   // 3.0.2 the cheap tuft of the middle distance (4 wide blades)
+            tuft(blade, 26, 0.36f, 0.66f, 0, 5);   // 3.12.0 26 finer blades (was 18); 3.4.0 patches of thin blades (was 10 in a starburst)
+            tuft(bladeNear, 30, 0.34f, 0.62f, 0, 6);   // 3.12.0 30 (was 24) for the layer near the hero
+            tuft(bladeFar, 12, 0.45f, 0.75f, 0, 7);   // 3.12.0 12 wide blades (4 of them single-triangle undercoat) (was 5): the middle distance stays as thick as the near sward
             // 2.7.0 a flower: a thin bent stem with two leaves, a cup of 6 petals turned up, a yellow heart
             Mat stem(hexColor(0x3f6a2a), 0.9f, 0, 0, 0.f), petal(vec3(1.f), 0.6f, 0, 0.05f, 1.f), heart(hexColor(0xf0c030), 0.6f, 0, 0.05f, 1.f);
             vec3 head{0.04f, 0.4f, 0.02f};
@@ -2901,15 +2925,16 @@ void World::uploadBuild(ChunkBuild& b, Chunk& c) {
                 flower.blade(head, head + d * 0.075f, 0.055f, vec3(-d.z, 0, d.x), petal, petal);
             }
             flower.ellipsoid(head + vec3(0, 0.015f, 0), vec3(0.022f, 0.016f, 0.022f), heart, 5, 3);
-            for (auto& v : bladeFar.v) { v.px *= 1.25f; v.pz *= 1.25f; }   // wider blades: they cover as much ground as a full tuft from afar
+            for (auto& v : bladeFar.v) { v.px *= 1.25f; v.pz *= 1.25f; v.b0 = (uint8_t)clampf(128.f + (v.b0 - 128.f) * 1.25f, 1, 255); v.b1 = (uint8_t)clampf(128.f + (v.b1 - 128.f) * 1.25f, 1, 255); }   // wider blades: they cover as much ground as a full tuft from afar
             for (MeshBuilder* m : {&blade, &bladeNear, &bladeFar})
                 for (auto& v : m->v) {
-                    // tinted per instance (x2 in shader): keep the blade's own shade, darker at the root, a touch
+                    // tinted per instance (x2 in shader): keep the blade's own shade and hue, darker at the root, a touch
                     // warmer (yellower) at the tip
                     float k = clampf(v.py / 0.8f, 0.f, 1.f);
                     float lum = (v.r + v.g + v.b) / (3.f * 255.f);
-                    float base = (120 + k * 150) * (0.75f + 0.5f * lum);
-                    v.r = (uint8_t)clampf(base * (1.f + 0.1f * k), 0, 255); v.g = (uint8_t)clampf(base, 0, 255); v.b = (uint8_t)clampf(base * (1.f - 0.18f * k), 0, 255);
+                    vec3 hue = vec3(v.r, v.g, v.b) / (255.f * std::max(lum, 0.02f));   // 3.12.0 the blade's own hue (was dropped)
+                    float base = (108 + k * 162) * (0.75f + 0.5f * lum);   // 3.12.0 a slightly deeper root
+                    v.r = (uint8_t)clampf(base * hue.x * (1.f + 0.08f * k), 0, 255); v.g = (uint8_t)clampf(base * hue.y, 0, 255); v.b = (uint8_t)clampf(base * hue.z * (1.f - 0.14f * k), 0, 255);
                     // ground-like normals so blades shade like the terrain they grow on (no dark "hairs")
                     vec3 n = normalize(unpackNormal(v) * 0.55f + vec3(0, 1, 0));   // 3.6.1 each blade catches the light a little differently (it read as a blur)
                     v.nx = (int8_t)(n.x * 127); v.ny = (int8_t)(n.y * 127); v.nz = (int8_t)(n.z * 127);

@@ -627,6 +627,7 @@ void Renderer::postProcess() {
     composite.set("uProj", vec4(camera.zNear, camera.zFar, hdrScale, env.damagePulse));
     composite.set("uTime", std::fmod(env.time, 100.f));
     composite.set("uFx0", vec4(env.heat, env.sandVeil, env.scorch, env.paint));   // 3.10.1 w: painterly grade
+    composite.set("uTonemap", 1.f);   // 3.12.0 the filmic curve for the game view
     composite.set("uUnder", vec4(env.underwater, env.underDepth, env.sunIntensity * (1.f - env.night), 0.f));   // 3.5.0
     composite.set("uUnderC", env.waterTint);
     {   // 3.0.2 sharpen more when the internal resolution is lower
@@ -700,6 +701,7 @@ void Renderer::renderToTarget(RenderTarget& rt, const Camera& cam, const Environ
     composite.set("uProj", vec4(cam.zNear, cam.zFar, hdrScale, 0));
     composite.set("uTime", 0.f);
     composite.set("uFx0", vec4(0, 0, 0, 0)); composite.set("uSunScr", vec4(0.5f, 0.5f, 1.f, 0.f));   // no mirage or flare in previews
+    composite.set("uTonemap", 0.f);   // 3.12.0 previews and item icons keep their old look
     composite.set("uUnder", vec4(0, 0, 0, 0));
     composite.set("uSunS", vec4(0, 1, 0, 0));
     composite.set("uAlphaFromScene", 1.f);

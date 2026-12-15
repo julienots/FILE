@@ -85,6 +85,13 @@ vec3 windOffset(vec3 wp, float weight, float h) {
     float sway = sin(t * 1.3 + phase) * 0.6 + sin(t * 2.7 + phase * 1.7) * 0.3;
     float gust = 0.55 + 0.45 * sin(t * 0.37 + wp.x * 0.021 + wp.z * 0.013) * uWind.w;
     gust += windWave(wp) * 0.9;                                   // travelling gust fronts
+#ifdef GRASS
+    // 3.12.0 gusts sweep the meadow in patches: the fronts are broken up by two slow cross waves, and between them the
+    // grass barely stirs (it used to sway all together)
+    float patchy = 0.5 + 0.5 * sin(dot(wp.xz, vec2(0.031, -0.047)) + t * 0.21) * sin(dot(wp.xz, vec2(-0.052, 0.023)) - t * 0.17);
+    gust = 0.3 + 0.3 * sin(t * 0.37 + wp.x * 0.021 + wp.z * 0.013) * uWind.w + windWave(wp) * 1.3 * (0.35 + 0.65 * patchy);
+    sway *= 0.7;
+#endif
     vec2 off = uWind.xy * (sway * 0.35 + gust) * uWind.z * weight;
     off += vec2(sin(t * 7.3 + wp.x * 3.1 + wp.z * 1.7), cos(t * 6.1 + wp.z * 2.9)) * 0.04 * weight * uWind.z;
     float L = length(off);
@@ -113,6 +120,20 @@ void main() {
     vec3 lp = vec3(c * p.x + s * p.z, p.y, -s * p.x + c * p.z) * iScale;
     n = vec3(c * n.x + s * n.z, n.y, -s * n.x + c * n.z);
     vec3 wp = lp + iPosRot.xyz;
+  #ifdef GRASS
+    // 3.12.0 the fine blades widen with distance so that none gets thinner than ~0.7 pixel (sub-pixel blades shimmer and
+    // vanish, the meadow thins out): the mesh stores each vertex's offset from its blade's axis (ex byte = 77 marks it)
+    if (abs(aSkin.w - 77.0) < 0.5) {
+        vec2 so = (aSkin.xy - 128.0) / 127.0 * 0.04;
+        float hw = length(so) * iScale;
+        if (hw > 1e-4) {
+            float p11 = length(vec3(uViewProj[0][1], uViewProj[1][1], uViewProj[2][1]));
+            float px = 2.0 * length(wp - uCamPos.xyz) / (p11 * 720.0);   // world size of a pixel at ~720 lines
+            float grow = min(max(px * 0.35 - hw, 0.0) / hw, 3.0);
+            wp.xz += vec2(c * so.x + s * so.y, -s * so.x + c * so.y) * iScale * grow;
+        }
+    }
+  #endif
 #else
     vec3 wp = (uModel * vec4(p, 1.0)).xyz;
     n = mat3(uModel) * n;
@@ -306,10 +327,12 @@ vec3 applyFog(vec3 col, vec3 P) {
     vec3 d = P - uCamPos.xyz;
     float dist = length(d);
     float hf = exp(-max(P.y - uFogParams.y, 0.0) * uFogParams.x);
-    float f = 1.0 - exp(-max(dist - 12.0, 0.0) * uFogColor.w * hf);
+    // 3.12.0 aerial perspective: the air scatters blue more than red, so the distance cools and recedes (per-channel
+    // optical depth) instead of fading into a flat warm-white wash; the glow round the sun is tighter and fainter
+    vec3 f = 1.0 - exp(-max(dist - 12.0, 0.0) * uFogColor.w * hf * vec3(0.82, 1.0, 1.22));
     vec3 vd = d / max(dist, 0.001);
-    float sunAmt = pow(max(dot(vd, uSunDir.xyz), 0.0), 6.0);
-    vec3 fc = uFogColor.rgb + uSunColor.rgb * sunAmt * 0.3 * uSunDir.w;
+    float sunAmt = pow(max(dot(vd, uSunDir.xyz), 0.0), 8.0);
+    vec3 fc = uFogColor.rgb + uSunColor.rgb * sunAmt * 0.2 * uSunDir.w;
     return mix(col, fc, clamp(f, 0.0, 0.97));
 }
 )";
@@ -658,6 +681,19 @@ void main() {
     // back-lit leaves glow
     float trans = pow(max(dot(-V, uSunDir.xyz), 0.0), 3.0) * vMat.a;
     col += albedo * uSunColor.rgb * trans * 0.42 * sh;   // 3.0.2 softer (sunsets turned the meadows red-orange)
+  #ifdef GRASS
+    {
+        // 3.12.0 grass blades: the sun shining through them glows a fresher yellow-green (thin leaves pass the green, absorb
+        // the red/blue), stronger at the tips; and a faint waxy sheen catches the light when looking towards the sun
+        float tip = vMat.a;
+        float back = pow(max(dot(-V, uSunDir.xyz), 0.0), 4.0) * 0.55 + max(-dot(N, uSunDir.xyz), 0.0) * 0.15;
+        vec3 thru = albedo * vec3(0.95, 1.15, 0.55) * uSunColor.rgb * uSunDir.w;
+        col += thru * back * tip * 0.22 * sh;
+        vec3 Hs = normalize(uSunDir.xyz + V);
+        float glint = pow(max(dot(N, Hs), 0.0), 28.0) * pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 2.0);
+        col += uSunColor.rgb * uSunDir.w * glint * tip * 0.05 * sh * (1.0 - wet * 0.5);
+    }
+  #endif
 #endif
 #ifdef TERRAIN
     col += vec3(1.0, 0.28, 0.05) * emis;
@@ -1648,6 +1684,17 @@ vec3 aces(vec3 x) {
     const float a = 2.51, b = 0.03, c = 2.43, d = 0.59, e = 0.14;
     return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);
 }
+// 3.12.0 filmic tone curve for the game view: the ACES RRT+ODT fit (S. Hill) in the AP1 working space. Unlike the per-channel
+// curve above, bright saturated colours roll off towards white without their hue skewing (sunlit greens no longer turn
+// yellow), the shoulder is longer and the toe deeper. uTonemap = 0 (menus' 3D previews, item icons) keeps the old curve.
+uniform float uTonemap;
+vec3 acesFilm(vec3 x) {
+    const mat3 toAP1 = mat3(0.59719, 0.07600, 0.02840, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777);
+    const mat3 fromAP1 = mat3(1.60475, -0.10208, -0.00327, -0.53108, 1.10813, -0.07276, -0.07367, -0.00605, 1.07602);
+    x = toAP1 * x;
+    x = (x * (x + 0.0245786) - 0.000090537) / (x * (0.983729 * x + 0.4329510) + 0.238081);
+    return clamp(fromAP1 * x, 0.0, 1.0);
+}
 float linDepth(float z) { float n = uProj.x, f = uProj.y; z = z * 2.0 - 1.0; return 2.0 * n * f / (f + n - z * (f - n)); }
 
 void main() {
@@ -1738,7 +1785,7 @@ void main() {
         lit /= 14.0;
         float mu = dot(dir, uSunS.xyz);
         float g = 0.55;   // Henyey-Greenstein forward scattering + a little isotropic
-        float phase = 0.08 + (1.0 - g * g) / (12.566 * pow(1.0 + g * g - 2.0 * g * mu, 1.5));
+        float phase = 0.025 + (1.0 - g * g) / (12.566 * pow(1.0 + g * g - 2.0 * g * mu, 1.5));   // 3.12.0 less isotropic glow (was 0.08: a warm veil over the whole view)
         float air = 1.0 - exp(-L * 0.018);
         col += uSunC * (lit * lit) * phase * air * uSunS.w * 0.55;
     }
@@ -1746,7 +1793,7 @@ void main() {
     col *= uPost0.x;
     // white balance
     col *= vec3(1.0 + uPost1.z * 0.1, 1.0, 1.0 - uPost1.z * 0.1);
-    col = aces(col);
+    col = uTonemap > 0.5 ? acesFilm(col * 1.75) : aces(col);   // 3.12.0 (x1.75: the same mid-grey as the old curve, a little deeper)
     // grading in display space
     col = pow(max(col, 0.0), vec3(1.0 / 2.2));
     col = uGain.rgb * (col + uLift.rgb * (1.0 - col));
@@ -1760,10 +1807,11 @@ void main() {
     if (uFx0.w > 0.0) {
         vec3 c0 = clamp(col, 0.0, 1.0);
         float lp = dot(c0, vec3(0.2126, 0.7152, 0.0722));
-        vec3 shade = mix(vec3(0.86, 0.92, 1.14), vec3(1.0), smoothstep(0.04, 0.55, lp));
-        vec3 light = mix(vec3(1.0), vec3(1.035, 1.0, 0.94), smoothstep(0.55, 1.0, lp));
+        // 3.12.0 toned down for a more natural picture (was shade 0.86/0.92/1.14, light 1.035/1/0.94, vibrance 0.55)
+        vec3 shade = mix(vec3(0.93, 0.96, 1.07), vec3(1.0), smoothstep(0.04, 0.55, lp));
+        vec3 light = mix(vec3(1.0), vec3(1.012, 1.0, 0.98), smoothstep(0.55, 1.0, lp));
         float mx = max(c0.r, max(c0.g, c0.b)), mn = min(c0.r, min(c0.g, c0.b));
-        float vib = 1.0 + 0.55 * (1.0 - smoothstep(0.0, 0.5, mx - mn)) * smoothstep(0.05, 0.3, lp);
+        float vib = 1.0 + 0.35 * (1.0 - smoothstep(0.0, 0.5, mx - mn)) * smoothstep(0.05, 0.3, lp);
         vec3 g = mix(vec3(lp), c0, vib) * shade * light;
         col = mix(col, g, uFx0.w);
     }
@@ -1776,7 +1824,7 @@ void main() {
     }
     // split toning: cool shadows, warm highlights (cinematic separation, subtle)
     float lt = dot(clamp(col, 0.0, 1.0), vec3(0.2126, 0.7152, 0.0722));
-    col += vec3(-0.02, 0.0, 0.035) * (1.0 - smoothstep(0.0, 0.45, lt)) + vec3(0.03, 0.012, -0.025) * smoothstep(0.55, 1.0, lt);
+    col += vec3(-0.012, 0.0, 0.02) * (1.0 - smoothstep(0.0, 0.45, lt)) + vec3(0.012, 0.005, -0.01) * smoothstep(0.55, 1.0, lt);   // 3.12.0 subtler (the highlights read yellow)
     // vignette (+ red pulse when badly hurt)
     vec2 vc = uv - 0.5;
     float vig = 1.0 - dot(vc, vc) * uPost0.z * 1.6;
