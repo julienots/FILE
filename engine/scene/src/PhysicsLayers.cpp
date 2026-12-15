@@ -31,9 +31,12 @@ Status PhysicsLayers::fromJson(std::string_view text) {
     const auto it = j.find("layers");
     if (it == j.end() || !it->is_array()) return makeError(Error::Code::ParseError, "physics layers: \"layers\" must be an array of names");
     std::array<std::string, kCount> read{};
-    for (u32 i = 0; i < kCount && i < it->size(); ++i) {
-        if (!(*it)[i].is_string()) return makeError(Error::Code::ParseError, "physics layers: layer " + std::to_string(i) + " is not a string");
-        read[i] = (*it)[i].get<std::string>();
+    u32 i = 0;
+    for (const json& v : *it) {  // range-for: GCC's -Wnull-dereference false positive on operator[]
+        if (i >= kCount) break;
+        const std::string* name = v.get_ptr<const std::string*>();
+        if (!name) return makeError(Error::Code::ParseError, "physics layers: layer " + std::to_string(i) + " is not a string");
+        read[i++] = *name;
     }
     names = std::move(read);
     return {};

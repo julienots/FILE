@@ -319,7 +319,9 @@ bool applyBrush(TerrainComponent& t, Vec2 center, const BrushSettings& b) {
                     target = h + (sum / static_cast<float>(count) - h) * std::clamp(b.strength, 0.0f, 1.0f) * w;
                     break;
                 }
-                case Brush::Paint: break;
+                case Brush::Paint:
+                case Brush::Hole:
+                case Brush::Fill: break;  // handled above (they do not change heights)
             }
             const i32 mm = static_cast<i32>(std::lround(std::clamp(target, -10000.0f, 10000.0f) * 1000.0f));
             if (mm != t.heights[i]) {
