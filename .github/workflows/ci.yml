@@ -93,6 +93,8 @@ jobs:
   android:
     name: Android (export templates, debug APK of the 2D showcase)
     runs-on: ubuntu-24.04
+    permissions:
+      contents: write  # the editor APK is published as the "editor-apk-latest" pre-release
     steps:
       - uses: actions/checkout@v4
       - name: Install system packages
@@ -130,3 +132,12 @@ jobs:
         with:
           name: android-editor-apk
           path: ${{ runner.temp }}/editor/*.apk
+      - name: Publish the editor APK (pre-release "editor-apk-latest", replaced on each push)
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete editor-apk-latest --yes --cleanup-tag || true
+          gh release create editor-apk-latest "$RUNNER_TEMP"/editor/*.apk --prerelease --target "$GITHUB_SHA" \
+            --title "AGR ENGINE editor APK (${GITHUB_REF_NAME}, ${GITHUB_SHA::8})" \
+            --notes "Debug-signed arm64 build of the editor, made by CI from ${GITHUB_SHA}."
