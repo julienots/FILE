@@ -3,6 +3,7 @@
 #include "../engine/core/Platform.h"
 #include <algorithm>
 #include <cstring>
+#include <cstdlib>
 
 namespace lk {
 
@@ -266,7 +267,10 @@ void Game::frame(float dtRaw) {
     stateT += dt;
     fpsAcc += dtRaw; fpsFrames++;
     // 3.13.0 memory line in the log (logcat on Android) every 30 s of autoplay, every 2 minutes otherwise
-    if (realTime - memLogT > (autoplay ? 30.0 : 120.0)) { memLogT = realTime; AGR_LOG("%s", memoryReport().c_str()); }
+    if (realTime - memLogT > (autoplay ? 30.0 : 120.0)) {
+        memLogT = realTime; AGR_LOG("%s", memoryReport().c_str());
+        if (autoplay && getenv("LK_TEST_LOWMEM")) lowMemory();   // desktop: exercises the Android low-memory path
+    }
     updateDynamicResolution(dtRaw);
     if (fpsAcc > 0.5f) { fps = fpsFrames / fpsAcc; fpsAcc = 0; fpsFrames = 0; }
     ui.begin(W, H, dt);
