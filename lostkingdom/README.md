@@ -6,13 +6,61 @@
 
 LOST KINGDOM est un action-RPG en monde ouvert continu, en 2.5D (caméra 3D orbitale au-dessus du héros), pour smartphones Android. Il est écrit entièrement en **C++17 sur OpenGL ES 3.0** avec un moteur maison, l'AGR Engine. Il n'utilise ni Unity, ni Unreal, ni Godot. L'application est une `NativeActivity` ; seule une classe Java d'une soixantaine de lignes, ajoutée en 1.6.2, masque les barres système d'Android.
 
-- **APK** : `release/LOST-KINGDOM-SUPERESSENCE.apk`, à la racine du dépôt. Signé en v2/v3, aligné à 16 Ko, ABIs arm64-v8a, armeabi-v7a et x86_64, Android 8.0 (API 26) ou plus, OpenGL ES 3.0 requis. Version 3.12.0 (versionCode 65), construite avec le SDK/NDK Android (signature v2/v3 vérifiée par apksigner). **Nouvelle clé locale : désinstallez d'abord l'ancienne version** (voir *Nouveautés 3.12.0*). SHA-256 : `eece210b5b356627884409d8d7fd011c8e70aca08d290fe54093758432e6d743`. Taille : environ 74 Mo (la bande originale orchestrale en fait 22).
+- **APK** : `release/LOST-KINGDOM-SUPERESSENCE.apk`, à la racine du dépôt. Signé en v2/v3, aligné à 16 Ko, ABIs arm64-v8a, armeabi-v7a et x86_64, Android 8.0 (API 26) ou plus, OpenGL ES 3.0 requis. Version 3.13.0 (versionCode 66), construite avec le SDK/NDK Android (signature v2/v3 vérifiée par apksigner). **Même clé que la 3.12.0 : elle s'installe par-dessus, sauvegardes conservées** (depuis une version antérieure à la 3.12.0, désinstallez d'abord, voir *Nouveautés 3.12.0*). SHA-256 : `afd971e5d23a1a42473051fdd50241f294fee029a674f03655bda662ec86da0d`. Taille : environ 74 Mo (la bande originale orchestrale en fait 22).
   - **3.1.0 : désinstallez d'abord la 3.0.4.** La clé locale qui signait les APK 2.0.0 à 3.0.4 n'est pas versionnée (dossier `keystore/` ignoré par git) et n'était pas disponible dans l'environnement de compilation. La 3.1.0 est signée avec une nouvelle clé locale, et Android refuse d'installer par-dessus une application signée avec une autre clé. Les sauvegardes sont perdues à la désinstallation, sauf si la sauvegarde automatique d'Android les restaure (non vérifié).
   - Les versions 1.6.1 à 1.13.0 sont signées avec la même clé locale que la 1.6.0 : elles s'installent directement par-dessus.
   - **Depuis la 1.5.0 : désinstallez d'abord l'ancienne version.** La clé de signature locale de la 1.5.0 n'est pas versionnée (dossier `keystore/` ignoré par git) et n'était plus disponible : la 1.6.0 est signée avec une nouvelle clé locale, et Android refuse d'installer par-dessus une application signée avec une autre clé. Les sauvegardes sont dans les données internes de l'application : elles sont perdues à la désinstallation, sauf si la sauvegarde automatique d'Android les restaure (non vérifié).
 - **Langue du jeu** : français.
 
 > **Honnêteté avant tout.** Ce document distingue ce qui est implémenté et vérifié, ce qui est implémenté mais non vérifié sur un appareil réel, et ce qui manque. Lisez la section *Limites connues* avant tout.
+
+### Nouveautés 3.13.0 (nature plus réaliste, moins de mémoire, corrections)
+
+**Nature plus réaliste.**
+- **Arbres feuillus** : les couronnes ne sont plus des boules pleines. Elles sont faites de grappes de feuilles découpées : rameaux, feuilles alternes, nervure, tons variés. On voit le ciel entre les grappes, et les ombres au sol sont tachetées. L'atlas de feuilles est généré au lancement, sans fichier image. Les arbres à mi-distance gardent quelques grandes grappes pour ne pas redevenir des boules.
+- **Sapins** : chaque branche porte des rameaux d'aiguilles découpés, deux par pointe, dont un vrillé dessous. Le cône de chaque étage devient la masse sombre intérieure.
+- **Rochers** : masse arrondie avec un relief continu, coupée par 3 à 5 plans de fracture aux arêtes adoucies, ombrage lisse. Ce n'est plus un cristal low-poly à facettes.
+- **Bananiers** : pseudo-troncs ronds et plus fins, gaines sèches à la base. Les feuilles sont longues et pliées le long d'une nervure claire : elles montent, s'arquent puis retombent, avec des déchirures. Régime et fleur violette.
+- **Roche du terrain** (berges, falaises) : fissures sinueuses, strates fines, coulures et lichens gris-vert et orange. Avant, une grille de craquelures en polygones donnait l'aspect d'un dallage ou de boue séchée.
+- **Herbe et feuilles** : plus de rayures d'ombre sur les brins au soleil rasant.
+- **Eau** : au fond de la Faille et sous les falaises, les reflets ne montrent plus de plaques blanches de ciel. Le rayon qui sort de l'écran garde la roche vue au bord.
+
+**Moins de mémoire** (mesuré sur le banc desktop, voir *Vérification 3.13.0*).
+- **Textures des personnages, bâtiments et véhicules** : elles passent en ETC2, 8 fois moins de mémoire graphique. Elles sont encodées une fois par un encodeur maison sur un fil de basse priorité, puis gardées en cache disque (`texcache/`, environ 30 Mo, clé = chemin + empreinte). Au premier lancement, elles restent en RGBA le temps de l'encodage. `LK_NO_ETC2=1` désactive l'ETC2.
+- **Copies CPU** des textures (4 Mo chacune) et de la géométrie des modèles : libérées après envoi au GPU, relues si le contexte GL est perdu.
+- **Musique et ambiances** : lues à la demande puis libérées après le fondu. Avant, 30 Mo d'OGG restaient en mémoire.
+- **Bruitages** : 102 bruitages stéréo à canaux identiques sont gardés en mono, de 16 à 8 Mo pour le même son.
+- **Atlas des icônes** : de 40 à 13 Mo.
+- **Alerte mémoire Android** : le jeu libère les chunks hors vue, les meshes inutilisés et les fichiers audio, puis rend la mémoire au système, sans faire sauter le décor.
+- **Fuites corrigées** : tampons GPU des capes, traînées, cheveux, arbres abattus et du cache de meshes. Après une perte de contexte GL, les textures des véhicules et du vaisseau ne restaient pas périmées, et les icônes sont refaites.
+
+**Corrections.**
+- **Chargement sur un viaduc** : un chargement, une réapparition ou « Je suis bloqué » sur un viaduc de la Faille ou une île céleste ne fait plus tomber le héros dans la rivière 65 m plus bas.
+- **Caméra au pied d'une paroi** : elle se rapproche ou contourne au lieu de monter sur le rebord et de perdre le héros.
+- **Retour pendant une cinématique** : n'ouvre plus un menu Pause inutilisable.
+- **Plan drone de la Faille** : il ne se lance plus en l'air, en combat de boss, en dialogue, en véhicule ou pendant une téléportation.
+- **Sauvegarde pendant une cinématique** : elle garde l'heure et la météo de la partie, pas celles du plan.
+- **Prologue revu** : il ne remet plus l'horloge, la météo ni le tutoriel.
+- **Boutons « Revoir »** : grisés en donjon, en combat de boss, en véhicule et pendant une téléportation.
+- **Caractères absents de la police** (›, →, ✓, ★, ⚔) : ils s'affichaient « ? », comme dans « Passer ? ». Ils sont remplacés. Un test vérifie désormais la couverture de la police.
+- **Chroniques** : le bouton « Revoir le prologue » ne couvre plus le titre.
+- **Comportement indéfini** dans le hachage des chunks, signalé par UBSan.
+
+**Limites connues 3.13.0.**
+- Rien n'a été testé sur un téléphone. L'encodage ETC2 en arrière-plan et l'alerte mémoire Android ne sont exercés que sur desktop, via `LK_ETC2_ASYNC=1` et `LK_TEST_LOWMEM=1`.
+- Les feuilles découpées (alpha test) coûtent un peu de remplissage sur GPU mobile. Les rochers ont environ deux fois plus de triangles.
+- Ouverts : un « ! » de quête visible à travers la roche dans la gorge ; un prologue sauvegardé à mi-chemin ne débloque pas les pages l1 à l3 après rechargement.
+
+#### Vérification 3.13.0
+Exécuté sur le banc desktop (rendu logiciel Mesa), sur le code de cette version :
+- `lk_tests` : 3299 tests réussis, 0 échec (6 nouveaux : couverture de la police, caméra au pied d'une falaise).
+- Scénarios réussis : `faille` 11/11, `bugs_faille` 13/13 (nouveau), `river`, `swim`, `reef`, `rain`, `canyons` 4/4, `tallgrass`, `sunlook`, `waterlook` 4/4, `camera`. Sans erreur (pas de verdict dans ces scénarios) : `village`, `trees`, et `tour` lancé avec `LK_TEST_LOWMEM=1 LK_ETC2_ASYNC=1` (alerte mémoire toutes les 30 s, encodage ETC2 en arrière-plan).
+- Une partie de ces scénarios (`camera`, `bugs_faille`, `faille`, `trees`, `waterlook`, `village`) a été relancée sur le code final, après les derniers correctifs (reflets, caméra en jungle, allègement de la végétation).
+- Sous ASan et UBSan, sur une version intermédiaire : `lk_tests`, `dodge` et `swim`. Seul rapport : le dépassement du hachage des chunks, corrigé depuis.
+- Mémoire, mesurée par la ligne `mem:` : pic RSS `village` 679 → 562 Mo, `faille` 652 → 552 Mo, `waterlook` 707 → 623 Mo ; mémoire graphique estimée 185-211 → 100-135 Mo. Sur desktop, le RSS contient environ 170 Mo du rendu logiciel ; sur téléphone, l'ETC2 gagne davantage. Exception : `trees`, qui traverse la jungle la plus dense, culmine à 843 Mo. La caméra y voit désormais la forêt au lieu de rester collée au héros, et les feuilles et rochers ajoutent environ 13 Mo de tampons.
+- Comparaison des captures avant et après le lot mémoire : écart moyen de 0 à 0,5/255, aucun bloc visible sur les personnages ni les bâtiments.
+- APK 3.13.0 construit, signature v2/v3 vérifiée, même certificat que la 3.12.0 (SHA-256 `52a70b7f…3db9`).
+- **Non vérifié** : le jeu sur un téléphone réel (fluidité, coût des feuilles découpées sur GPU mobile, encodage ETC2 au premier lancement, alerte mémoire réelle).
 
 ### Nouveautés 3.12.0 (la Faille du Roi Perdu, herbe plus serrée, nouvelle eau, image plus naturelle)
 
