@@ -122,6 +122,7 @@ void Game::shutdown() {
 bool Game::back() {
     if (dialog.open) { dialog.open = false; return true; }
     if (menu != Menu::None) { menu = layoutEdit ? Menu::Settings : Menu::None; layoutEdit = false; return true; }
+    if (state == GameState::Playing && cine.active) return true;   // 3.13.0 the cinematic owns the screen (and every tap): the pause menu opened under it could not be used (its skip button ends it)
     if (state == GameState::Playing) { menu = Menu::Pause; return true; }
     if (state == GameState::Credits) { state = GameState::Title; return true; }
     return false;  // title screen: let Android handle (background the app)
@@ -175,6 +176,14 @@ float Game::groundAt(float x, float z) const {
     float y;
     if (dungeon.active && dungeonFloor(x, z, y)) return y;
     return world.groundHeight(x, z);
+}
+
+float Game::standY(vec3 p) const {
+    float gy = groundAt(p.x, p.z), dk;
+    if (dungeon.active && p.x > WORLD_SIZE) return gy;
+    if (faille::near(p.x, p.z)) { dk = faille::deckAt(p.x, p.z); if (dk > gy && p.y > dk - 1.5f) gy = dk; }
+    if (world.skyDeck(p, dk) && dk > gy) gy = dk;
+    return gy;
 }
 
 float Game::waterAt(float x, float z, bool* lava, bool* frozen) const {

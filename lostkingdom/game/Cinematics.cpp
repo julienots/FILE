@@ -210,6 +210,10 @@ void Game::startFailleReel() {
     startShots(s, "faille");
 }
 
+bool Game::canReplayCinematic() const {
+    return player != NullEntity && !cine.active && !dungeon.active && bossEnt == NullEntity && driving < 0 && !tele.active && transitionT < 0 && !endingChoice;
+}
+
 void Game::startPrologue() {
     startShots(prologueShots(*this), "prologue");
 }
@@ -283,8 +287,11 @@ void Game::endCinematicShots(bool skipped) {
     std::string id = cine.id;
     cine.active = false;
     clearHerd(*this); gMeteors.clear();
-    timeOfDay = cine.id == "prologue" ? 7.5f : cine.savedTod;
-    weather = weatherNext = cine.id == "prologue" ? W_CLEAR : cine.savedWeather; weatherBlend = 1; weatherTimer = 120;
+    // 3.13.0 only the first prologue opens the game at dawn: watched again from the Chronicles, the hour, the weather,
+    // and the tutorial of the game in progress are kept (the audio director picks the music back)
+    bool firstPrologue = id == "prologue" && !storyFlags.count("prologue_seen");
+    timeOfDay = firstPrologue ? 7.5f : cine.savedTod;
+    weather = weatherNext = firstPrologue ? W_CLEAR : cine.savedWeather; weatherBlend = 1; weatherTimer = 120;
     if (player != NullEntity) {
         Character& p = pc();
         p.vis.anim.setState(BodyState::Locomotion, 0.3f);
@@ -292,7 +299,7 @@ void Game::endCinematicShots(bool skipped) {
         camYaw = p.yaw + PI;
     }
     camCineBlend = 0;
-    if (id == "prologue") {
+    if (firstPrologue) {
         storyFlags.insert("prologue_seen");
         for (const char* l : {"l1", "l2", "l3"}) unlockLore(l);
         audio.playMusic("greenhaven", 3.f);
@@ -451,7 +458,7 @@ void Game::drawCinematicShots() {
     // skip button + progress dots
     Rect skipBtn{W_ - 170, 18, 150, 48};
     u.nine("button_dark", skipBtn, vec4(1, 1, 1, 0.85f), 0.7f);
-    u.text("Passer  ›", skipBtn.x + skipBtn.w / 2, skipBtn.y + 13, 19, rgba(0xf4e7c4), F_SERIF, A_CENTER);
+    u.text("Passer  »", skipBtn.x + skipBtn.w / 2, skipBtn.y + 13, 19, rgba(0xf4e7c4), F_SERIF, A_CENTER);
     u.tag(skipBtn, "Passer");
     for (int i = 0; i < (int)cine.shots.size(); i++)
         u.circle({W_ / 2 + (i - (cine.shots.size() - 1) * 0.5f) * 18.f, bar * 0.5f}, i == cine.index ? 5.f : 3.f, rgba(0xf6dc9a, i <= cine.index ? 0.9f : 0.3f), 10);

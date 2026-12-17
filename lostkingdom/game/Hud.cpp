@@ -369,7 +369,7 @@ void Game::drawTutorial(float dt) {
         u.ring(jc, R * (1.5f + 0.06f * pulse), R * (1.58f + 0.06f * pulse), 0, TAU, col, 48);
     } else if (d.ctl == -2) {
         vec2 c{u.W * 0.72f, u.H * 0.45f};
-        u.text("‹  glisser  ›", c.x, c.y + 8 * pulse, 30, col, F_BOLD, A_CENTER, 0, true);
+        u.text("«  glisser  »", c.x, c.y + 8 * pulse, 30, col, F_BOLD, A_CENTER, 0, true);
     }
 }
 
