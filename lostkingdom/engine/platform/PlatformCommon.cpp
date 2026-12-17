@@ -1,5 +1,9 @@
 // Shared POSIX implementations of platform services (files, time, logging formatting).
 #include "../core/Platform.h"
+#include "../core/MemStats.h"
+#include <cstring>
+#include <cstdlib>
+#include <malloc.h>
 #include <cstdarg>
 #include <cstdio>
 #include <chrono>
@@ -110,4 +114,44 @@ std::vector<std::string> listDirectories(const std::string& dir) {
 }
 bool makeDirectory(const std::string& dir) { return mkdir(dir.c_str(), 0755) == 0 || fileExists(dir); }
 }  // namespace platform
+// ---- 3.13.0 memory accounting (MemStats.h)
+namespace mem {
+Rss readRss() {
+    Rss r;
+    FILE* f = fopen("/proc/self/status", "r");
+    if (!f) return r;
+    char line[256];
+    while (fgets(line, sizeof line, f)) {
+        if (!strncmp(line, "VmRSS:", 6)) r.current = atol(line + 6);
+        else if (!strncmp(line, "VmHWM:", 6)) r.peak = atol(line + 6);
+    }
+    fclose(f);
+    return r;
+}
+void trimAllocator() {
+#if defined(__GLIBC__)
+    malloc_trim(0);
+#elif defined(__ANDROID__) && defined(M_PURGE)
+    mallopt(M_PURGE, 0);
+#endif
+}
+
+std::string report(const std::string& extra) {
+    Rss r = readRss();
+    char b[256];
+    const double MB = 1024.0 * 1024.0;
+#if defined(__GLIBC__) && (__GLIBC__ > 2 || (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 33))
+    struct mallinfo2 mi = mallinfo2();
+    double heapUsed = (double)mi.uordblks + (double)mi.hblkhd, heapFree = (double)mi.fordblks;
+#else
+    struct mallinfo mi = mallinfo();
+    double heapUsed = (double)mi.uordblks + (double)mi.hblkhd, heapFree = (double)mi.fordblks;
+#endif
+    snprintf(b, sizeof b, "mem: rss %.0f MB (peak %.0f) heap %.0f (+%.0f free) | gpu ~%.0f MB (tex %.1f rt %.1f buf %.1f)", r.current / 1024.0, r.peak / 1024.0,
+             heapUsed / MB, heapFree / MB, gpuTotal() / MB, gpuBytes(GPU_TEXTURE) / MB, gpuBytes(GPU_TARGET) / MB, gpuBytes(GPU_BUFFER) / MB);
+    std::string s = b;
+    if (!extra.empty()) s += " | " + extra;
+    return s;
+}
+}  // namespace mem
 }  // namespace agr

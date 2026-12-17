@@ -11,7 +11,7 @@ void Game::renderFairBunting() {
     if (!p || length(p->pos - camFocus.xz()) > 220.f) return;
     static std::shared_ptr<Mesh> m;
     static vec3 origin;
-    if (!m) {
+    if (!m || !m->valid()) {
         float gy0 = world.groundHeight(p->pos.x, p->pos.y);
         origin = vec3(p->pos.x, gy0, p->pos.y);
         const World& W = world;

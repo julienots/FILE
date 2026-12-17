@@ -17,9 +17,8 @@ static PropModel* shipModel() {
     static bool tried = false;
     if (!tried) {
         tried = true;
-        std::vector<uint8_t> mb, tb;
         auto p = std::make_unique<PropModel>();
-        if (platform::readAsset("models/props/spaceship.lkm", mb) && p->data.loadLKM(mb) && platform::readAsset("models/props/spaceship.jpg", tb) && p->data.loadTexture(tb)) {
+        if (p->data.loadFiles("models/props/spaceship.lkm", "models/props/spaceship.jpg", nullptr, false)) {   // 3.13.0 texture decoded at upload
             p->bmin = vec3(1e9f); p->bmax = vec3(-1e9f);
             for (const Vertex& v : p->data.verts) { vec3 q(v.px, v.py, v.pz); p->bmin = vmin(p->bmin, q); p->bmax = vmax(p->bmax, q); }
             m = std::move(p);
@@ -114,8 +113,9 @@ void Game::renderFleet() {
     if (ships.empty() || dungeon.active) return;
     PropModel* P = shipModel();
     if (!P) return;
-    if (!P->mesh || !P->mesh->valid()) { P->mesh = std::make_shared<Mesh>(); P->mesh->upload(P->data.verts, P->data.idx); }
-    if (!P->tex.id) P->tex.create2D(P->data.texW, P->data.texH, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, P->data.rgba.data(), true, false);
+    if ((!P->mesh || !P->mesh->valid()) && P->data.ensureGeometry()) { P->mesh = std::make_shared<Mesh>(); P->mesh->upload(P->data.verts, P->data.idx); P->data.releaseGeometry(); }
+    if (!textureLive(P->tex)) P->data.uploadTexture(P->tex);
+    else if (!P->data.etcKey.empty()) P->data.upgradeTexture(P->tex);   // 3.13.0 ETC2 once cached (one stat() while pending)
     for (const Ship& s : ships) {
         DrawItem d; d.mesh = P->mesh.get(); d.model = shipMatrix(s); d.flags = LIT_TEXTURED; d.albedo = P->tex.id; d.castShadow = false;
         renderer.submit(d);

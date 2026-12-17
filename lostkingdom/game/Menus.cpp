@@ -106,11 +106,16 @@ static void renderItemCell(Game& g, RenderTarget& rt, const Game::ItemModel& m, 
 void Game::renderItemIcons() {
     if (iconsReady) return;
     const int cell = 112, cols = 20;   // 400 items
-    if (!iconRT.fbo) iconRT.create(cell * cols, cell * cols, GL_RGBA8, true);
-    RenderTarget cellRT; cellRT.create(cell, cell, GL_RGBA8, true);
+    // 3.13.0 the atlas has only the rows it needs and no depth buffer (only colour is blitted into it):
+    // 13 MB instead of 40 MB for the 251 icons
+    int count = 0;
+    for (auto& d : allItems()) if (itemModel(d.id)) count++;
+    const int rows = std::max(1, std::min(cols, (count + cols - 1) / cols));
+    if (!iconRT.live()) iconRT.create(cell * cols, cell * rows, GL_RGBA8, false);
+    RenderTarget cellRT; cellRT.create(cell, cell, GL_RGBA8, false);   // renderToTarget draws in its own HDR target with depth
     int n = 0;
     for (auto& d : allItems()) {
-        if (n >= cols * cols) break;
+        if (n >= cols * rows) break;
         const ItemModel* m = itemModel(d.id);
         if (!m) continue;
         renderItemCell(*this, cellRT, *m, 0.f);
@@ -118,8 +123,8 @@ void Game::renderItemIcons() {
         glBindFramebuffer(GL_READ_FRAMEBUFFER, cellRT.fbo);
         glBindFramebuffer(GL_DRAW_FRAMEBUFFER, iconRT.fbo);
         glBlitFramebuffer(0, 0, cell, cell, cx * cell, cy * cell, (cx + 1) * cell, (cy + 1) * cell, GL_COLOR_BUFFER_BIT, GL_NEAREST);
-        float s = 1.f / cols;
-        iconUV[d.id] = vec4(cx * s, (cy + 1) * s, (cx + 1) * s, cy * s);  // flipped (GL origin bottom-left)
+        float s = 1.f / cols, t = 1.f / rows;
+        iconUV[d.id] = vec4(cx * s, (cy + 1) * t, (cx + 1) * s, cy * t);  // flipped (GL origin bottom-left)
         n++;
     }
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
@@ -137,15 +142,15 @@ void Game::itemShowcase(const std::string& id, Rect r, Rarity rar) {
     if (showcaseT != realTime) { showcaseT = realTime; showcaseUsed = 0; }
     if (showcaseUsed >= 2) { itemIcon(id, r); return; }
     RenderTarget& rt = showcaseRT[showcaseUsed++];
-    if (!rt.fbo) rt.create(256, 256, GL_RGBA8, true);
+    if (!rt.live()) rt.create(256, 256, GL_RGBA8, false);
     renderItemCell(*this, rt, *m, realTime * 0.9f);
     ui.image(rt.color.id, r, vec4(0, 1, 1, 0));
 }
 
 // Close-up portrait of an NPC (rendered with the dialogue depth of field look).
 void Game::renderPortrait(int npc) {
-    if (portraitNpc == npc && portraitRT.fbo) return;
-    if (!portraitRT.fbo) portraitRT.create(256, 256, GL_RGBA8, true);
+    if (portraitNpc == npc && portraitRT.live()) return;
+    if (!portraitRT.live()) portraitRT.create(256, 256, GL_RGBA8, false);
     portraitNpc = npc;
     Visual v;
     HumanoidLook L;
@@ -168,7 +173,7 @@ void Game::renderPortrait(int npc) {
 bool Game::renderLivePortrait(RenderTarget& rt, Entity e) {
     Character* ch = reg.valid(e) ? reg.get<Character>(e) : nullptr;
     if (!ch || !ch->vis.mesh || !ch->vis.anim.skeleton || ch->vis.arch != Arch::Humanoid) return false;
-    if (!rt.fbo) rt.create(256, 256, GL_RGBA8, true);
+    if (!rt.live()) rt.create(256, 256, GL_RGBA8, false);
     Visual& v = ch->vis;
     computeWorld(*v.anim.skeleton, v.anim.pose, v.pw);
     vec3 head = v.pw.wpos[H_HEAD] + vec3(0, 0.1f, 0);
@@ -1105,7 +1110,7 @@ void Game::drawMenus(float dt) {
         // render the hero into the portrait target with a slow turntable
         {
             static RenderTarget heroRT;
-            if (!heroRT.fbo) heroRT.create(384, 512, GL_RGBA8, true);
+            if (!heroRT.live()) heroRT.create(384, 512, GL_RGBA8, false);
             Character& p = pc();
             Camera cm; cm.target = vec3(0, 1.0f, 0); cm.pos = vec3(std::sin(realTime * 0.4f) * 3.6f, 1.35f, std::cos(realTime * 0.4f) * 3.6f); cm.fovY = 36 * DEG; cm.zNear = 0.1f; cm.zFar = 20; cm.update(384.f / 512.f);
             Environment e; e.sunDir = normalize(vec3(0.5f, 0.7f, 0.6f)); e.sunIntensity = 2.8f; e.sunColor = srgb(0xfff0dc); e.skyAmbient = srgb(0x8a9ac0); e.groundAmbient = srgb(0x5a4030) * 0.8f; e.fogDensity = 0; e.exposure = 1.05f; e.saturation = 1.08f; e.contrast = 1.05f;
@@ -1480,7 +1485,7 @@ void Game::drawMenus(float dt) {
             u.nine("parchment", info, vec4(1, 1, 1, 1), 0.7f);
             // 3D preview of the creature
             static RenderTarget prevRT; static int prevFor = -1; static Visual pv;
-            if (!prevRT.fbo) prevRT.create(320, 320, GL_RGBA8, true);
+            if (!prevRT.live()) prevRT.create(320, 320, GL_RGBA8, false);
             if (prevFor != selEnemy) {
                 prevFor = selEnemy;
                 if (e.arch == Arch::Humanoid) setupVisualHumanoid(pv, e.hlook, e.weapon, e.offhand, 1.f); else setupVisualCreature(pv, e.arch, e.clook, 1.f);

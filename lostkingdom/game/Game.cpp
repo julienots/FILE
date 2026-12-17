@@ -3,6 +3,7 @@
 #include "../engine/core/Platform.h"
 #include <algorithm>
 #include <cstring>
+#include <cstdlib>
 
 namespace lk {
 
@@ -17,7 +18,22 @@ void Game::reportProfile() {
     for (auto& p : gProf) { char b[64]; snprintf(b, sizeof b, " %s %.2f", p.name, p.acc * 1000.0 / gProfFrames); out += b; p.acc = 0; }
     AGR_LOG("%s over %d frames", out.c_str(), gProfFrames);
     std::string g = renderer.gpuReport(); if (!g.empty()) AGR_LOG("%s", g.c_str());
+    AGR_LOG("%s", memoryReport().c_str());
     gProfFrames = 0;
+}
+
+std::string Game::memoryReport() {
+    const double MB = 1024.0 * 1024.0;
+    auto modelBytes = [](const SkinnedModelData& d) { return d.verts.capacity() * sizeof(Vertex) + d.idx.capacity() * 4 + d.rgba.capacity(); };
+    size_t models = 0, props = 0, vehicles = 0;
+    for (auto& kv : importedModels) if (kv.second) models += modelBytes(kv.second->data);
+    for (int i = 0; PropModel* P = propModel(i); i++) props += modelBytes(P->data) + P->lodVerts.capacity() * sizeof(Vertex) + P->lodIdx.capacity() * 4;
+    for (auto& kv : vehicleAssets) vehicles += modelBytes(kv.second.data);
+    size_t pcm = 0, enc = 0; audio.memoryBytes(pcm, enc);
+    char b[512];
+    snprintf(b, sizeof b, "cpu: audio pcm %.1f ogg %.1f | models %.1f (%zu) props %.1f vehicles %.1f | world %.1f (%zu chunks) | meshCache %zu",
+             pcm / MB, enc / MB, models / MB, importedModels.size(), props / MB, vehicles / MB, world.cpuBytes() / MB, world.loadedChunks(), meshCache.size());
+    return mem::report(b);
 }
 
 
@@ -80,12 +96,15 @@ void Game::resize(int w, int h) { W = w; H = h; renderer.resize(w, h); }
 void Game::pause() {
     audio.setPaused(true);
     if (state == GameState::Playing && player != NullEntity) { saveGame(saveSlot); saveSettings(); }  // autosave slot on focus loss
+    if (gpuReady) releaseCaches(false);
 }
 
 void Game::resume() { audio.setPaused(false); }
 
 void Game::contextLost() {
     // All GL objects are invalid: forget them without calling glDelete, rebuild on next init.
+    mem::glGeneration().fetch_add(1);   // 3.13.0 names of the lost context are never deleted (they may name new objects)
+    mem::gpuReset();
     renderer = Renderer();
     ui = UI();
     particles = ParticleSystem();
@@ -105,9 +124,26 @@ void Game::contextLost() {
     gpuReady = true;  // CPU-side data remains; init() recreates GPU objects
 }
 
+// 3.13.0 caches that can be rebuilt on demand, without anything visible changing. light: on pause (the app
+// goes to the background, where Android kills the biggest processes first); full: on a low-memory warning.
+void Game::releaseCaches(bool full) {
+    int meshes = 0;
+    for (auto it = meshCache.begin(); it != meshCache.end();) {   // meshes no entity uses any more (rebuilt when needed)
+        if (it->second.use_count() <= 1) { it = meshCache.erase(it); meshes++; }
+        else ++it;
+    }
+    int chunks = 0;
+    if (full) {
+        chunks = world.trimToView();   // the hysteresis ring beyond the view (the visible chunks stay: no pop)
+    }
+    audio.releaseUnused();
+    mem::trimAllocator();
+    AGR_LOG("released caches (%s): %d meshes, %d chunks | %s", full ? "low memory" : "pause", meshes, chunks, memoryReport().c_str());
+}
+
 void Game::lowMemory() {
-    world.unloadAll();
-    meshCache.clear();
+    AGR_LOG("low memory: %s", memoryReport().c_str());
+    releaseCaches(true);
 }
 
 void Game::shutdown() {
@@ -117,6 +153,8 @@ void Game::shutdown() {
     particles.shutdown();
     ui.shutdown();
     renderer.shutdown();
+    mem::glGeneration().fetch_add(1);   // 3.13.0 the context goes away: meshes released later (statics, the game) skip glDelete
+    mem::gpuReset();
 }
 
 bool Game::back() {
@@ -237,12 +275,25 @@ void Game::frame(float dtRaw) {
     realTime += dt;
     stateT += dt;
     fpsAcc += dtRaw; fpsFrames++;
+    // 3.13.0 memory line in the log (logcat on Android) every 30 s of autoplay, every 2 minutes otherwise
+    if (realTime - memLogT > (autoplay ? 30.0 : 120.0)) {
+        memLogT = realTime; AGR_LOG("%s", memoryReport().c_str());
+        if (autoplay && getenv("LK_TEST_LOWMEM")) lowMemory();   // desktop: exercises the Android low-memory path
+    }
     updateDynamicResolution(dtRaw);
     if (fpsAcc > 0.5f) { fps = fpsFrames / fpsAcc; fpsAcc = 0; fpsFrames = 0; }
     ui.begin(W, H, dt);
     // level-triggered inputs are rebuilt every frame (by touch controls, or by the autoplay bot)
     input.move = vec2(0, 0); input.attackHeld = false; input.block = false; input.sprint = false;
     if (autoplay) updateAutoplay(dt);
+    if (state == GameState::Playing && !iconsReady) renderItemIcons();
+    // 3.13.0 textures uploaded as RGBA8 before their ETC2 version was cached: swapped in place once it is ready
+    if (realTime - etcPollT > 1.f) {
+        etcPollT = realTime;
+        for (auto& kv : importedModels) if (kv.second && !kv.second->data.etcKey.empty()) kv.second->data.upgradeTexture(kv.second->tex);
+        for (int i = 0; PropModel* P = propModel(i); i++) if (!P->data.etcKey.empty()) P->data.upgradeTexture(P->tex);
+        for (auto& kv : vehicleAssets) if (!kv.second.data.etcKey.empty()) kv.second.data.upgradeTexture(kv.second.tex);
+    }   // 3.13.0 after a context loss (they were only made when play starts)
 
     switch (state) {
     case GameState::Splash: {

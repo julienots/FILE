@@ -72,7 +72,11 @@ struct PropModel {
     // 2.3.6 far version (vertex clustering, ~20-30 % of the triangles): used beyond ~32 m and for distant shadows
     std::vector<Vertex> lodVerts; std::vector<uint32_t> lodIdx;
     std::shared_ptr<Mesh> lodMesh;
+    size_t lodTris = 0;   // 3.13.0 the far version exists (its CPU copy is freed once uploaded)
 };
+// 3.13.0 GPU objects of a building model (main thread): uploads what is missing (also after a context loss,
+// re-reading the asset), then frees the CPU copies that are on the GPU.
+void uploadPropModel(PropModel* P, bool far);
 void clusterDecimate(const std::vector<Vertex>& V, const std::vector<uint32_t>& I, vec3 bmin, vec3 bmax, int cells,
                      std::vector<Vertex>& outV, std::vector<uint32_t>& outI);   // 2.3.6 far LOD by vertex clustering
 int loadPropModels();                        // main thread, before the chunk workers start; returns the count

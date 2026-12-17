@@ -3929,6 +3929,7 @@ void Game::updateAutoplay(float dt) {
         stepT = 0;
         if (autoplayStep < (int)steps.size()) { if (steps[autoplayStep].start) steps[autoplayStep].start(*this); }
         else AGR_LOG("autoplay finished: player hp %.0f/%.0f level %d, %zu entities, %zu chunks, last frame %d draw calls %dk triangles", player != NullEntity ? pc().hp : 0.f, player != NullEntity ? pc().maxHp : 0.f, level, reg.count(), world.loadedChunks(), renderer.stats.drawCalls, renderer.stats.triangles / 1000);
+        if (autoplayStep == (int)steps.size()) AGR_LOG("final %s", memoryReport().c_str());   // 3.13.0
         if (autoplayStep >= (int)steps.size() && platform::isHeadlessTest()) platform::requestQuit();   // desktop harness: stops the run when LK_EXIT_AT_END is set
     }
 }

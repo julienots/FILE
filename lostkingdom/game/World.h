@@ -6,6 +6,7 @@
 #include "../engine/gfx/GL.h"
 #include "../engine/gfx/MeshBuilder.h"
 #include <vector>
+#include <algorithm>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -102,6 +103,23 @@ enum class NodeType : uint8_t { Tree, Rock, IronOre, CopperOre, RareOre, Herb, C
 struct NodeSpawn { NodeType type; vec3 pos; float rot; uint32_t uid; int tier; };
 // 3.6.0 a tree that can be felled: its slot in the scatter (uid), where it stands and how it was stamped
 struct TreeRef { uint32_t uid; vec3 pos; int kind, var; float rot, scale; vec3 tint; };
+
+// 3.13.0 per-chunk index lists (57 600 chunks, most of them empty): one pointer per chunk instead of a
+// 24-byte vector header (about 5 MB less for the five tables). Read like a vector of vectors.
+class ChunkLists {
+public:
+    void reset(size_t n) { lists.clear(); lists.shrink_to_fit(); lists.resize(n); }
+    size_t size() const { return lists.size(); }
+    const std::vector<int>& operator[](size_t i) const { const auto& p = lists[i]; return p ? *p : empty(); }
+    void add(size_t i, int v) { auto& p = lists[i]; if (!p) p = std::make_unique<std::vector<int>>(); p->push_back(v); }
+    template <class Pred> void removeIf(Pred pred) {
+        for (auto& p : lists) if (p) { p->erase(std::remove_if(p->begin(), p->end(), pred), p->end()); if (p->empty()) p.reset(); }
+    }
+    size_t bytes() const { size_t t = lists.capacity() * sizeof(lists[0]); for (auto& p : lists) if (p) t += sizeof(*p) + p->capacity() * sizeof(int); return t; }
+private:
+    std::vector<std::unique_ptr<std::vector<int>>> lists;
+    static const std::vector<int>& empty() { static const std::vector<int> e; return e; }
+};
 
 struct ChunkKey {
     int x, z;
@@ -217,6 +235,11 @@ public:
     float grassDensity = 1.f;
     bool detailedFoliage = true;   // leaf cards on near trees (off on low-end profiles)
     void unloadAll();
+    size_t cpuBytes();
+    // 3.13.0 low memory: drops the chunks kept only for hysteresis (beyond the view radius of the last update),
+    // never one that can be seen; returns how many were unloaded
+    int trimToView();
+    vec3 lastFocus{0, 0, 0}; float lastViewRadius = -1.f;   // 3.13.0 estimate of the CPU memory of the loaded chunks, pending builds and plan tables
     void generateChunkSync(ChunkKey k, int lod, ChunkBuild& out) const;
     static void uploadBuild(ChunkBuild& b, Chunk& c);   // 2.2.2 meshes of a build into any chunk (realm scenery)   // used by tests and workers
 
@@ -242,8 +265,8 @@ public:
     std::vector<Special> specials;
     void planTreasures();
     void settleTreasures();
-    std::vector<std::vector<int>> chunkStructures;   // per chunk index -> structures
-    std::vector<std::vector<int>> chunkRoads;        // per chunk index -> road segment ids (packed road<<16|seg)
+    ChunkLists chunkStructures;   // per chunk index -> structures
+    ChunkLists chunkRoads;        // per chunk index -> road segment ids (packed road<<16|seg)
     const Poi* poiById(const std::string& id) const;
     int nearestPoi(vec2 p, float maxDist, PoiType* typeFilter = nullptr) const;
 
@@ -276,10 +299,10 @@ private:
     void uploadChunk(ChunkBuild& b);
     float riverInfluence(float x, float z, float& surf, vec2& flow) const;
     float poiFlatten(float x, float z, float h, float& weight) const;
-    std::vector<std::vector<int>> chunkPois;
-    std::vector<std::vector<int>> chunkRivers;
+    ChunkLists chunkPois;
+    ChunkLists chunkRivers;
     void indexPlan();
-    std::vector<std::vector<int>> chunkLevel;   // 2.2.1 per chunk: buildings whose levelled pad reaches it
+    ChunkLists chunkLevel;   // 2.2.1 per chunk: buildings whose levelled pad reaches it
     bool levelReady = false;
     void levelBuildings();
     void resolvePlacement();   // 1.12.0 buildings off the roads, no two buildings in each other

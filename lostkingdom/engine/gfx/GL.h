@@ -6,6 +6,7 @@
 #include <unordered_map>
 #include <cstdint>
 #include "../core/Math.h"
+#include "../core/MemStats.h"
 
 namespace agr {
 
@@ -51,8 +52,17 @@ private:
     std::unordered_map<std::string, GLint> cache;
 };
 
+// 3.13.0 a Mesh owns its GL buffers: it deletes them when destroyed (move-only). The old code dropped
+// shared_ptr<Mesh> (capes, trails, hair, felled trees, the mesh cache on low memory) without glDelete, so
+// every despawned character leaked its buffers. Names from an older GL context are never deleted.
 class Mesh {
 public:
+    Mesh() = default;
+    Mesh(const Mesh&) = delete;
+    Mesh& operator=(const Mesh&) = delete;
+    Mesh(Mesh&& o) noexcept { steal(o); }
+    Mesh& operator=(Mesh&& o) noexcept { if (this != &o) { destroy(); steal(o); } return *this; }
+    ~Mesh() { destroy(); }
     GLuint vao = 0, vbo = 0, ibo = 0, instVbo = 0;
     int indexCount = 0, vertexCount = 0, instanceCount = 0, instanceCapacity = 0;
     bool index32 = false;
@@ -63,10 +73,14 @@ public:
     void draw() const;
     void draw(int instances) const;   // 2.3.6 instanced meshes: draw only the first N instances (distance thinning)
     void destroy();
-    bool valid() const { return vao != 0 && indexCount > 0; }
+    bool valid() const { return vao != 0 && indexCount > 0 && gen_ == mem::glGeneration().load(std::memory_order_relaxed); }   // 3.13.0 not after a context loss
     size_t gpuBytes() const { return (size_t)vertexCount * sizeof(Vertex) + (size_t)indexCount * (index32 ? 4 : 2) + (size_t)instanceCapacity * sizeof(InstanceData); }
 private:
     bool dynamic_ = false;
+    uint32_t gen_ = 0;          // GL generation of the names
+    long long counted_ = 0;     // bytes added to the GPU estimate
+    void recount();
+    void steal(Mesh& o);
 };
 
 struct Texture {
@@ -76,13 +90,22 @@ struct Texture {
     void create2D(int w, int h, GLenum internalFmt, GLenum fmt, GLenum type, const void* data, bool mips, bool repeat, bool linear = true);
     void createArray(int w, int h, int layers, const std::vector<std::vector<uint8_t>>& rgbaLayers, bool repeat);
     void bind(int unit) const { glActiveTexture(GL_TEXTURE0 + unit); glBindTexture(target, id); }
-    void destroy() { if (id) glDeleteTextures(1, &id); id = 0; }
+    // 3.13.0 compressed mip chain (ETC2 RGB8, levels from the largest); replaces the storage of a live texture
+    // in place (same name: materials holding the id see the new data). False if the GL refused it.
+    bool createCompressed(GLenum format, int w, int h, const std::vector<std::vector<uint8_t>>& levels);
+    void destroy();
+    long long bytes = 0;     // 3.13.0 GPU estimate of this texture (counted in mem::gpuBytes)
+    uint8_t kind = mem::GPU_TEXTURE;
+    uint32_t gen = 0;        // GL generation of `id`
+    void retag(int newKind);   // move the counted bytes to another category (render targets)
 };
 
 struct RenderTarget {
     GLuint fbo = 0;
     Texture color, depth;
     int w = 0, h = 0;
+    uint32_t fboGen = 0;
+    bool live() const { return fbo != 0 && fboGen == mem::glGeneration().load(std::memory_order_relaxed); }   // 3.13.0 false after a context loss
     bool create(int w, int h, GLenum colorFmt, bool withDepth, bool depthCompare = false, bool colorOnly = true);
     void destroy();
     void bind() const;

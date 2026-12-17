@@ -23,10 +23,9 @@ Game::VehicleAsset* Game::vehicleAsset(const std::string& model) {
     VehicleAsset& a = vehicleAssets[model];
     if (a.tried) return a.ok ? &a : nullptr;
     a.tried = true;
-    std::vector<uint8_t> mb, tb;
-    a.ok = platform::readAsset("models/vehicles/" + model + ".lkm", mb) && a.data.loadLKM(mb) && platform::readAsset("models/vehicles/" + model + ".jpg", tb) && a.data.loadTexture(tb) && a.data.joints.size() >= 4;
+    a.ok = a.data.loadFiles("models/vehicles/" + model + ".lkm", "models/vehicles/" + model + ".jpg", nullptr, false) && a.data.joints.size() >= 4;   // 3.13.0 texture decoded at upload
     if (!a.ok) AGR_WARN("vehicle model '%s' missing or invalid", model.c_str());
-    else AGR_LOG("vehicle '%s': %zu triangles, %zu wheels", model.c_str(), a.data.idx.size() / 3, a.data.joints.size() - 2);
+    else AGR_LOG("vehicle '%s': %zu triangles, %zu wheels", model.c_str(), a.data.triangles, a.data.joints.size() - 2);
     return a.ok ? &a : nullptr;
 }
 
@@ -362,8 +361,8 @@ void Game::renderVehicles() {
         if (driving != i) {   // parked: settle on the ground
             v.pos.y = groundAt(v.pos.x, v.pos.z);
         }
-        if (!A->mesh || !A->mesh->valid()) { A->mesh = std::make_shared<Mesh>(); A->mesh->upload(A->data.verts, A->data.idx); }
-        if (!A->tex.id) A->tex.create2D(A->data.texW, A->data.texH, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, A->data.rgba.data(), true, false);
+        if ((!A->mesh || !A->mesh->valid()) && A->data.ensureGeometry()) { A->mesh = std::make_shared<Mesh>(); A->mesh->upload(A->data.verts, A->data.idx); A->data.releaseGeometry(); }
+        if (!textureLive(A->tex)) A->data.uploadTexture(A->tex);   // 3.13.0 (also after a context loss: the old name is stale)
         const auto& J = A->data.joints;
         int nb = (int)J.size();
         v.bones.resize(nb);

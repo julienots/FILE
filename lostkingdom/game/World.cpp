@@ -1301,7 +1301,7 @@ static bool levelsGround(int k) {
 
 void World::levelBuildings() {
     levelReady = false;
-    chunkLevel.assign(CHUNKS * CHUNKS, {});
+    chunkLevel.reset(CHUNKS * CHUNKS);
     for (int i = 0; i < (int)structures.size(); i++) {
         Structure& s = structures[i];
         s.baseY = -1e9f;
@@ -1321,28 +1321,28 @@ void World::levelBuildings() {
         for (int cz = (int)std::floor((s.pos.y - R) / CHUNK); cz <= (int)std::floor((s.pos.y + R) / CHUNK); cz++)
             for (int cx = (int)std::floor((s.pos.x - R) / CHUNK); cx <= (int)std::floor((s.pos.x + R) / CHUNK); cx++) {
                 int ci = chunkIndex(cx, cz);
-                if (ci >= 0) chunkLevel[ci].push_back(i);
+                if (ci >= 0) chunkLevel.add(ci, i);
             }
     }
     levelReady = true;
 }
 
 void World::indexPlan() {
-    chunkStructures.assign(CHUNKS * CHUNKS, {});
-    chunkRoads.assign(CHUNKS * CHUNKS, {});
-    chunkPois.assign(CHUNKS * CHUNKS, {});
-    chunkRivers.assign(CHUNKS * CHUNKS, {});
+    chunkStructures.reset(CHUNKS * CHUNKS);
+    chunkRoads.reset(CHUNKS * CHUNKS);
+    chunkPois.reset(CHUNKS * CHUNKS);
+    chunkRivers.reset(CHUNKS * CHUNKS);
     for (int i = 0; i < (int)structures.size(); i++) {
         ChunkKey k = chunkOf(structures[i].pos.x, structures[i].pos.y);
         int ci = chunkIndex(k.x, k.z);
-        if (ci >= 0) chunkStructures[ci].push_back(i);
+        if (ci >= 0) chunkStructures.add(ci, i);
     }
-    auto addSeg = [&](std::vector<std::vector<int>>& idx, vec2 a, vec2 b, float margin, int code) {
+    auto addSeg = [&](ChunkLists& idx, vec2 a, vec2 b, float margin, int code) {
         float x0 = std::min(a.x, b.x) - margin, x1 = std::max(a.x, b.x) + margin, z0 = std::min(a.y, b.y) - margin, z1 = std::max(a.y, b.y) + margin;
         for (int cz = (int)std::floor(z0 / CHUNK); cz <= (int)std::floor(z1 / CHUNK); cz++)
             for (int cx = (int)std::floor(x0 / CHUNK); cx <= (int)std::floor(x1 / CHUNK); cx++) {
                 int ci = chunkIndex(cx, cz);
-                if (ci >= 0) idx[ci].push_back(code);
+                if (ci >= 0) idx.add(ci, code);
             }
     };
     for (int r = 0; r < (int)roads.size(); r++)
@@ -1365,7 +1365,7 @@ int World::addRuntimePoi(const Poi& p0) {
     for (int cz = (int)std::floor((p.pos.y - m) / CHUNK); cz <= (int)std::floor((p.pos.y + m) / CHUNK); cz++)
         for (int cx = (int)std::floor((p.pos.x - m) / CHUNK); cx <= (int)std::floor((p.pos.x + m) / CHUNK); cx++) {
             int ci = chunkIndex(cx, cz);
-            if (ci >= 0) chunkPois[ci].push_back(i);
+            if (ci >= 0) chunkPois.add(ci, i);
         }
     refreshArea(p.pos, p.radius + 60);
     if (was) startWorkers(n);
@@ -1379,7 +1379,7 @@ int World::addRuntimeStructure(const Structure& s) {
     int i = (int)structures.size() - 1;
     ChunkKey k = chunkOf(s.pos.x, s.pos.y);
     int ci = chunkIndex(k.x, k.z);
-    if (ci >= 0) chunkStructures[ci].push_back(i);
+    if (ci >= 0) chunkStructures.add(ci, i);
     refreshArea(s.pos, 20.f);
     if (was) startWorkers(n);
     return i;
@@ -1393,8 +1393,8 @@ void World::resetRuntime() {
     for (int i = plannedPois; i < (int)pois.size(); i++) refreshArea(pois[i].pos, pois[i].radius + 60);
     for (int i = plannedStructures; i < (int)structures.size(); i++) refreshArea(structures[i].pos, 20.f);
     pois.resize(plannedPois); structures.resize(plannedStructures);
-    for (auto& v : chunkPois) v.erase(std::remove_if(v.begin(), v.end(), [&](int i) { return i >= plannedPois; }), v.end());
-    for (auto& v : chunkStructures) v.erase(std::remove_if(v.begin(), v.end(), [&](int i) { return i >= plannedStructures; }), v.end());
+    chunkPois.removeIf([&](int i) { return i >= plannedPois; });
+    chunkStructures.removeIf([&](int i) { return i >= plannedStructures; });
     if (was) startWorkers(n);
 }
 
@@ -2981,6 +2981,7 @@ void World::uploadBuild(ChunkBuild& b, Chunk& c) {
 }
 
 void World::update(vec3 focus, float viewRadius, int uploadBudget, double now) {
+    lastFocus = focus; lastViewRadius = viewRadius;
     ChunkKey fc = chunkOf(focus.x, focus.z);
     int R = (int)std::ceil(viewRadius / CHUNK);
     // desired chunks with LOD by distance; nearest first
@@ -3039,11 +3040,48 @@ void World::update(vec3 focus, float viewRadius, int uploadBudget, double now) {
     }
 }
 
+int World::trimToView() {
+    if (lastViewRadius < 0) return 0;
+    int n = 0;
+    for (auto it = chunks.begin(); it != chunks.end();) {
+        vec2 cc{(it->first.x + 0.5f) * CHUNK, (it->first.z + 0.5f) * CHUNK};
+        if (length(cc - lastFocus.xz()) > lastViewRadius + CHUNK * 0.75f) { it->second->destroy(); it = chunks.erase(it); n++; }
+        else ++it;
+    }
+    std::lock_guard<std::mutex> l(qmtx);
+    for (auto it = done.begin(); it != done.end();) {   // finished builds not uploaded yet, now out of view
+        vec2 cc{((*it)->key.x + 0.5f) * CHUNK, ((*it)->key.z + 0.5f) * CHUNK};
+        if (length(cc - lastFocus.xz()) > lastViewRadius + CHUNK * 0.75f) { inFlight.erase((*it)->key); it = done.erase(it); }
+        else ++it;
+    }
+    return n;
+}
+
 void World::unloadAll() {
     for (auto& kv : chunks) kv.second->destroy();
     chunks.clear();
     std::lock_guard<std::mutex> l(qmtx);
     jobs.clear(); done.clear(); inFlight.clear();
+}
+
+template <class V> static size_t vecBytes(const V& v) { return v.capacity() * sizeof(typename V::value_type); }
+static size_t builderBytes(const MeshBuilder& m) { return vecBytes(m.v) + vecBytes(m.idx); }
+
+size_t World::cpuBytes() {
+    size_t t = mapImage.capacity() + digs.size() * sizeof(DigGrid) + digFlag.size();
+    for (auto& kv : chunks) {
+        const Chunk& c = *kv.second;
+        t += sizeof(Chunk) + vecBytes(c.colliders) + vecBytes(c.nodes) + vecBytes(c.trees) + vecBytes(c.lights) + vecBytes(c.emitters) + vecBytes(c.models);
+    }
+    {
+        std::lock_guard<std::mutex> l(qmtx);
+        for (auto& b : done)
+            t += builderBytes(b->terrain) + builderBytes(b->props) + builderBytes(b->foliage) + builderBytes(b->water) + builderBytes(b->lava)
+               + vecBytes(b->grass) + vecBytes(b->flowers) + vecBytes(b->grassNear) + vecBytes(b->tallGrass) + vecBytes(b->wheat)
+               + vecBytes(b->colliders) + vecBytes(b->nodes) + vecBytes(b->trees) + vecBytes(b->models);
+    }
+    for (auto* tab : {&chunkStructures, &chunkRoads, &chunkPois, &chunkRivers, &chunkLevel}) t += tab->bytes();
+    return t;
 }
 
 void World::forEachVisibleChunk(const std::function<void(Chunk&)>& fn) {

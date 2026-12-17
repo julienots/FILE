@@ -3,6 +3,7 @@
 #include <cstring>
 #include <algorithm>
 #include <chrono>
+#include <cstdlib>
 
 #define STB_VORBIS_NO_STDIO
 #define STB_VORBIS_NO_PUSHDATA_API
@@ -19,6 +20,17 @@ bool decodeOgg(const std::vector<uint8_t>& bytes, SoundBuffer& out) {
     int n = stb_vorbis_decode_memory(bytes.data(), (int)bytes.size(), &ch, &rate, &data);
     if (n <= 0 || !data) return false;
     out.channels = ch; out.rate = rate;
+    // 3.13.0 stereo files whose two channels are the same (102 of the 103 effects): kept as mono, half the
+    // memory, same sound (the mixer feeds a mono buffer to both sides)
+    bool dualMono = ch == 2;
+    for (int i = 0; dualMono && i < n; i++) if (std::abs(data[i * 2] - data[i * 2 + 1]) > 1) dualMono = false;
+    if (dualMono) {
+        out.channels = 1;
+        out.data.resize((size_t)n);
+        for (int i = 0; i < n; i++) out.data[i] = (int16_t)((data[i * 2] + data[i * 2 + 1]) / 2);
+        free(data);
+        return true;
+    }
     out.data.assign(data, data + (size_t)n * ch);
     free(data);
     return true;
@@ -83,20 +95,42 @@ bool AudioEngine::loadSound(const std::string& name, const std::vector<uint8_t>&
     return true;
 }
 
+void AudioEngine::releaseUnused() {
+    // files whose streams have all ended (only this list still holds them): freed on the game thread
+    loadedFiles.erase(std::remove_if(loadedFiles.begin(), loadedFiles.end(), [](const Bytes& b) { return b.use_count() <= 1; }), loadedFiles.end());
+}
+
+void AudioEngine::memoryBytes(size_t& pcm, size_t& encoded) {
+    pcm = 0; encoded = 0;
+    for (auto& b : sounds) pcm += b.data.capacity() * sizeof(int16_t);
+    for (auto* lib : {&musicData, &ambData}) for (auto& e : *lib) { Bytes b = e.pinned ? e.pinned : e.cache.lock(); if (b) encoded += b->size(); }
+}
+
 SoundId AudioEngine::id(const std::string& name) const {
     for (size_t i = 0; i < soundNames.size(); i++) if (soundNames[i] == name) return (SoundId)i;
     return -1;
 }
 
-void AudioEngine::addMusic(const std::string& name, std::vector<uint8_t>&& ogg) { musicData.push_back({name, std::make_shared<const std::vector<uint8_t>>(std::move(ogg))}); }
-void AudioEngine::addAmbience(const std::string& name, std::vector<uint8_t>&& ogg) { ambData.push_back({name, std::make_shared<const std::vector<uint8_t>>(std::move(ogg))}); }
+void AudioEngine::addMusic(const std::string& name, std::vector<uint8_t>&& ogg) { musicData.push_back({name, "", std::make_shared<const std::vector<uint8_t>>(std::move(ogg)), {}}); }
+void AudioEngine::addAmbience(const std::string& name, std::vector<uint8_t>&& ogg) { ambData.push_back({name, "", std::make_shared<const std::vector<uint8_t>>(std::move(ogg)), {}}); }
+void AudioEngine::addMusicFile(const std::string& name, const std::string& path) { musicData.push_back({name, path, nullptr, {}}); }
+void AudioEngine::addAmbienceFile(const std::string& name, const std::string& path) { ambData.push_back({name, path, nullptr, {}}); }
 
-// Called WITHOUT the mixer lock: opening a Vorbis stream parses headers (and used to copy the whole file)
-std::shared_ptr<OggStream> AudioEngine::openStream(const Lib& lib, const std::string& name) {
-    for (auto& kv : lib)
-        if (kv.first == name) {
+// Called WITHOUT the mixer lock (game thread): opening a Vorbis stream parses headers; a file-backed entry is
+// read here when no playing stream holds it any more.
+std::shared_ptr<OggStream> AudioEngine::openStream(Lib& lib, const std::string& name) {
+    releaseUnused();
+    for (auto& e : lib)
+        if (e.name == name) {
+            Bytes bytes = e.pinned ? e.pinned : e.cache.lock();
+            if (!bytes && !e.path.empty()) {
+                auto v = std::make_shared<std::vector<uint8_t>>();
+                if (!platform::readAsset(e.path, *v)) { AGR_WARN("audio: cannot read %s", e.path.c_str()); return nullptr; }
+                bytes = v; e.cache = bytes;
+                loadedFiles.push_back(bytes);
+            }
             auto s = std::make_shared<OggStream>();
-            if (s->open(kv.second)) return s;
+            if (s->open(bytes)) return s;
         }
     return nullptr;
 }

@@ -157,7 +157,7 @@ void Game::updateModes(float dt) {
 void Game::renderDebris() {
     if (debris.empty()) return;
     static std::shared_ptr<Mesh> m;
-    if (!m) m = cachedMesh("debris_clod", [](MeshBuilder& b) {
+    if (!m || !m->valid()) m = cachedMesh("debris_clod", [](MeshBuilder& b) {
         Mat earth(vec3(1.f), 0.95f);
         b.ellipsoid({0, 0, 0}, vec3(0.55f, 0.42f, 0.5f), earth, 6, 4);
         b.ellipsoid({0.25f, 0.12f, -0.1f}, vec3(0.3f, 0.25f, 0.28f), earth, 5, 3);
