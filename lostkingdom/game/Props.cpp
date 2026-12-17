@@ -749,8 +749,8 @@ static void buildProp(PropKind k, int var, PropTemplate& t) {
             float h = rng.range(2.2f, 3.2f) * (s2 == 2 ? 0.7f : 1.f);
             vec3 tp = o + vec3(rng.range(-0.12f, 0.12f), h, rng.range(-0.12f, 0.12f));
             Mat stem(hexColor(0x6f8a3c), 0.85f);
-            S.tube(o + vec3(0, -0.2f, 0), lerp(o, tp, 0.5f), 0.22f, 0.16f, stem.withColor(hexColor(0x6a7a38)), 12, false);
-            S.tube(lerp(o, tp, 0.5f), tp, 0.16f, 0.11f, stem, 12, false);
+            S.tube(o + vec3(0, -0.2f, 0), lerp(o, tp, 0.5f), 0.16f, 0.12f, stem.withColor(hexColor(0x6a7a38)), 12, false);
+            S.tube(lerp(o, tp, 0.5f), tp, 0.12f, 0.085f, stem, 12, false);
             for (int q = 0; q < 4; q++) {   // dry brown sheaths hanging at the foot
                 float a = rng.f() * TAU; vec3 d{std::cos(a), 0, std::sin(a)};
                 F.blade(o + d * 0.15f + vec3(0, rng.range(0.4f, 0.9f), 0), o + d * rng.range(0.35f, 0.55f) + vec3(0, -0.1f, 0), 0.22f, vec3(-d.z, 0, d.x), Mat(hexColor(0x6b5634), 0.9f, 0, 0, 0.1f), Mat(hexColor(0x8a7048), 0.9f, 0, 0, 0.2f));
@@ -762,19 +762,18 @@ static void buildProp(PropKind k, int var, PropTemplate& t) {
                 float len = rng.range(1.8f, 2.4f) * (s2 == 2 ? 0.75f : 1.f);
                 bool young = i == 0;   // the newest leaf stands up, still rolled
                 const int SEG = gLiteBuild ? 4 : 8;
-                vec3 c0 = hexColor(0x2f6e2a), c1 = hexColor(0x5a9a3c), rib = hexColor(0x9fb46a);
+                vec3 c0 = hexColor(0x285e24), c1 = hexColor(0x4c8834), rib = hexColor(0x8ea45c);
                 std::vector<uint32_t> L, M, R;
                 vec3 P = tp;
                 float e0 = young ? 1.35f : rng.range(0.55f, 0.95f), e1 = young ? 1.2f : rng.range(-1.1f, -0.6f);
                 for (int j = 0; j <= SEG; j++) {
                     float t = (float)j / SEG;
-                    if (j > 0) {   // the midrib bends over progressively: from rising to hanging
-                        float e = lerpf(e0, e1, std::pow(t, 1.4f));
-                        P = P + (d * std::cos(e) + vec3(0, std::sin(e), 0)) * (len / SEG);
-                    }
+                    float e = lerpf(e0, e1, std::pow(t, 1.4f));
+                    vec3 T = d * std::cos(e) + vec3(0, std::sin(e), 0);
+                    if (j > 0) P = P + T * (len / SEG);   // the midrib bends over progressively: from rising to hanging
+                    vec3 up = normalize(cross(sd, T));     // the leaf's own normal (it faces down where it hangs)
                     float w = (young ? 0.07f : 0.26f) * std::pow(std::sin(PI * std::min(t * 1.15f, 1.f)), 0.6f) * (len / 2.1f) + 0.015f;
                     float fold = w * 0.35f;   // the halves rise from the midrib
-                    vec3 up = vec3(0, 1, 0);
                     vec3 tl = P - sd * w + up * fold, tr = P + sd * w + up * fold;
                     // a few tears: the edge pulls in where a strip has split
                     if (!gLiteBuild && j > 1 && j < SEG && rng.chance(0.35f)) { if (rng.chance(0.5f)) tl = lerp(tl, P, 0.35f); else tr = lerp(tr, P, 0.35f); }
@@ -784,6 +783,9 @@ static void buildProp(PropKind k, int var, PropTemplate& t) {
                     M.push_back(F.vert(P, up, Mat(lerp(col, rib, 0.55f), 0.7f, 0, 0, wnd)));
                     R.push_back(F.vert(tr, normalize(up + sd * 0.35f), Mat(col * 1.05f, 0.7f, 0, 0, wnd)));
                 }
+                for (uint32_t k : L) F.v[k].a = 200;   // a crown of big leaves shades itself
+                for (uint32_t k : R) F.v[k].a = 200;
+                for (uint32_t k : M) F.v[k].a = 175;
                 for (int j = 0; j < SEG; j++) {
                     F.tri(L[j], M[j], M[j + 1]); F.tri(L[j], M[j + 1], L[j + 1]);
                     F.tri(M[j], R[j], R[j + 1]); F.tri(M[j], R[j + 1], M[j + 1]);

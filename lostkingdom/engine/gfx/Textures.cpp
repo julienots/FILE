@@ -119,7 +119,7 @@ void terrainLayers(int S, std::vector<std::vector<uint8_t>>& alb, std::vector<st
                     float orange = smoothstepf(0.8f, 0.86f, tileNoise(u * 24, v * 24, 24, 329) * 0.5f + 0.5f) * smoothstepf(0.55f, 0.7f, n1);
                     c = lerp(c, hexColor(0xb07a3a), orange * 0.5f);
                     c = c * (1.f - stain * 0.18f) * (1.f - joint * 0.45f) * (1.f - bedLine * 0.25f);
-                    h = 0.42f + rid * 0.32f + n2 * 0.18f - joint * 0.4f - bedLine * 0.12f;
+                    h = 0.45f + rid * 0.26f + n2 * 0.1f - joint * 0.35f - bedLine * 0.12f;
                     break;
                 }
                 case 3: {  // snow: soft drifts, cold blue in hollows
