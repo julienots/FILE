@@ -1557,7 +1557,7 @@ void Game::drawMenus(float dt) {
         int found = 0; for (auto& l : L) found += loreFound.count(l.id) ? 1 : 0;
         u.text("Chroniques · " + std::to_string(found) + "/" + std::to_string(L.size()), c.x, c.y, 22, PALE, F_SERIF);
         if (u.fancyButton({c.x + c.w * 0.38f - 210, c.y - 8, 210, 42}, "Revoir le prologue", true, "button_dark", 17)) { menu = Menu::None; startPrologue(); }
-        if (loreFound.count("p_faille") && u.fancyButton({c.x + c.w - 210, c.y - 8, 210, 42}, "Revoir la Faille", true, "button_dark", 17)) { menu = Menu::None; startFailleReel(); }   // 3.12.0
+        if (loreFound.count("p_faille") && u.fancyButton({c.x + c.w * 0.38f + 20, c.y - 8, 210, 42}, "Revoir la Faille", true, "button_dark", 17)) { menu = Menu::None; startFailleReel(); }   // 3.12.0
         u.pushClip(list);
         float so = u.scrollArea("lore", list, L.size() * 52.f + 20);
         std::string cat;

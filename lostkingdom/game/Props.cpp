@@ -2737,7 +2737,9 @@ void buildStructure(ChunkBuild& out, const Structure& s, const World& w) {
         return;
     }
     case S_CASTLE_TOWER: castleTower(M, s.variant); addCircleCollider(out, s, gy, L, 3.4f, 12.f); out.emitters.push_back(vec4(s.pos.x, gy + 17.f, s.pos.y, EM_BANNER)); break;
-    case S_KEEP: keep(M, s.variant); addBoxCollider(out, s, gy, L, 9.5f, 7.5f, 14.f); break;
+    case S_KEEP: keep(M, s.variant); addBoxCollider(out, s, gy, L, 9.5f, 7.5f, 14.f);
+        for (int i = -1; i <= 1; i += 2) for (int j = -1; j <= 1; j += 2) addCircleCollider(out, s, gy, {i * 9.f, j * 7.f}, 2.4f, 15.6f);   // 3.12.0 the corner towers stand out of the box
+        break;
     case S_GORGE_BRIDGE: gorgeBridge(M, out, s, w, gy); break;
     case S_GATE: gate(M, s.variant); addBoxCollider(out, s, gy, {-3.7f, 0}, 1.5f, 1.3f, 8.f); addBoxCollider(out, s, gy, {3.7f, 0}, 1.5f, 1.3f, 8.f); break;
     case S_CHAPEL: chapel(M, s.variant); addBoxCollider(out, s, gy, L, 3.6f, 6.2f, 8.f); break;

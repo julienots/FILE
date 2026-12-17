@@ -1948,7 +1948,7 @@ void World::generateChunkSync(ChunkKey k, int lod, ChunkBuild& out) const {
             }
             if (faille::near(x, z)) {   // 3.12.0 the bottom of the gorge: grey-brown river gravel and a green ribbon of grass, not beach sand
                 float gf = faille::gorgeFloorAmount(x, z) * (1.f - smoothstepf(0.1f, 0.3f, slope));
-                if (gf > 0.f) { float sd = wSand * gf; wSand -= sd * 0.85f; wDirt += sd * 0.55f; wRock += sd * 0.3f; tint = lerp(tint, vec3(0.9f, 0.95f, 0.88f), gf * 0.7f); }
+                if (gf > 0.f) { float sd = wSand * gf; wSand -= sd * 0.85f; wDirt += sd * 0.55f; wRock += sd * 0.3f; tint = lerp(tint, vec3(0.47f, 0.42f, 0.37f), gf * 0.6f); }   // (the tint is centred on 0.5: a warm grey-brown gravel)
             }
             // roads & plazas
             bool cob = false;
@@ -3135,7 +3135,13 @@ bool World::cameraBlocked(vec3 p, float margin) const {
             auto it = chunks.find({k.x + dx, k.z + dz});
             if (it == chunks.end() || !it->second->ready) continue;
             for (const Collider& c : it->second->colliders) {
-                if (c.hx <= 0 || c.top < 2.5f || std::max(c.hx, c.hz) < 1.2f) continue;
+                if (c.hx <= 0) {   // 3.12.0 round towers, silos, big trunks: the camera went through them
+                    if (c.r < 1.6f || c.top < 2.5f) continue;
+                    if (p.y < c.base - 0.5f || p.y > c.base + c.top + margin) continue;
+                    if (length(p.xz() - c.c) < c.r + margin + 0.6f) return true;   // (+0.6: the 1 m near plane must not cut the wall)
+                    continue;
+                }
+                if (c.top < 2.5f || std::max(c.hx, c.hz) < 1.2f) continue;
                 if (p.y < c.base - 0.5f || p.y > c.base + c.top + margin) continue;
                 vec2 l = rotate(p.xz() - c.c, -c.rot);
                 if (std::fabs(l.x) < c.hx + margin && std::fabs(l.y) < c.hz + margin) return true;
@@ -3165,6 +3171,14 @@ void World::buildFarMesh(MeshBuilder& b, int res) const {
                     float qx = x + std::cos(a) * cell * 0.5f, qz = z + std::sin(a) * cell * 0.5f;
                     if (inside(qx, qz)) h = std::min(h, height(qx, qz));
                 }
+                // 3.12.0 a gorge narrower than two cells (the Faille): a vertex on the rim must drop into it, or the
+                // coarse triangle from the plateau to the floor cuts through the air of the gorge in front of its walls
+                if (faille::near(x, z))
+                    for (int dj = -4; dj <= 4; dj++)
+                        for (int di = -4; di <= 4; di++) {
+                            float qx = x + di * cell * 0.25f, qz = z + dj * cell * 0.25f;
+                            if (inside(qx, qz)) h = std::min(h, height(qx, qz));
+                        }
                 float slope = std::fabs(height(std::min(WORLD_SIZE, x + cell * 0.5f), z) - height(std::max(0.f, x - cell * 0.5f), z)) +
                               std::fabs(height(x, std::min(WORLD_SIZE, z + cell * 0.5f)) - height(x, std::max(0.f, z - cell * 0.5f)));
                 RegionWeights rw = regionAt(x, z);

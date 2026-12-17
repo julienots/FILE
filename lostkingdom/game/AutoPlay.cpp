@@ -3187,7 +3187,8 @@ static std::vector<Step> scenario(const std::string& name) {
                 switch (q->kind) {
                 case 0: pos = bw + dw * 14.f + vec2(-dw.y, dw.x) * 8.f; look = P; break;
                 case 1: case 6: pos = (bw + ba) * 0.5f + dw * 6.f; look = P; y = faille::bridgeDeckY(); break;
-                case 2: case 8: { float z = q->kind == 8 ? 6880.f : 6960.f; float x = 0, best = 1e9f; for (float xx = 5900.f; xx < 6100.f; xx += 0.5f) { float dd = faille::axisDistance(xx, z); if (dd < best) { best = dd; x = xx; } } pos = vec2(x - 11.f, z); look = P; break; }
+                case 8: pos = vec2(6000.f, 6850.f); look = vec2(6003.f, 6768.f); break;
+                case 2: { float z = 6960.f; float x = 0, best = 1e9f; for (float xx = 5900.f; xx < 6100.f; xx += 0.5f) { float dd = faille::axisDistance(xx, z); if (dd < best) { best = dd; x = xx; } } pos = vec2(x - 11.f, z); look = P; break; }
                 case 3: { const faille::Falls& F = faille::falls(); float am = (F.a0 + F.a1) * 0.5f; pos = F.c - vec2(std::cos(am), std::sin(am)) * 4.f + vec2(5.f, 18.f); look = F.c + vec2(std::cos(am), std::sin(am)) * F.lipD; break; }
                 case 4: { float best = 0; for (float x = P.x - 40.f; x > P.x - 120.f; x -= 1.f) if (g.world.height(x, P.y - 75.f) > faille::TOP - 4.f) { best = x; break; } pos = vec2(best - 4.f, P.y - 75.f); look = P + vec2(10.f, 10.f); break; }
                 case 5: pos = P + vec2(0, 2.f) - dw * 10.f; look = P + dw * 20.f; break;
@@ -3199,7 +3200,18 @@ static std::vector<Step> scenario(const std::string& name) {
                 g.camPitch = q->pitch; g.camDist = g.camDistTarget = q->dist; g.timeOfDay = q->hour; g.weather = g.weatherNext = Game::W_CLEAR; g.weatherBlend = 1; g.weatherTimer = 999; },
                 [](Game& g, float) { g.camIdleT = 0; g.pc().invuln = 1.f; g.reg.each<Character>([&](Entity e, Character& c) { if (c.team == Team::Enemy) g.reg.destroyLater(e); }); }, "go"});
             if (q->kind == 1) s.push_back({0.05f, [check](Game& g) { float dy = g.pc().pos.y - faille::bridgeDeckY(); check(std::fabs(dy) < 0.6f, "standing on the viaduct deck"); AGR_LOG("FAILLE deck: hero y %.2f deck %.2f", g.pc().pos.y, faille::bridgeDeckY()); }, idle, "deck"});
-            s.push_back({0.1f, [q](Game& g) { g.requestScreenshot(std::string("build/shots/") + q->shot + ".png"); }, idle, "shot"});
+            s.push_back({0.1f, [q](Game& g) { g.requestScreenshot(std::string("build/shots/") + q->shot + ".png");
+                if (q->kind == 2) {   // what lies behind the pale patch right of the spur (diagnostics)
+                    const Camera& C = g.cam; vec3 f = normalize(C.target - C.pos), r = normalize(cross(f, vec3(0, 1, 0))), u = cross(r, f);
+                    float th = std::tan(C.fovY * 0.5f), asp = 1280.f / 720.f;
+                    for (int k = 0; k < 3; k++) {
+                        float px = 930.f + k * 25.f, py = 330.f;
+                        vec3 d = normalize(f + r * ((px / 1280.f * 2.f - 1.f) * th * asp) + u * ((1.f - py / 720.f * 2.f) * th));
+                        float hitT = -1; vec3 hp;
+                        for (float t = 1.f; t < 2500.f; t += 0.5f) { vec3 p = C.pos + d * t; if (p.y < g.world.height(p.x, p.z)) { hitT = t; hp = p; break; } }
+                        AGR_LOG("FAILLE ray px %.0f: cam (%.0f, %.1f, %.0f) zFar %.0f fov %.1f -> hit %.1f m at (%.0f, %.1f, %.0f) loaded %.2f", px, C.pos.x, C.pos.y, C.pos.z, C.zFar, C.fovY / DEG, hitT, hp.x, hp.y, hp.z, g.world.areaReady(hp, 1.f));
+                    }
+                } }, idle, "shot"});
         }
         // walk along the deck toward the fortress: the hero must stay on it (parapets, deck physics)
         s.push_back({3.5f, [](Game& g) { vec2 bw = faille::bridge(0).b, ba = faille::bridge(0).a; vec2 p = (bw + ba) * 0.5f + normalize(bw - ba) * 12.f; teleport(g, p.x, p.y, 0.f); g.pc().pos.y = faille::bridgeDeckY(); vec2 d = ba - bw; g.pc().yaw = std::atan2(d.x, d.y); g.camYaw = g.pc().yaw + PI; },
