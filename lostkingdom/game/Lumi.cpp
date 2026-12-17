@@ -143,7 +143,7 @@ void Game::updateLumi(float dt) {
 void Game::renderLumi() {
     if (lumiSpots.empty() || dungeon.active) return;
     static std::shared_ptr<Mesh> rock;
-    if (!rock) rock = cachedMesh("lumi_rock", [](MeshBuilder& b) {
+    if (!rock || !rock->valid()) rock = cachedMesh("lumi_rock", [](MeshBuilder& b) {
         Mat stone(hexColor(0x8a8478), 0.9f), moss(hexColor(0x5e7a3a), 0.95f), dark(hexColor(0x5a5650), 0.9f);
         b.ellipsoid({0, 0.32f, 0}, vec3(0.62f, 0.42f, 0.55f), stone, 14, 10);
         b.ellipsoid({0.05f, 0.58f, -0.02f}, vec3(0.48f, 0.16f, 0.42f), moss, 12, 6);   // a cap of moss

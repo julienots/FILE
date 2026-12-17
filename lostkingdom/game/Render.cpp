@@ -319,10 +319,8 @@ void Game::renderWorld(float dt) {
                 float rad = length(xf.transformPoint(P->bmax) - xf.transformPoint(P->bmin)) * 0.5f;
                 float db = distXZ(wc, focus);
                 if (!cam.frustum.visibleSphere(wc, rad + (db < 40.f ? 10.f : 1.f))) continue;
-                bool far = db > 32.f && !P->lodIdx.empty() && !cine.active;
-                if (!P->mesh || !P->mesh->valid()) { P->mesh = std::make_shared<Mesh>(); P->mesh->upload(P->data.verts, P->data.idx); }
-                if (far && (!P->lodMesh || !P->lodMesh->valid())) { P->lodMesh = std::make_shared<Mesh>(); P->lodMesh->upload(P->lodVerts, P->lodIdx); }
-                if (!P->tex.id) P->tex.create2D(P->data.texW, P->data.texH, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, P->data.rgba.data(), true, false);
+                bool far = db > 32.f && P->lodTris > 0 && !cine.active;
+                uploadPropModel(P, far);   // 3.13.0 also frees the CPU copies once on the GPU
                 DrawItem bi; bi.mesh = far ? P->lodMesh.get() : P->mesh.get(); bi.model = xf; bi.flags = LIT_TEXTURED; bi.albedo = P->tex.id;
                 bi.tint = vec4(worldTint, ch.snow * 0.55f); bi.castShadow = db < 44.f;
                 renderer.submit(bi);

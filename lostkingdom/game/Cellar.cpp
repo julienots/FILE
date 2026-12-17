@@ -204,7 +204,7 @@ void Game::spawnCellarHatch() {
 void Game::renderCellarHatch() {
     if (!cellar.owned || dungeon.active || distXZ(cellar.hatch, camFocus) > 80.f) return;
     static std::shared_ptr<Mesh> m;
-    if (!m) m = cachedMesh("cellar_hatch", [](MeshBuilder& b) {
+    if (!m || !m->valid()) m = cachedMesh("cellar_hatch", [](MeshBuilder& b) {
         Mat wood(hexColor(0x7a5434), 0.85f), dark(hexColor(0x4a3220), 0.9f), iron(hexColor(0x3a3a40), 0.4f, 0.8f), stone(hexColor(0x7a746c), 0.9f);
         for (int s = 0; s < 4; s++) { float a = s * PI / 2; vec3 n(std::cos(a), 0, std::sin(a)); b.bevelBox(n * 0.95f + vec3(0, 0.08f, 0), {std::fabs(n.z) * 0.85f + 0.12f, 0.1f, std::fabs(n.x) * 0.85f + 0.12f}, 0.03f, stone); }
         for (int k = -3; k <= 3; k++) b.box({k * 0.24f, 0.12f, 0}, {0.11f, 0.04f, 0.82f}, k % 2 ? wood : dark);

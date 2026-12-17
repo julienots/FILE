@@ -43,6 +43,10 @@ public:
     SoundId id(const std::string& name) const;
     void addMusic(const std::string& name, std::vector<uint8_t>&& ogg);
     void addAmbience(const std::string& name, std::vector<uint8_t>&& ogg);
+    // 3.13.0 streamed from the asset file: the encoded file is read when the track starts and freed when it
+    // has faded out (the 29 MB of music used to stay in memory for the whole session)
+    void addMusicFile(const std::string& name, const std::string& assetPath);
+    void addAmbienceFile(const std::string& name, const std::string& assetPath);
 
     // Game-thread API ----------------------------------------------------------------------
     void setListener(vec3 pos, vec3 right) { std::lock_guard<std::mutex> l(mtx); listener = pos; listenerRight = right; }
@@ -62,6 +66,8 @@ public:
     void render(float* out, int frames, int rate);
 
     int activeVoices() const { return voiceCount.load(); }
+    void memoryBytes(size_t& pcm, size_t& encoded);
+    void releaseUnused();   // game thread: frees the music / ambience files no stream plays any more   // 3.13.0 decoded effects, encoded music / ambiences held in memory
 
 private:
     // 2.3.4 voices: short fade in/out (no clicks), stolen voices fade instead of being cut, optional low-pass for distance
@@ -70,8 +76,11 @@ private:
     struct Amb { std::string name; std::shared_ptr<OggStream> stream; float vol = 0, target = 0; };
     std::vector<std::string> soundNames;
     std::vector<SoundBuffer> sounds;
-    using Lib = std::vector<std::pair<std::string, std::shared_ptr<const std::vector<uint8_t>>>>;
+    using Bytes = std::shared_ptr<const std::vector<uint8_t>>;
+    struct LibEntry { std::string name, path; Bytes pinned; std::weak_ptr<const std::vector<uint8_t>> cache; };
+    using Lib = std::vector<LibEntry>;
     Lib musicData, ambData;
+    std::vector<Bytes> loadedFiles;   // game thread: files read on demand, released here (not on the audio thread)
     std::vector<double> lastStart;   // per sound: last start time (game thread), merges duplicates fired in the same instant
     void playVoice(SoundId s, float vol, float pitch, float pan, float lp);
     std::mutex mtx;
@@ -94,7 +103,7 @@ private:
     double enginePos = 0;
     int reverbRate = 0;
     std::vector<float> scratch, sfxBus;
-    std::shared_ptr<OggStream> openStream(const Lib& lib, const std::string& name);
+    std::shared_ptr<OggStream> openStream(Lib& lib, const std::string& name);
 };
 
 }  // namespace agr

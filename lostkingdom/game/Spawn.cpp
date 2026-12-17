@@ -9,11 +9,11 @@ Game::ImportedModel* Game::importedModel(const std::string& id, Arch arch) {
     auto it = importedModels.find(id);
     if (it != importedModels.end()) return it->second.get();
     std::unique_ptr<ImportedModel> m;
-    std::vector<uint8_t> mb, tb;
+    std::vector<uint8_t> mb;
     if (platform::readAsset("models/" + id + ".lkm", mb)) {
         m = std::make_unique<ImportedModel>();
         const Skeleton& base = skeleton(arch);   // 2.3.3 also quadrupeds (the imported horse)
-        if (m->data.loadLKM(mb) && platform::readAsset("models/" + id + ".jpg", tb) && m->data.loadTexture(tb) && (int)m->data.joints.size() == base.size()) {
+        if (m->data.loadFiles("models/" + id + ".lkm", "models/" + id + ".jpg", &mb, false) && (int)m->data.joints.size() == base.size()) {
             // same bones as the game skeleton, offsets fitted to the model's proportions
             m->skel = base;
             for (int i = 0; i < m->skel.size(); i++) {
@@ -21,7 +21,7 @@ Game::ImportedModel* Game::importedModel(const std::string& id, Arch arch) {
                 b.offset = m->data.joints[i] - (b.parent >= 0 ? m->data.joints[b.parent] : vec3(0));
             }
             m->skel.finalize();
-            AGR_LOG("model '%s': %zu vertices, %zu triangles, texture %dx%d", id.c_str(), m->data.verts.size(), m->data.idx.size() / 3, m->data.texW, m->data.texH);
+            AGR_LOG("model '%s': %zu vertices, %zu triangles, texture %dx%d", id.c_str(), m->data.verts.size(), m->data.triangles, m->data.texW, m->data.texH);
         } else { AGR_WARN("model '%s' is invalid, using the procedural look", id.c_str()); m.reset(); }
     }
     ImportedModel* r = m.get();
@@ -32,15 +32,18 @@ Game::ImportedModel* Game::importedModel(const std::string& id, Arch arch) {
 bool Game::applyImportedModel(Visual& v, const std::string& id, Arch arch) {
     ImportedModel* m = importedModel(id, arch);
     if (!m) return false;
-    if (!m->mesh || !m->mesh->valid()) { m->mesh = std::make_shared<Mesh>(); m->mesh->upload(m->data.verts, m->data.idx); }
-    if (!m->lodMesh || !m->lodMesh->valid()) {   // 2.3.6 far version for crowds (villagers, enemies seen from afar)
-        vec3 lo(1e9f), hi(-1e9f);
-        for (const Vertex& vv : m->data.verts) { lo = vmin(lo, vec3(vv.px, vv.py, vv.pz)); hi = vmax(hi, vec3(vv.px, vv.py, vv.pz)); }
-        std::vector<Vertex> lv; std::vector<uint32_t> li;
-        clusterDecimate(m->data.verts, m->data.idx, lo, hi, 22, lv, li);
-        m->lodMesh = std::make_shared<Mesh>(); m->lodMesh->upload(lv, li);
+    if ((!m->mesh || !m->mesh->valid() || !m->lodMesh || !m->lodMesh->valid()) && m->data.ensureGeometry()) {
+        if (!m->mesh || !m->mesh->valid()) { m->mesh = std::make_shared<Mesh>(); m->mesh->upload(m->data.verts, m->data.idx); }
+        if (!m->lodMesh || !m->lodMesh->valid()) {   // 2.3.6 far version for crowds (villagers, enemies seen from afar)
+            vec3 lo(1e9f), hi(-1e9f);
+            for (const Vertex& vv : m->data.verts) { lo = vmin(lo, vec3(vv.px, vv.py, vv.pz)); hi = vmax(hi, vec3(vv.px, vv.py, vv.pz)); }
+            std::vector<Vertex> lv; std::vector<uint32_t> li;
+            clusterDecimate(m->data.verts, m->data.idx, lo, hi, 22, lv, li);
+            m->lodMesh = std::make_shared<Mesh>(); m->lodMesh->upload(lv, li);
+        }
+        m->data.releaseGeometry();   // 3.13.0 on the GPU now (re-read from the asset after a context loss)
     }
-    if (!m->tex.id) m->tex.create2D(m->data.texW, m->data.texH, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, m->data.rgba.data(), true, false);
+    if (!textureLive(m->tex)) m->data.uploadTexture(m->tex);   // 3.13.0 frees the 4 MB RGBA copy once uploaded
     v.mesh = m->mesh; v.lodMesh = m->lodMesh; v.albedo = m->tex.id; v.anim.skeleton = &m->skel;
     v.cape = false;   // imported models carry their own cloth
     // 3.11.0 the sloyd models modelled with a sword or a shield in hand (bound rigidly to the hand / forearm by the
@@ -67,15 +70,10 @@ void Game::loadAssets() {
         if (platform::readAsset(std::string("audio/sfx/") + s + ".ogg", b) && audio.loadSound(s, b)) { sfx[s] = audio.id(s); loaded++; }
     }
     static const char* music[] = {"title", "greenhaven", "frostheim", "ashen", "elderwood", "shadows", "highcrowns", "village", "night", "combat", "boss", "dungeon", "credits", "studio", "sands", "coast", "realm", "steppe", "jungle"};
-    for (const char* m : music) {
-        std::vector<uint8_t> b;
-        if (platform::readAsset(std::string("audio/music/") + m + ".ogg", b)) audio.addMusic(m, std::move(b));
-    }
+    for (const char* m : music) audio.addMusicFile(m, std::string("audio/music/") + m + ".ogg");   // 3.13.0 read when played
+
     static const char* amb[] = {"amb_forest_day", "amb_night", "amb_wind", "amb_rain", "amb_lava", "amb_swamp", "amb_cave", "amb_river", "amb_village", "amb_sea", "amb_meadow", "amb_underwater", "amb_desert", "amb_town"};   // 3.7.1 + meadow, underwater, desert; 3.9.0 + town
-    for (const char* a : amb) {
-        std::vector<uint8_t> b;
-        if (platform::readAsset(std::string("audio/amb/") + a + ".ogg", b)) audio.addAmbience(a, std::move(b));
-    }
+    for (const char* a : amb) audio.addAmbienceFile(a, std::string("audio/amb/") + a + ".ogg");
     AGR_LOG("audio: %d sound effects loaded", loaded);
 }
 

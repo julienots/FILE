@@ -1129,6 +1129,9 @@ public:
     std::string saveSummary(int slot) const;
     void saveSettings();
     void reportProfile();
+    std::string memoryReport();
+    void releaseCaches(bool full);   // 3.13.0 low memory / pause       // 3.13.0 RSS + GPU estimate + the big CPU containers (one log line)
+    double memLogT = 0; float etcPollT = 0;
     bool settingsFileFound = false;
     void updateDynamicResolution(float dtRaw);
     float drsAcc = 0, drsStable = 0, drsWaitUp = 8; int drsFrames = 0; bool drsJustRaised = false;
