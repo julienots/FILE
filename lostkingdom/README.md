@@ -6,13 +6,67 @@
 
 LOST KINGDOM est un action-RPG en monde ouvert continu, en 2.5D (caméra 3D orbitale au-dessus du héros), pour smartphones Android. Il est écrit entièrement en **C++17 sur OpenGL ES 3.0** avec un moteur maison, l'AGR Engine. Il n'utilise ni Unity, ni Unreal, ni Godot. L'application est une `NativeActivity` ; seule une classe Java d'une soixantaine de lignes, ajoutée en 1.6.2, masque les barres système d'Android.
 
-- **APK** : `release/LOST-KINGDOM-SUPERESSENCE.apk`, à la racine du dépôt. Signé en v2/v3, aligné à 16 Ko, ABIs arm64-v8a, armeabi-v7a et x86_64, Android 8.0 (API 26) ou plus, OpenGL ES 3.0 requis. Version 3.11.0 (versionCode 64), construite avec le SDK/NDK Android (signature v2/v3 vérifiée par apksigner). **Nouvelle clé locale : désinstallez d'abord l'ancienne version** (voir *Nouveautés 3.11.0*). SHA-256 : `fb698dcfecc0d305397c22924e0e1150a8f58aa5ea89182de5704f4743f90588`. Taille : environ 74 Mo (la bande originale orchestrale en fait 22).
+- **APK** : `release/LOST-KINGDOM-SUPERESSENCE.apk`, à la racine du dépôt. Signé en v2/v3, aligné à 16 Ko, ABIs arm64-v8a, armeabi-v7a et x86_64, Android 8.0 (API 26) ou plus, OpenGL ES 3.0 requis. Version 3.12.0 (versionCode 65), construite avec le SDK/NDK Android (signature v2/v3 vérifiée par apksigner). **Nouvelle clé locale : désinstallez d'abord l'ancienne version** (voir *Nouveautés 3.12.0*). SHA-256 : `eece210b5b356627884409d8d7fd011c8e70aca08d290fe54093758432e6d743`. Taille : environ 74 Mo (la bande originale orchestrale en fait 22).
   - **3.1.0 : désinstallez d'abord la 3.0.4.** La clé locale qui signait les APK 2.0.0 à 3.0.4 n'est pas versionnée (dossier `keystore/` ignoré par git) et n'était pas disponible dans l'environnement de compilation. La 3.1.0 est signée avec une nouvelle clé locale, et Android refuse d'installer par-dessus une application signée avec une autre clé. Les sauvegardes sont perdues à la désinstallation, sauf si la sauvegarde automatique d'Android les restaure (non vérifié).
   - Les versions 1.6.1 à 1.13.0 sont signées avec la même clé locale que la 1.6.0 : elles s'installent directement par-dessus.
   - **Depuis la 1.5.0 : désinstallez d'abord l'ancienne version.** La clé de signature locale de la 1.5.0 n'est pas versionnée (dossier `keystore/` ignoré par git) et n'était plus disponible : la 1.6.0 est signée avec une nouvelle clé locale, et Android refuse d'installer par-dessus une application signée avec une autre clé. Les sauvegardes sont dans les données internes de l'application : elles sont perdues à la désinstallation, sauf si la sauvegarde automatique d'Android les restaure (non vérifié).
 - **Langue du jeu** : français.
 
 > **Honnêteté avant tout.** Ce document distingue ce qui est implémenté et vérifié, ce qui est implémenté mais non vérifié sur un appareil réel, et ce qui manque. Lisez la section *Limites connues* avant tout.
+
+### Nouveautés 3.12.0 (la Faille du Roi Perdu, herbe plus serrée, nouvelle eau, image plus naturelle)
+
+**Nouvelle zone : la Faille du Roi Perdu.** Au sud-est des Canyons Écarlates, une rivière a creusé une gorge de 75 m de profondeur. Au milieu se dresse un éperon de grès isolé, aux flancs ravinés, et au sommet une forteresse.
+- **La forteresse** : dix tours sur le pourtour de l'éperon, deux portes, le donjon du seigneur, deux casernes, un puits, un petit marché, des bannières et des lanternes. Les murs sont en vrai appareil de pierre : assises inégales, joints, chanfreins, blocs de teintes différentes, coulures et usure.
+- **Deux viaducs de pierre** relient l'éperon aux deux rebords. Chacun a une arche en plein cintre de 30 voussoirs, des piles et des parapets. On peut les traverser à pied ; les parapets empêchent de tomber.
+- **La gorge** : des parois en strates sédimentaires, en couches de grès, de mudstone et de cendre. Le fond est en gravier, avec une herbe plus verte le long de l'eau.
+- **La rivière** : elle naît d'une cascade de 40 m qui tombe d'une fissure de la paroi nord. Le voile d'eau est vitreux en haut et devient blanc en tombant, avec des cordes d'écume. Au pied, embruns et brume. La rivière coule ensuite au fond de la gorge jusqu'à la mer.
+- **Accès** : la route de la Citadelle vers l'Aiguille passe désormais par les deux viaducs et traverse la forteresse. Une Pierre de passage se trouve sur le rebord ouest.
+- **Plan d'arrivée façon drone** : la première fois qu'on arrive au bord de la Faille, une cinématique de quatre plans se lance. Elle reprend le point de vue d'une vidéo de drone : rase-mottes sur la rivière entre les parois au soleil couchant, montée verticale le long de l'éperon qui fait apparaître la forteresse, tour en orbite autour des remparts, puis recul depuis le rebord est au-dessus du viaduc avec le titre. Le mouvement suit une vitesse constante, avec le léger flottement d'un drone. On peut la revoir depuis Journal → Chroniques → « Revoir la Faille ».
+- **Citadelles du désert** : dans les Canyons et le désert d'Ambre, les tours, le donjon et les portes ont désormais des terrasses plates crénelées avec des mâts à bannière, au lieu de toits coniques orange. La porte est dans la même pierre que les murs.
+- **Histoire** : nouvelle page du journal, « La Faille du Roi Perdu ». Elle raconte le dernier roi des Canyons, les deux arches et la source appelée « les Larmes du Roi ».
+
+**Herbe plus serrée et plus vraie.**
+- Environ 1,6 à 1,8 fois plus de brins au m² en profil Élevé, 1,45 à 1,6 fois plus en Moyen et Bas. Le mode économie d'énergie ne change pas.
+- Les brins sont plus fins, plus courbés et chacun a sa propre teinte : verts, verts froids, pointes jaunies, quelques brins secs.
+- Le vent souffle par rafales qui traversent le champ. L'herbe s'éclaire en contre-jour.
+- Les brins lointains ne scintillent plus, et l'anneau clairsemé à 42 m a disparu.
+
+**Nouvelle eau.**
+- **Vagues** : six trains de vagues de Gerstner, réglés selon le type d'eau (mer, lac, rivière) et la tempête.
+- **Transparence** : on voit le fond par réfraction. L'eau se colore selon sa vraie épaisseur (absorption de Beer–Lambert par région).
+- **Reflets** : le reflet suit l'angle de vue (Fresnel physique) et renvoie le vrai ciel : dégradé, coucher de soleil, nuages, chemin de lune. Le reflet du soleil scintille.
+- **Écume** : en dentelle le long du rivage, ressac sur les plages, moutons par tempête, eaux blanches dans les rapides.
+- Correction : le fond marin vu à travers l'eau n'est plus pris pour un reflet. Cela supprime les taches couleur sable sur la mer.
+
+**Image plus naturelle.**
+- **Courbe de tons** : nouvelle courbe filmique (ACES). Les verts vifs ne virent plus au jaune et les ombres sont un peu plus profondes.
+- **Couleurs** : balance des blancs neutre en Plaine Verte. La brume lointaine est bleutée, comme le vrai air, au lieu d'un voile blanc chaud. Le soleil du soir est doré au lieu d'être rouge sang.
+
+**Plus réaliste partout.**
+- **Falaises de grès** : les parois des Canyons n'affichent plus la texture de roche craquelée, qui donnait un effet de dallage. Elles montrent un grain étiré le long des strates, des coulées sombres de patine du désert et une ombre sous chaque corniche.
+- **Caméra** : elle ne traverse plus les tours rondes, les silos ni les tours d'angle des donjons. Elle se place devant, comme pour les murs.
+
+**Corrections.**
+- Plus de ciel visible à travers les falaises de loin : les jupes de raccord entre niveaux de détail du terrain suivent maintenant la hauteur des parois.
+- Un carreau d'eau ne s'étire plus entre deux plans d'eau de hauteurs différentes.
+- Le fond de la Faille, sous le niveau de la mer, n'est plus inondé par la mer : seule la rivière y coule.
+
+**Signature.** La 3.12.0 est signée avec une **nouvelle clé locale** : celle de la 3.11.0 n'est pas dans le dépôt (dossier `keystore/` ignoré). **Désinstallez d'abord l'ancienne version.**
+
+**Limites connues 3.12.0.**
+- La vidéo Instagram envoyée comme modèle n'a pas pu être ouverte : le réseau de l'environnement bloque Instagram. La zone a été conçue à partir de la description, un château dans un canyon.
+- Les vagues plus courtes que 9,6 m ne sont que dans l'éclairage (grille d'eau de 2 m).
+- L'herbe plus dense coûte environ 20 à 35 % de triangles d'herbe en plus. Les performances n'ont pas été mesurées sur un téléphone réel.
+- Non vérifié sur un appareil réel dans cette session.
+
+#### Vérification 3.12.0
+Exécuté sur le banc desktop (rendu logiciel), sur le code de cette version :
+- `lk_tests` : 3293 tests réussis, 0 échec.
+- Scénarios automatiques réussis : `faille` 11/11 (éperon, rebords, fond de gorge, chenal, rivière, deux viaducs, dix tours, deux portes, cascade, aucune eau parasite dans la gorge, marche sur le tablier, plan drone joué en entier), `river`, `swim`, `reef`, `rain`, `canyons` 4/4, `tallgrass`, `sunlook`, `waterlook` 4/4, `camera`, `village` (aucune erreur).
+- Captures relues à l'œil : les quatre plans du plan drone, la cour de la forteresse (la caméra ne traverse plus les tours du donjon), la gorge vue de mi-hauteur.
+- APK 3.12.0 construit et signé, signature v2/v3 vérifiée par apksigner.
+- **Non vérifié** : le jeu sur un téléphone réel (fluidité, chaleur, rendu GPU mobile).
 
 ### Nouveautés 3.11.0 (vraie capture de mouvement pour tous les humanoïdes, 11 nouveaux modèles 3D sloyd)
 
