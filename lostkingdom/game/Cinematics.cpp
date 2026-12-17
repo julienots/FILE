@@ -3,6 +3,7 @@
 // The prologue ("La Chute des Couronnes") plays when a new game starts and can be replayed from the Journal.
 #include "Game.h"
 #include "../engine/core/Platform.h"
+#include "Faille.h"
 
 namespace lk {
 
@@ -143,6 +144,70 @@ static std::vector<CineShot> prologueShots(Game& g) {
     c.title = "PROLOGUE"; c.subtitle = "Un réveil sur la grève";
     s.push_back(c);
     return s;
+}
+
+// --------------------------------------------------------------------------------------------- 3.12.0 the Faille
+// A drone reel: it skims the river between the walls, rises up the face of the spur to show the fortress, circles the
+// walls in the golden light, and pulls back from the east rim over the two arches. Played once on the first arrival.
+void Game::startFailleReel() {
+    const World& w = world;
+    auto riverX = [](float z) { float x = 0, best = 1e9f; for (float xx = 5850.f; xx < 6100.f; xx += 0.5f) { float d = faille::axisDistance(xx, z); if (d < best) { best = d; x = xx; } } return x; };
+    auto surf = [&](float x, float z) { float l = w.waterLevel(x, z); return l > -1e8f ? l : w.height(x, z); };
+    vec2 P = faille::pillar();
+    const float T = faille::TOP;
+    std::vector<CineShot> s;
+    CineShot k;
+    // a drone never grazes the rock: lift a straight move until its whole line clears the ground by `gap`
+    auto clear = [&](CineShot& c, float gap) {
+        float lift = 0;
+        for (int i = 0; i <= 24; i++) { vec3 p = lerp(c.from, c.to, i / 24.f); lift = std::max(lift, w.height(p.x, p.z) + gap - p.y); }
+        c.from.y += lift; c.to.y += lift;
+    };
+    // 1. low over the water, upstream, between the walls
+    {
+        float z0 = 7010.f, z1 = 6915.f, x0 = riverX(z0), x1 = riverX(z1), x2 = riverX(z1 - 70.f);
+        k = CineShot(); k.dur = 8.f; k.tod = 17.4f; k.weather = W_CLEAR; k.fogMul = 0.35f; k.fov = 52.f * DEG; k.glide = k.drone = true;
+        k.from = vec3(x0, surf(x0, z0) + 2.2f, z0); k.to = vec3(x1, surf(x1, z1) + 3.5f, z1);
+        k.lookFrom = vec3(riverX(z0 - 60.f), surf(x0, z0) + 4.f, z0 - 60.f); k.lookTo = vec3(x2, surf(x1, z1) + 9.f, z1 - 70.f);
+        k.text = "Au fond des Canyons Écarlates, la rivière a fendu la pierre jusqu'à la mer.";
+        clear(k, 2.5f);
+        s.push_back(k);
+    }
+    // 2. up the face of the spur: the fortress appears over its edge
+    {
+        vec2 d = normalize(vec2(riverX(P.y + 70.f), P.y + 70.f) - P);   // from the spur toward the gorge downstream
+        vec2 e = P + d * 95.f;
+        float wl = surf(e.x, e.y);
+        k = CineShot(); k.dur = 9.f; k.tod = 17.5f; k.weather = W_CLEAR; k.fogMul = 0.3f; k.fov = 50.f * DEG; k.glide = k.drone = true;
+        k.from = vec3(e.x, wl + 5.f, e.y); k.to = vec3(e.x + d.x * 12.f, T + 14.f, e.y + d.y * 12.f);
+        k.lookFrom = vec3(P.x, wl + 22.f, P.y); k.lookTo = vec3(P.x, T + 6.f, P.y);
+        clear(k, 3.f);
+        k.text = "Au milieu du vide, un éperon est resté debout.";
+        s.push_back(k);
+    }
+    // 3. round the walls in the low sun
+    {
+        vec2 d = normalize(vec2(0.35f, 1.f));
+        k = CineShot(); k.dur = 11.f; k.tod = 17.65f; k.weather = W_CLEAR; k.fogMul = 0.25f; k.fov = 44.f * DEG; k.glide = k.drone = true;
+        k.orbitC = vec3(P.x, T + 6.f, P.y); k.orbit = 1.9f;
+        k.from = k.orbitC + vec3(d.x * 78.f, 20.f, d.y * 78.f); k.to = k.orbitC + vec3(d.x * 66.f, 26.f, d.y * 66.f);
+        k.lookFrom = k.lookTo = vec3(P.x, T + 7.f, P.y);
+        k.text = "Le dernier roi des Canyons y bâtit sa forteresse, et jeta deux arches par-dessus l'abîme.";
+        s.push_back(k);
+    }
+    // 4. pull back from the east rim: the arches, the spur, the falls far behind
+    {
+        const faille::Bridge& b = faille::bridge(1);
+        vec2 out = normalize(b.b - b.a), side(-out.y, out.x);
+        vec2 e0 = b.b + out * 40.f + side * 70.f, e1 = b.b + out * 95.f + side * 105.f;
+        k = CineShot(); k.dur = 9.f; k.tod = 17.8f; k.weather = W_CLEAR; k.fogMul = 0.2f; k.fov = 48.f * DEG; k.glide = k.drone = true;
+        k.from = vec3(e0.x, T + 34.f, e0.y); k.to = vec3(e1.x, T + 58.f, e1.y);
+        k.lookFrom = vec3(P.x, T + 34.f, P.y); k.lookTo = vec3(P.x, T + 26.f, P.y);   // aim above it: the fortress sits in the lower third, under the title
+        clear(k, 8.f);
+        k.title = "LA FAILLE DU ROI PERDU"; k.subtitle = "Canyons Écarlates";
+        s.push_back(k);
+    }
+    startShots(s, "faille");
 }
 
 void Game::startPrologue() {
@@ -330,9 +395,22 @@ void Game::updateCinematicShots(float dt) {
 bool Game::cinematicCamera(vec3& eye, vec3& look, float& fov) const {
     if (!cine.active || cine.index >= (int)cine.shots.size()) return false;
     const CineShot& c = cine.shots[cine.index];
-    float u = easeInOut(saturate(cine.t / c.dur));
+    float lin = saturate(cine.t / c.dur);
+    float u = easeInOut(lin);
+    if (c.glide) u = lin + (easeInOut(lin) - lin) * 0.35f;   // 3.12.0 a drone keeps its speed; only a soft start and stop
     eye = lerp(c.from, c.to, u);
     look = lerp(c.lookFrom, c.lookTo, u);
+    if (c.orbit != 0.f) {
+        vec3 a = c.from - c.orbitC, b = c.to - c.orbitC;
+        float ra = length(vec2(a.x, a.z)), rb = length(vec2(b.x, b.z));
+        float ang = std::atan2(a.z, a.x) + c.orbit * u, r = ra + (rb - ra) * u;
+        eye = c.orbitC + vec3(std::cos(ang) * r, a.y + (b.y - a.y) * u, std::sin(ang) * r);
+    }
+    if (c.drone) {   // the air is never still: a slow float of a few centimetres, a hint of yaw
+        float t = cine.t;
+        eye += vec3(std::sin(t * 0.83f) * 0.12f + std::sin(t * 2.1f) * 0.03f, std::sin(t * 0.61f + 1.3f) * 0.1f, std::cos(t * 0.71f) * 0.12f);
+        look += vec3(std::sin(t * 0.37f + 0.4f) * 0.35f, std::sin(t * 0.53f) * 0.2f, 0.f);
+    }
     fov = c.fov;
     return true;
 }

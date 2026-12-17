@@ -779,6 +779,7 @@ void Game::updatePlayer(float dt) {
         if (!cine.active && !loreFound.count("p_faille") && faille::near(c.pos.x, c.pos.z) && faille::axisDistance(c.pos.x, c.pos.z) < 90.f) {
             unlockLore("p_faille");
             toastHint = "La Faille du Roi Perdu : une forteresse sur un éperon, au-dessus du vide. Chronique ajoutée.";
+            if (!autoplay) startFailleReel();   // the first sight of it is a flight over the gorge
         }
         int r = world.regionId(c.pos.x, c.pos.z);
         if (r != lastRegion) {

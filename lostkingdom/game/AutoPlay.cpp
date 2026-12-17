@@ -3156,16 +3156,30 @@ static std::vector<Step> scenario(const std::string& name) {
             check(br == 2 && tw == 10 && gates == 2, "two viaducts, ten towers, two gates");
             const faille::Falls& F = faille::falls();
             check(F.lipD > 8.f && F.lipD < 50.f && F.footD > 3.f && F.footD < F.lipD, "falls geometry");
+            {   // no water of another body hanging in the gorge (a river or lake of the old plateau left at its height)
+                int stray = 0; float sx = 0, sz = 0, sl = 0, sh = 0;
+                for (float z = 5910.f; z < 7640.f; z += 3.f)
+                    for (float x = 5530.f; x < 6410.f; x += 3.f) {
+                        if (!faille::near(x, z)) continue;
+                        float wl = w.waterLevel(x, z), h = w.height(x, z);
+                        if (wl < h + 0.05f) continue;
+                        float fs = faille::waterSurface(x, z, nullptr);
+                        if (fs > -1e8f && std::fabs(wl - fs) < 0.3f) continue;
+                        if ((wl - h > 3.f && faille::blocksSea(x, z)) || fs > -1e8f) { if (!stray) { sx = x; sz = z; sl = wl; sh = h; } stray++; }
+                    }
+                AGR_LOG("FAILLE stray water: %d points (first at %.0f, %.0f: level %.1f ground %.1f)", stray, sx, sz, sl, sh);
+                check(stray == 0, "no stray water in the gorge");
+            }
             AGR_LOG("FAILLE numbers: spur %.1f, rims %.1f / %.1f, floor %.1f, channel %.1f, river %d wet %d flowing, falls lip %.1f m foot %.1f m",
                     top, w.height(b0.x, b0.y), w.height(b1.x, b1.y), minFloor, chan, wet, flowing, F.lipD, F.footD);
         }, idle, "setup"});
         struct V { int kind; float hour, pitch, dist; const char* shot; };   // kind: 0 west rim, 1 bridge, 2 river south, 3 falls, 4 aerial, 5 courtyard, 6 dusk bridge, 7 river under the bridge
         static const V views[] = {{0, 17.2f, 0.16f, 15.f, "FA0_rim_west"}, {1, 16.f, 0.1f, 9.f, "FA1_bridge"}, {2, 12.5f, 0.06f, 7.f, "FA2_river"},
                                   {3, 12.f, 0.12f, 9.f, "FA3_falls"}, {4, 16.5f, 0.3f, 16.f, "FA4_overlook"}, {5, 10.5f, 0.32f, 13.f, "FA5_courtyard"},
-                                  {6, 19.1f, 0.12f, 11.f, "FA6_dusk_bridge"}, {7, 13.f, -0.05f, 6.f, "FA7_under_bridge"}};
+                                  {6, 19.1f, 0.12f, 11.f, "FA6_dusk_bridge"}, {7, 13.f, -0.05f, 6.f, "FA7_under_bridge"}, {8, 12.5f, 0.06f, 7.f, "FA10_gorge_mid"}};
         for (const V& v : views) {
             const V* q = &v;
-            s.push_back({4.5f, [q](Game& g) {
+            s.push_back({7.f, [q](Game& g) {
                 vec2 P = faille::pillar(), bw = faille::bridge(0).b, ba = faille::bridge(0).a;
                 vec2 dw = normalize(bw - ba);   // pointing west
                 vec2 pos, look;
@@ -3173,7 +3187,7 @@ static std::vector<Step> scenario(const std::string& name) {
                 switch (q->kind) {
                 case 0: pos = bw + dw * 14.f + vec2(-dw.y, dw.x) * 8.f; look = P; break;
                 case 1: case 6: pos = (bw + ba) * 0.5f + dw * 6.f; look = P; y = faille::bridgeDeckY(); break;
-                case 2: { float z = 6960.f; float x = 0, best = 1e9f; for (float xx = 5900.f; xx < 6100.f; xx += 0.5f) { float dd = faille::axisDistance(xx, z); if (dd < best) { best = dd; x = xx; } } pos = vec2(x - 11.f, z); look = P; break; }
+                case 2: case 8: { float z = q->kind == 8 ? 6880.f : 6960.f; float x = 0, best = 1e9f; for (float xx = 5900.f; xx < 6100.f; xx += 0.5f) { float dd = faille::axisDistance(xx, z); if (dd < best) { best = dd; x = xx; } } pos = vec2(x - 11.f, z); look = P; break; }
                 case 3: { const faille::Falls& F = faille::falls(); float am = (F.a0 + F.a1) * 0.5f; pos = F.c - vec2(std::cos(am), std::sin(am)) * 4.f + vec2(5.f, 18.f); look = F.c + vec2(std::cos(am), std::sin(am)) * F.lipD; break; }
                 case 4: { float best = 0; for (float x = P.x - 40.f; x > P.x - 120.f; x -= 1.f) if (g.world.height(x, P.y - 75.f) > faille::TOP - 4.f) { best = x; break; } pos = vec2(best - 4.f, P.y - 75.f); look = P + vec2(10.f, 10.f); break; }
                 case 5: pos = P + vec2(0, 2.f) - dw * 10.f; look = P + dw * 20.f; break;
@@ -3193,6 +3207,22 @@ static std::vector<Step> scenario(const std::string& name) {
         s.push_back({0.1f, [check](Game& g) { g.input.move = vec2(0, 0); vec2 P = faille::pillar(); float dp = length(g.pc().pos.xz() - P);
             check(g.pc().pos.y > faille::TOP - 1.f && dp < 52.f, "walked along the viaduct without falling");
             AGR_LOG("FAILLE walk: hero at %.1f m from the spur centre, y %.1f", dp, g.pc().pos.y); g.requestScreenshot("build/shots/FA8_walk.png"); }, idle, "walked"});
+        // the drone reel (first arrival): one picture in the middle of each of its four shots
+        s.push_back({60.f, [](Game& g) { g.startFailleReel(); },
+                     [check](Game& g, float) {
+                         static int shotTaken = -1;
+                         if (!g.cine.active) return;
+                         int i = g.cine.index;
+                         if (i < (int)g.cine.shots.size() && i > shotTaken && g.cine.waitLoad <= 0 && g.cine.t > g.cine.shots[i].dur * 0.62f) {
+                             shotTaken = i;
+                             g.requestScreenshot("build/shots/FA_reel" + std::to_string(i) + ".png");
+                             vec3 eye, look; float fv;
+                             if (g.cinematicCamera(eye, look, fv)) AGR_LOG("FAILLE reel shot %d: eye (%.0f, %.1f, %.0f) ground %.1f", i, eye.x, eye.y, eye.z, g.world.height(eye.x, eye.z));
+                             if (i == 3) check(true, "drone reel played");
+                         }
+                     }, "reel", [](Game& g) { return !g.cine.active; }});
+        s.push_back({0.5f, [](Game& g) { if (g.cine.active) g.endCinematicShots(true); g.menu = Menu::Chronicles; }, idle, "journal"});
+        s.push_back({0.1f, [](Game& g) { g.requestScreenshot("build/shots/FA_journal.png"); }, idle, "shot"});
         s.push_back({0.5f, [](Game& g) { g.menu = Menu::Map; for (auto& p : g.world.pois) g.discovered.insert(p.id); for (auto& f : g.fog) f = 1; }, idle, "map"});
         s.push_back({0.1f, [](Game& g) { g.requestScreenshot("build/shots/FA9_map.png"); }, idle, "shot"});
         s.push_back({0.1f, [](Game& g) { g.menu = Menu::None; AGR_LOG("FAILLE %d/%d checks -> %s", ok, total, ok == total ? "FAILLE TEST PASSED" : "FAILLE TEST FAILED"); }, idle, "end"});

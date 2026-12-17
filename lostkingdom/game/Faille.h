@@ -26,6 +26,8 @@ inline bool near(float x, float z) { return x > 5520.f && x < 6420.f && z > 5900
 float applyTerrain(float x, float z, float h0);
 // River surface in the gorge (flow = downstream direction * speed 0..1), or -1e9 outside the water.
 float waterSurface(float x, float z, vec2* flow);
+// inside the gorge upstream of its mouth: the coast's sea level must not flood the floor (it lies below 0 m)
+bool blocksSea(float x, float z);
 // 0 outside, 1 on the gorge floor: distance-based, for ambience (river roar) and spawn rules.
 float gorgeFloorAmount(float x, float z);
 // Perpendicular distance to the gorge axis (m), and the arclength along it (m from the head).

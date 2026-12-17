@@ -1012,7 +1012,7 @@ void World::buildPlan() {
                     float a2 = ae + i * TAU / n;
                     vec2 m = p.pos + vec2(std::cos(a2), std::sin(a2)) * R * std::cos(PI / n);
                     bool gateHere = i == 0 || i == n / 2;   // east (i = 0) and west (i = n/2, the angle of aw)
-                    if (gateHere) S(S_GATE, m, -a2 + PI / 2, pi, 0.9f, 0);
+                    if (gateHere) S(S_GATE, m, -a2 + PI / 2, pi, 0.9f, 3);   // desert stone, flat terraces
                     else S(S_CASTLE_WALL, m, -a2 + PI / 2, pi, 2.f * R * std::sin(PI / n) / 10.f, 3);
                 }
                 (void)aw;
@@ -1039,7 +1039,7 @@ void World::buildPlan() {
                 S(S_CASTLE_TOWER, t, a, pi, 1.f, reg == R_SHADOWS ? 1 : (reg == R_FROSTHEIM ? 2 : (reg == R_AMBER || reg == R_CANYON ? 3 : 0)));
                 float a2 = (i + 0.5f) * TAU / n;
                 vec2 m = p.pos + vec2(std::cos(a2), std::sin(a2)) * p.radius * 0.8f * std::cos(PI / n);
-                if (i == 1) S(S_GATE, m, -a2 + PI / 2, pi, 1.f, reg == R_SHADOWS ? 1 : 0);
+                if (i == 1) S(S_GATE, m, -a2 + PI / 2, pi, 1.f, reg == R_SHADOWS ? 1 : (reg == R_AMBER || reg == R_CANYON ? 3 : 0));   // 3.12.0 the gatehouse in the stone of its walls
                 else S(S_CASTLE_WALL, m, -a2 + PI / 2, pi, 2.f * p.radius * 0.8f * std::sin(PI / n) / 10.f, reg == R_SHADOWS ? 1 : (reg == R_FROSTHEIM ? 2 : (reg == R_AMBER || reg == R_CANYON ? 3 : 0)));
             }
             if (p.boss < 0) S(S_KEEP, p.pos + vec2(0, -p.radius * 0.25f), 0, pi, 1.f, reg == R_FROSTHEIM ? 2 : (reg == R_AMBER || reg == R_CANYON ? 3 : 0));
@@ -1699,6 +1699,7 @@ float World::waterLevel(float x, float z, bool* lava, bool* frozen, vec2* flow) 
     if (e < 400) level = SEA_LEVEL;  // sea near the coast
     // swamps of the Shadows region sit at sea level too
     if (level < SEA_LEVEL && regionAt(x, z).w[R_SHADOWS] > 0.5f) level = SEA_LEVEL;
+    if (level == SEA_LEVEL && faille::blocksSea(x, z)) level = -1e9f;   // 3.12.0 the floor of the Faille lies below 0 m: only its river
     float surf; vec2 fl;
     if (riverInfluence(x, z, surf, fl) > 0.f && surf > level) { level = surf; if (flow) *flow = fl; }
     if (faille::near(x, z)) { vec2 ff; float fs = faille::waterSurface(x, z, &ff); if (fs > level) { level = fs; if (flow) *flow = ff; } }   // 3.12.0 the river of the Faille
@@ -2001,7 +2002,17 @@ void World::generateChunkSync(ChunkKey k, int lod, ChunkBuild& out) const {
                 int i = i0 + di * s, j = j0 + dj * s;
                 uint32_t a = j * (N + 1) + i, b = (j + dj) * (N + 1) + (i + di);
                 Vertex va = T.v[a], vb = T.v[b];
-                va.py -= 2.5f; vb.py -= 2.5f;
+                // 3.12.0 deep enough for cliffs: on a 60 m wall the coarse edge of a far chunk cuts metres into the rock
+                // and the sky showed through a fixed 2.5 m skirt. Depth follows the slope along the edge and how far the
+                // true ground strays from the straight coarse edge at a third and two thirds of the segment.
+                float dev = std::fabs(va.py - vb.py);
+                for (int k = 1; k <= 2; k++) {
+                    float f = k / 3.f;
+                    float hx = va.px + (vb.px - va.px) * f, hz = va.pz + (vb.pz - va.pz) * f;
+                    dev = std::max(dev, std::fabs(height(hx, hz) - (va.py + (vb.py - va.py) * f)) * 1.5f);
+                }
+                float sd = 2.5f + std::min(dev, 60.f);
+                va.py -= sd; vb.py -= sd;
                 uint32_t ia = (uint32_t)T.v.size(); T.v.push_back(va);
                 uint32_t ib = (uint32_t)T.v.size(); T.v.push_back(vb);
                 T.tri(a, b, ib); T.tri(a, ib, ia);
@@ -2045,7 +2056,9 @@ void World::generateChunkSync(ChunkKey k, int lod, ChunkBuild& out) const {
                     float cx[4] = {0, 1, 1, 0}, cz[4] = {0, 0, 1, 1};
                     for (int c = 0; c < 4; c++) {
                         int id = ids[c];
-                        float level = lvl[id] > -1e8f ? lvl[id] : lv;
+                        // a corner on another body of water (a stream on the rim above a gorge, a pool below) must not
+                        // stretch the quad into a sheet up the wall (3.12.0)
+                        float level = lvl[id] > -1e8f && std::fabs(lvl[id] - lv) < 1.5f ? lvl[id] : lv;
                         Vertex v{};
                         v.px = x0 + (i + cx[c]) * ws; v.py = level; v.pz = z0 + (j + cz[c]) * ws;
                         v.ny = 127;
@@ -2100,7 +2113,6 @@ void World::generateChunkSync(ChunkKey k, int lod, ChunkBuild& out) const {
                 }
             vec2 foot = F.c + vec2(std::cos(am), std::sin(am)) * F.footD;
             out.emitters.push_back(vec4(foot.x, F.poolY + 0.3f, foot.y, EM_WATERFALL));
-            out.emitters.push_back(vec4(foot.x, F.poolY + 6.f, foot.y, EM_WATERFALL + 0.5f));
         }
     }
     if (lod >= 3) return;  // 3.4.1 very distant chunks: terrain + water only (LOD 2 now keeps buildings and trees: villages and forests on the horizon)

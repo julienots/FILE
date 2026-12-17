@@ -179,6 +179,14 @@ float waterSurface(float x, float z, vec2* flow) {
     return q.surf;
 }
 
+bool blocksSea(float x, float z) {
+    if (!near(x, z)) return false;
+    float s;
+    float d = axisDistance(x, z, &s);
+    if (d > floorHalfWidth(s) + 45.f) return false;   // the plateau and the open land around
+    return s < axis().sMouth - 25.f;
+}
+
 float gorgeFloorAmount(float x, float z) {
     if (!near(x, z)) return 0.f;
     float s;

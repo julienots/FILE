@@ -382,6 +382,9 @@ struct CineShot {
     int herd = 0; float herdSpeed = 1.6f; vec3 herdAt, herdDir{1, 0, 0};   // 3.9.5 mammoths walking (or running) through the shot
     bool meteors = false;              // 3.9.5 fragments of other worlds fall from the breach
     bool riftAgit = false; int fleet = 0;   // 3.10.9 the breach trembles; 1 = the ships come out of it at the start of the shot
+    // 3.12.0 drone shots: sweep `orbit` radians round orbitC (radius and height glide from `from` to `to`), constant speed
+    // (`glide`: only the ends are eased) and the slight float of a drone holding its line
+    float orbit = 0; vec3 orbitC{0, 0, 0}; bool glide = false, drone = false;
 };
 // 1.13.0 two players on the same Wi-Fi (Coop.cpp)
 struct CoopHeroState {
@@ -690,6 +693,7 @@ public:
     bool pendingPrologue = false;
     void startShots(std::vector<CineShot> shots, const std::string& id);
     void startPrologue();
+    void startFailleReel();   // 3.12.0 the drone flight over the Faille du Roi Perdu (first arrival, Chronicles)
     // 2.2.0 personal map pins (up to 6), dust teleport (the hero crumbles to golden dust rising to the sky, then re-forms), quick bag
     std::vector<vec2> mapPins;
     struct TeleFx { bool active = false; int phase = 0; float t = 0; vec3 dest; std::string msg; } tele;

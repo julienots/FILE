@@ -504,10 +504,20 @@ void main() {
             if (bxw > 0.01) side += mix(sampleLayer(2, uvX, xX, xY), sampleLayer(2, rs * uvX * 0.43 + 0.31, rs * xX * 0.43, rs * xY * 0.43), tbs * 0.7) * bxw;
             if (bzw > 0.01) side += mix(sampleLayer(2, uvZ, zX, zY), sampleLayer(2, rs * uvZ * 0.43 + 0.57, rs * zX * 0.43, rs * zY * 0.43), tbs * 0.7) * bzw;
             } else {
-                // 3.12.0 sandstone: the rock texture stretched along the beds (long horizontal grain, not polygonal cracks)
-                vec2 sX = vec2(uvX.x * 0.3, uvX.y * 1.6), sZ = vec2(uvZ.x * 0.3, uvZ.y * 1.6);
-                if (bxw > 0.01) side += sampleLayer(2, sX, xX * vec2(0.3, 1.6), xY * vec2(0.3, 1.6)) * bxw;
-                if (bzw > 0.01) side += sampleLayer(2, sZ, zX * vec2(0.3, 1.6), zY * vec2(0.3, 1.6)) * bzw;
+                // 3.12.0 sandstone: no cracked-rock texture at all (its cells read as paving, even stretched). The mean
+                // colour of the rock layer, a grain drawn out along the beds, fine speckle, dark varnish streaks running
+                // down from the ledges and a shadow line under each ledge.
+                vec3 mean = textureLod(uTerrainTex, vec3(0.5, 0.5, 2.0), 12.0).rgb;
+                float hc = mix(vWorld.x, vWorld.z, bxw);
+                float g1 = texture(uNoiseTex, vec2(hc * 0.031, vWorld.y * 0.38)).r;
+                float g2 = texture(uNoiseTex, vec2(hc * 0.12, vWorld.y * 1.25)).g;
+                float g3 = texture(uNoiseTex, vec2(hc * 0.55, vWorld.y * 0.55) + 0.3).b;
+                float grain = g1 * 0.5 + g2 * 0.32 + g3 * 0.18;
+                float varnish = smoothstep(0.56, 0.74, texture(uNoiseTex, vec2(hc * 0.085, vWorld.y * 0.009 + 0.2)).g);
+                float ly = vWorld.y + 2.0 * (texture(uNoiseTex, vec2(hc * 0.004, 0.37)).r - 0.5);
+                float ledge = smoothstep(0.0, 0.1, fract(ly * 0.47 + 0.15));
+                vec3 c = mean * (0.86 + (grain - 0.5) * 0.7) * (1.0 - 0.26 * varnish) * (0.8 + 0.2 * ledge);
+                side = vec4(c, 0.45 + (grain - 0.5) * 0.8);
             }
         }
         smp[2] = mix(top, side, cliff);
@@ -548,7 +558,7 @@ void main() {
         rgh += layerRough[i] * w;
         hsum += smp[i].a * w;
   #ifndef TERRAIN_SIMPLE
-        tn += (i == 2 ? sampleNrm(i, rockUV, rX, rY) : sampleNrm(i, uv, dX, dY)) * w;
+        tn += (i == 2 ? mix(sampleNrm(i, rockUV, rX, rY), vec3(0.0, 0.0, 1.0), step(0.3, strataK) * 0.85) : sampleNrm(i, uv, dX, dY)) * w;   // 3.12.0 sandstone: barely any of the cracked relief
   #endif
     }
     emis = 0.0;
@@ -977,12 +987,12 @@ void main() {
         float prog = vColor.b;
         vec2 side = normalize(vec2(-Nw.z, Nw.x) + vec2(1e-4));
         float across = dot(vWorld.xz, side);
-        vec2 su = vec2(across * 0.55, (vWorld.y + t * 7.0) * 0.045);
+        vec2 su = vec2(across * 0.085, (vWorld.y + t * 7.0) * 0.011);   // ~10 ropes over the 7 m sheet, stretched down the fall (finer would mip to flat grey)
         float s1 = texture(uNoiseTex, su).r, s2 = texture(uNoiseTex, su * vec2(2.1, 1.6) + vec2(0.37, t * 0.13)).g;
-        float streak = s1 * 0.6 + s2 * 0.4;
+        float streak = clamp((s1 * 0.6 + s2 * 0.4 - 0.5) * 2.4 + 0.5, 0.0, 1.0);   // the fbm sits round 0.5: stretch its contrast
         // white water gathers in ropes (the streaks) with glassy darker water between them; it thickens as it falls
         float rope = smoothstep(0.38, 0.72, streak);
-        float aer = clamp(smoothstep(0.08, 0.9, prog) * (0.35 + 0.65 * rope) + rope * 0.25 * (0.4 + prog), 0.0, 0.95);
+        float aer = clamp(smoothstep(0.05, 0.75, prog) * (0.35 + 0.65 * rope) + rope * 0.3 * (0.4 + prog), 0.0, 0.95);
         vec3 wl = vec3(0.74, 0.79, 0.82) * (amb * 0.85 + sunL * (0.18 + 0.32 * clamp(dot(Nw, S) * 0.5 + 0.5, 0.0, 1.0)));
         float u = vColor.r, edgeD = min(u, 1.0 - u);   // across the sheet: thin ragged sides, never a straight cut
 #ifdef WATER_SIMPLE
@@ -996,10 +1006,11 @@ void main() {
         glass = mix(glass, skyRefl(reflect(-V, Ns)), F);
         glass += sunL * pow(max(dot(Ns, normalize(S + V)), 0.0), 220.0) * 6.0;
         vec3 col = mix(glass, wl, aer);
-        float rag = texture(uNoiseTex, vec2(across * 0.9, (vWorld.y + t * 6.0) * 0.11)).a;
+        float rag = texture(uNoiseTex, vec2(across * 0.13, (vWorld.y + t * 6.0) * 0.03)).a;
         float alpha = clamp(0.55 + aer * 0.45 + F * 0.2, 0.0, 1.0) * smoothstep(0.18, 0.4, rag * 0.7 + streak * 0.3 + 0.08 + aer * 0.12);
         alpha *= smoothstep(0.0, 0.1 + rag * 0.16 + prog * 0.05, edgeD);
 #endif
+        col *= 0.62;   // a vertical sheet sees half the sky and takes the sun at a glance: as bright as the lit sandstone, not more
         col += vec3(uMisc.w) * 0.6;
         col = applyFog(col, vWorld);
         fragColor = vec4(col * uSkyColor.w, alpha);

@@ -1324,7 +1324,13 @@ static void castleTower(MeshBuilder& M, int variant) {
     for (int i = 0; i < 12; i++) { float a = i * TAU / 12; M.box({std::cos(a) * 3.4f, 10.3f, std::sin(a) * 3.4f}, {0.42f, 0.42f, 0.2f}, s, quat::axisAngle({0, 1, 0}, -a + PI / 2)); }
     for (int i = 0; i < 6; i++) { float a = i * TAU / 6 + 0.3f; slit(M, {std::cos(a) * 3.04f, 3.6f + (i % 2) * 2.4f, std::sin(a) * 3.04f}, -a + PI / 2); }
     for (int i = 0; i < 3; i++) { float a = i * 2.2f; M.box({std::cos(a) * 3.02f, 7.2f, std::sin(a) * 3.02f}, {0.22f, 0.45f, 0.12f}, Mat(pal::window * 0.35f, 0.3f).nightGlow(3.f), quat::axisAngle({0, 1, 0}, -a + PI / 2)); }
-    if (variant != 1) {
+    if (variant == 3) {
+        // 3.12.0 desert stronghold: a flat terrace behind the merlons (no pointed roof under this sun), a stair hut, a tall pole
+        M.box({1.5f, 9.95f, -0.6f}, {0.75f, 0.65f, 0.9f}, dk);
+        M.box({1.5f, 10.65f, -0.6f}, {0.85f, 0.06f, 1.0f}, Mat(hexColor(0x5a4030), 0.8f));   // timber lid
+        M.tube({0, 9.3f, 0}, {0, 13.2f, 0}, 0.07f, 0.05f, Mat(hexColor(0x4a3626), 0.8f), 5, false);
+        pennant(M, {0, 13.2f, 0}, Mat(castleCloth(variant), 0.9f));
+    } else if (variant != 1) {
         Mat roof(castleRoof(variant), 0.6f);
         M.lathe({{3.75f, 9.6f}, {3.2f, 10.4f}, {0.01f, 16.f}}, roof, 16);   // roof with eaves
         M.lathe({{0.22f, 16.f}, {0.3f, 16.4f}, {0.01f, 16.8f}}, Mat(pal::gold, 0.3f, 1.f), 8);
@@ -1354,16 +1360,24 @@ static void keep(MeshBuilder& M, int variant) {
         vec3 c{i * 9.f, 0, j * 7.f};
         M.lathe({{2.6f, -1.f}, {2.3f, 1.4f}, {2.2f, 14.6f}, {2.6f, 15.f}, {2.6f, 15.6f}, {0.01f, 15.6f}}, s, 12, c);
         for (int m = 0; m < 8; m++) { float a = m * TAU / 8; M.box(c + vec3(std::cos(a) * 2.45f, 15.9f, std::sin(a) * 2.45f), {0.36f, 0.32f, 0.16f}, s, quat::axisAngle({0, 1, 0}, -a + PI / 2)); }
-        M.lathe({{2.85f, 15.5f}, {2.3f, 16.2f}, {0.01f, 21.f}}, roof, 12, c);
-        pennant(M, c + vec3(0, 21.f, 0), cloth);
+        if (variant == 3) { M.tube(c + vec3(0, 15.6f, 0), c + vec3(0, 18.2f, 0), 0.06f, 0.05f, Mat(hexColor(0x4a3626), 0.8f), 5, false); pennant(M, c + vec3(0, 18.2f, 0), cloth); }   // 3.12.0 flat terraces in the desert
+        else { M.lathe({{2.85f, 15.5f}, {2.3f, 16.2f}, {0.01f, 21.f}}, roof, 12, c); pennant(M, c + vec3(0, 21.f, 0), cloth); }
         for (int m = 0; m < 3; m++) slit(M, c + vec3(i * 1.6f, 4.f + m * 3.5f, j * 1.6f), i * j > 0 ? -PI / 4 : PI / 4);
     }
     // central donjon with a spire
     M.box({0, 15.5f, -1.f}, {3.2f, 3.f, 3.2f}, lt);
     for (int k = 0; k < 4; k++) M.box({(k % 2 ? 1.f : -1.f) * 1.4f, 16.f, -1.f + (k / 2 ? 3.22f : -3.22f)}, {0.25f, 0.6f, 0.05f}, Mat(pal::window * 0.4f).nightGlow(3.f));
+    if (variant == 3) {   // 3.12.0 the desert donjon: a crenellated terrace and the lord's banner
+        for (int m = 0; m < 12; m++) { float sx = (m % 3 - 1) * 2.1f; bool zs = m / 3 < 2; float sg = (m / 3) % 2 ? 1.f : -1.f;
+            vec3 q = zs ? vec3(sx, 18.85f, -1.f + sg * 3.05f) : vec3(sg * 3.05f, 18.85f, -1.f + sx);
+            M.box(q, zs ? vec3(0.5f, 0.35f, 0.18f) : vec3(0.18f, 0.35f, 0.5f), lt); }
+        M.tube({0, 18.5f, -1.f}, {0, 23.5f, -1.f}, 0.08f, 0.06f, Mat(hexColor(0x4a3626), 0.8f), 5, false);
+        pennant(M, {0, 23.5f, -1.f}, cloth);
+    } else {
     M.flat = true; M.cone({0, 18.5f, -1.f}, {0, 26.f, -1.f}, 4.3f, roof, 4); M.flat = false;
     M.lathe({{0.25f, 26.f}, {0.35f, 26.4f}, {0.01f, 26.9f}}, gold, 8, {0, 0, -1.f});
     pennant(M, {0, 26.7f, -1.f}, cloth);
+    }
     // arched door up a flight of steps, a coat of arms above it
     for (int i = 0; i < 4; i++) M.box({0, 0.15f + i * 0.3f, 8.9f - i * 0.45f}, {2.6f - i * 0.15f, 0.15f, 0.3f}, dk);
     M.box({0, 3.f, 7.05f}, {1.7f, 1.9f, 0.1f}, Mat(hexColor(0x3a2818)));
@@ -1399,7 +1413,8 @@ static void gate(MeshBuilder& M, int variant) {
         M.lathe({{1.75f, -1.f}, {1.55f, 1.2f}, {1.5f, 8.6f}, {1.75f, 8.9f}, {1.75f, 9.4f}, {0.01f, 9.4f}}, s, 12, c);
         for (int m = 0; m < 8; m++) { float a = m * TAU / 8; M.box(c + vec3(std::cos(a) * 1.6f, 9.75f, std::sin(a) * 1.6f), {0.3f, 0.35f, 0.14f}, s, quat::axisAngle({0, 1, 0}, -a + PI / 2)); }
         slit(M, c + vec3(0, 5.f, 1.52f), 0.f, 0.7f);
-        if (variant != 1) { M.lathe({{1.95f, 9.3f}, {0.01f, 13.f}}, Mat(castleRoof(variant), 0.6f), 12, c); pennant(M, c + vec3(0, 13.f, 0), cloth); }
+        if (variant == 3) pennant(M, c + vec3(0, 9.4f, 0), cloth);   // 3.12.0 flat in the desert
+        else if (variant != 1) { M.lathe({{1.95f, 9.3f}, {0.01f, 13.f}}, Mat(castleRoof(variant), 0.6f), 12, c); pennant(M, c + vec3(0, 13.f, 0), cloth); }
         // lantern beside the arch
         M.box({sd * 2.05f, 3.2f, 1.45f}, {0.05f, 0.05f, 0.2f}, iron);
         M.box({sd * 2.05f, 2.95f, 1.6f}, {0.1f, 0.15f, 0.1f}, Mat(pal::window, 0.4f).nightGlow(3.f));
