@@ -899,6 +899,7 @@ float ssrLinZ(float z) { float n = uSsr.y, f = uSsr.z; z = z * 2.0 - 1.0; return
 vec4 traceSSR(vec3 P, vec3 R) {
     float stepLen = 0.6;
     vec3 q = P;
+    vec2 lastUV = vec2(-1.0);
     for (int i = 0; i < 22; i++) {
         q += R * stepLen;
         stepLen *= 1.18;
@@ -906,7 +907,14 @@ vec4 traceSSR(vec3 P, vec3 R) {
         if (c.w <= 0.0) break;
         vec3 ndc = c.xyz / c.w;
         vec2 uv = ndc.xy * 0.5 + 0.5;
-        if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) break;
+        if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) {
+            // 3.13.0 the ray leaves the screen: in a gorge or under cliffs what it would meet is the rock seen at the
+            // screen edge, not the sky (white patches on dark water). Keep that colour unless the edge shows sky.
+            if (lastUV.x >= 0.0 && texture(uSceneDepth, lastUV).r < 0.9999)
+                return vec4(texture(uReflTex, lastUV).rgb / max(uSkyColor.w, 1e-3), 0.7);
+            break;
+        }
+        lastUV = uv;
         float sceneZ = ssrLinZ(texture(uSceneDepth, uv).r), rayZ = ssrLinZ(ndc.z * 0.5 + 0.5);
         // 3.12.0 what the pixel sees must stand above the water (the sea floor seen through it is no mirror hit)
         float ys = uCamPos.y + (q.y - uCamPos.y) * (sceneZ / max(rayZ, 1e-3));
