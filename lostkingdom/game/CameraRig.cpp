@@ -35,10 +35,14 @@ CameraRigOut CameraRig::compute(const CameraRigIn& in) {
     // Scenery between the hero and the camera (houses, walls): pull the camera in front of it.
     // The camera snaps in at once (never inside a wall) but backs out slowly once the wall is passed.
     float free = d;
-    if (in.blocked) {
+    // 3.13.0 a rock face (terrain more than 4 m above the line: a cliff, not a hump the lift below handles) stops the
+    // camera like a wall: at the foot of a gorge wall it used to be lifted onto the rim, 60 m up, losing the hero
+    const bool rockWalls = in.ground && in.playing && o.lowK < 0.25f;
+    auto hit = [&](vec3 q) { return (in.blocked && in.blocked(q)) || (rockWalls && in.ground(q.x, q.z) > q.y + 4.f); };
+    if (in.blocked || rockWalls) {
         const float step = 0.4f, start = 0.8f;
         for (float s = start; s <= d; s += step) {
-            if (in.blocked(in.focus + dir * s)) {
+            if (hit(in.focus + dir * s)) {
                 free = std::max(1.6f, s - 0.5f);
                 o.collided = true;
                 break;
@@ -49,7 +53,7 @@ CameraRigOut CameraRig::compute(const CameraRigIn& in) {
     // (over the roof) until the eye is clear, and look down at the hero from there.
     // If tilting is not enough (a tall block of a building), swing around the hero as well: the game then turns
     // its camera yaw gently towards the free side (yawFix), so the controls follow what is on screen.
-    if (o.collided && in.blocked && in.blocked(in.focus + dir * free)) {
+    if (o.collided && hit(in.focus + dir * free)) {
         const float step = 0.4f, start = 0.8f;
         static const float yaws[] = {0.f, 0.5f, -0.5f, 1.f, -1.f, 1.6f, -1.6f, 2.2f, -2.2f};
         bool found = false;
@@ -59,8 +63,8 @@ CameraRigOut CameraRig::compute(const CameraRigIn& in) {
                 vec3 dir2{std::sin(y2) * std::cos(ep2), std::sin(ep2), std::cos(y2) * std::cos(ep2)};
                 float f2 = d;
                 for (float s = start; s <= d; s += step)
-                    if (in.blocked(in.focus + dir2 * s)) { f2 = std::max(1.6f, s - 0.5f); break; }
-                if (!in.blocked(in.focus + dir2 * f2) && f2 >= std::min(d, 6.f)) { dir = dir2; free = f2; o.liftedOverWall = true; o.yawFix = yo; found = true; }
+                    if (hit(in.focus + dir2 * s)) { f2 = std::max(1.6f, s - 0.5f); break; }
+                if (!hit(in.focus + dir2 * f2) && f2 >= std::min(d, 6.f)) { dir = dir2; free = f2; o.liftedOverWall = true; o.yawFix = yo; found = true; }
             }
             if (found) break;
         }

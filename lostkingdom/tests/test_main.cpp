@@ -674,6 +674,10 @@ static void testCameraRig() {
         CameraRigOut a = CameraRig::compute(r);
         CHECK(a.eye.y < 12.f && a.eye.z < 104.f && a.collided, "cliff behind the hero: camera pulled in, not lifted to the rim (eye y %.1f z %.1f)", a.eye.y, a.eye.z);
         CHECK(onScreen(rigProject(a, vec3(100, 0.05f, 100)), 0.95f), "hero framed at the foot of the cliff");
+        r.ground = [](float, float z) { return z > 101.f ? 60.f : 0.f; };   // backed against the wall itself
+        r.pitch = 0.66f; r.dist = 15.5f;
+        a = CameraRig::compute(r);
+        CHECK(a.eye.y < 20.f, "backed against a cliff: the camera swings or tilts, it does not climb to the rim (eye y %.1f, yawFix %.2f)", a.eye.y, a.yawFix);
     }
     // terrain: every pitch x zoom on flat ground, a slope rising behind the camera and rough hills
     std::function<float(float, float)> grounds[3] = {[](float, float) { return 0.f; }, [](float x, float z) { return std::max(0.f, (z - 100.f) * 0.6f) + std::max(0.f, (x - 100.f) * 0.3f); },
