@@ -769,7 +769,7 @@ void Game::drawMenus(float dt) {
             c.dead = false; c.hp = c.maxHp * 0.6f; c.deathT = 0; c.vis.anim.setState(BodyState::Locomotion, 0.1f); c.vis.anim.stopAction(0.05f);
             c.status = Status();
             if (dungeon.active) { c.pos = dungeon.entrance; }
-            else { c.pos = respawnPos; c.pos.y = groundAt(c.pos.x, c.pos.z); }
+            else { c.pos = respawnPos; c.pos.y = standY(respawnPos); }   // 3.13.0 a point set on a viaduct stays on it
             camFocus = c.pos;
             if (bossEnt != NullEntity) { reg.destroyLater(bossEnt); bossEnt = NullEntity; }
             menu = Menu::None; deathT = 0;
@@ -1218,7 +1218,7 @@ void Game::drawMenus(float dt) {
                 int slot = selSlot >= 100 ? selSlot - 100 : 0;
                 for (int s = 0; s < 3; s++) if (equippedSpells[s] == si) equippedSpells[s] = -1;
                 equippedSpells[slot] = si;
-                notify(spells()[si].name + " → emplacement " + std::to_string(slot + 1) + " · " + std::to_string((int)spells()[si].mana) + " mana", elementColor(spells()[si].school), spells()[si].icon);
+                notify(spells()[si].name + " : emplacement " + std::to_string(slot + 1) + " · " + std::to_string((int)spells()[si].mana) + " mana", elementColor(spells()[si].school), spells()[si].icon);
             }
         }
         break;
@@ -1556,8 +1556,10 @@ void Game::drawMenus(float dt) {
         const auto& L = lore();
         int found = 0; for (auto& l : L) found += loreFound.count(l.id) ? 1 : 0;
         u.text("Chroniques · " + std::to_string(found) + "/" + std::to_string(L.size()), c.x, c.y, 22, PALE, F_SERIF);
-        if (u.fancyButton({c.x + c.w * 0.38f - 210, c.y - 8, 210, 42}, "Revoir le prologue", true, "button_dark", 17)) { menu = Menu::None; startPrologue(); }
-        if (loreFound.count("p_faille") && u.fancyButton({c.x + c.w * 0.38f + 20, c.y - 8, 210, 42}, "Revoir la Faille", true, "button_dark", 17)) { menu = Menu::None; startFailleReel(); }   // 3.12.0
+        // 3.13.0 both buttons over the reading page: "Revoir le prologue" used to cover the "Chroniques · n/m" title
+        float rbw = std::min(210.f, (c.w * 0.58f - 10.f) / 2.f);   // (narrow screens: the two still fit over the page)
+        if (u.fancyButton({c.x + c.w * 0.42f, c.y - 8, rbw, 42}, "Revoir le prologue", canReplayCinematic(), "button_dark", 17)) { menu = Menu::None; startPrologue(); }
+        if (loreFound.count("p_faille") && u.fancyButton({c.x + c.w * 0.42f + rbw + 10, c.y - 8, rbw, 42}, "Revoir la Faille", canReplayCinematic(), "button_dark", 17)) { menu = Menu::None; startFailleReel(); }   // 3.12.0
         u.pushClip(list);
         float so = u.scrollArea("lore", list, L.size() * 52.f + 20);
         std::string cat;
@@ -1589,20 +1591,20 @@ void Game::drawMenus(float dt) {
         for (int i = 0; i < 6; i++) u.sprite(i < shards ? "i_collection" : "i_lock", {c.x + i * 62, y + 34, 54, 54}, vec4(1, 1, 1, i < shards ? 1.f : 0.4f));
         y += 110;
         u.text("Gardiens vaincus : " + std::to_string(defeatedBosses.size()) + "/8", c.x, y, 20, PALE, F_BODY); y += 34;
-        for (auto& b : bosses()) { bool d = defeatedBosses.count(b.id) > 0; u.text(std::string(d ? "✓ " : "· ") + (d ? b.name : "???"), c.x + 10, y, 18, d ? rgba(0x9ae08a) : DIM, F_BODY); y += 26; }
+        for (auto& b : bosses()) { bool d = defeatedBosses.count(b.id) > 0; u.text(std::string(d ? "• " : "· ") + (d ? b.name : "???"), c.x + 10, y, 18, d ? rgba(0x9ae08a) : DIM, F_BODY); y += 26; }
         y += 10;
         u.text("Montures", c.x, y, 22, GOLDT, F_SERIF); y += 36;
         for (int i = 0; i < (int)mounts().size(); i++) {
             bool own = std::find(ownedMounts.begin(), ownedMounts.end(), mounts()[i].id) != ownedMounts.end();
             Rect r{c.x, y, colW, 40};
-            u.text(std::string(own ? (activeMount == i ? "★ " : "· ") : "  ") + (own ? mounts()[i].name : "???"), r.x + 10, r.y + 8, 18, own ? (activeMount == i ? GOLDT : PALE) : DIM, F_BODY);
+            u.text(std::string(own ? (activeMount == i ? "» " : "· ") : "  ") + (own ? mounts()[i].name : "???"), r.x + 10, r.y + 8, 18, own ? (activeMount == i ? GOLDT : PALE) : DIM, F_BODY);
             if (own && u.button(r)) { activeMount = i; if (reg.valid(mountEnt) && !riding) { reg.destroyLater(mountEnt); mountEnt = NullEntity; } notify(mounts()[i].name + " sera appelé·e.", vec3(1, 0.9f, 0.7f), "i_mount"); }
             y += 34;
         }
         float x2 = c.x + c.w / 2 + 20;
         y = c.y;
         u.text("Reliques", x2, y, 22, GOLDT, F_SERIF); y += 36;
-        for (auto& d : allItems()) if (d.kind == ItemKind::Relic) { bool f2 = relicsFound.count(d.id) > 0; u.text(std::string(f2 ? "✓ " : "· ") + (f2 ? d.name : "???"), x2 + 10, y, 18, f2 ? PALE : DIM, F_BODY); y += 26; }
+        for (auto& d : allItems()) if (d.kind == ItemKind::Relic) { bool f2 = relicsFound.count(d.id) > 0; u.text(std::string(f2 ? "• " : "· ") + (f2 ? d.name : "???"), x2 + 10, y, 18, f2 ? PALE : DIM, F_BODY); y += 26; }
         y += 14;
         {
             int found = 0; for (auto& l : lore()) found += loreFound.count(l.id) ? 1 : 0;

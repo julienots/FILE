@@ -776,10 +776,13 @@ void Game::updatePlayer(float dt) {
         int pi = world.nearestPoi(c.pos.xz(), 40.f);
         if (pi >= 0 && length(world.pois[pi].pos - c.pos.xz()) < world.pois[pi].radius + 10.f) discover(world.pois[pi].id);
         // 3.12.0 the Faille du Roi Perdu: its story opens when you first look down into it from a rim or a bridge
-        if (!cine.active && !loreFound.count("p_faille") && faille::near(c.pos.x, c.pos.z) && faille::axisDistance(c.pos.x, c.pos.z) < 90.f) {
+        // (3.13.0: not while busy -- a boss fight, a dialog, a menu, a vehicle or a fall: the reel would freeze the hero
+        // mid-air or leave the vehicle running under him; it waits until he is free)
+        bool reelBusy = cine.active || menu != Menu::None || dialog.open || cinematicT > 0 || transitionT >= 0 || bossEnt != NullEntity || endingChoice || driving >= 0 || tele.active || !c.grounded;
+        if (!reelBusy && !loreFound.count("p_faille") && faille::near(c.pos.x, c.pos.z) && faille::axisDistance(c.pos.x, c.pos.z) < 90.f) {
             unlockLore("p_faille");
             toastHint = "La Faille du Roi Perdu : une forteresse sur un éperon, au-dessus du vide. Chronique ajoutée.";
-            if (!autoplay) startFailleReel();   // the first sight of it is a flight over the gorge
+            if (!autoplay || autoplayScenario == "bugs_faille") startFailleReel();   // the first sight of it is a flight over the gorge
         }
         int r = world.regionId(c.pos.x, c.pos.z);
         if (r != lastRegion) {

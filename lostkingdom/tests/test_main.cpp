@@ -22,6 +22,7 @@
 #include <vector>
 #include <fstream>
 #include <iterator>
+#include <sstream>
 
 using namespace agr;
 using namespace lk;
@@ -665,6 +666,15 @@ static void testCameraRig() {
         b = CameraRig::compute(r);
         CHECK(b.dist < 3.f, "camera snaps in front of a wall at once (%.2f)", b.dist);
     }
+    // 3.13.0 at the foot of a 60 m cliff (a wall of the Faille) behind the hero: the camera comes closer, it is not
+    // lifted onto the rim looking straight down past him
+    {
+        CameraRigIn r; r.focus = vec3(100, 1.1f, 100); r.yaw = 0.f; r.pitch = 0.2f; r.dist = 12.f; r.dt = 0.f; r.playing = true;
+        r.ground = [](float, float z) { return z > 104.f ? 60.f : 0.f; };
+        CameraRigOut a = CameraRig::compute(r);
+        CHECK(a.eye.y < 12.f && a.eye.z < 104.f && a.collided, "cliff behind the hero: camera pulled in, not lifted to the rim (eye y %.1f z %.1f)", a.eye.y, a.eye.z);
+        CHECK(onScreen(rigProject(a, vec3(100, 0.05f, 100)), 0.95f), "hero framed at the foot of the cliff");
+    }
     // terrain: every pitch x zoom on flat ground, a slope rising behind the camera and rough hills
     std::function<float(float, float)> grounds[3] = {[](float, float) { return 0.f; }, [](float x, float z) { return std::max(0.f, (z - 100.f) * 0.6f) + std::max(0.f, (x - 100.f) * 0.3f); },
                                                      [](float x, float z) { return 2.5f * std::sin(x * 0.21f) * std::cos(z * 0.17f) + 1.5f * std::sin(x * 0.05f + z * 0.08f); }};
@@ -837,6 +847,46 @@ static void dumpStudio(const char* path) {
     std::printf("studio tables -> %s (%zu enemies, %zu items, %zu npcs)\n", path, enemies().size(), allItems().size(), npcs().size());
 }
 
+// 3.13.0 every character of the game's texts has a glyph in the UI font (a missing one is drawn as "?": the
+// cinematics' "Passer ›" read "Passer ?")
+static void testFontCoverage(const std::string& assets) {
+    std::printf("[Font]\n");
+    std::ifstream f(assets + "/ui/font.txt");
+    CHECK(f.good(), "ui/font.txt readable");
+    std::map<int, std::set<uint32_t>> glyphs;
+    std::string line;
+    while (std::getline(f, line)) { std::istringstream ls(line); std::string tag; int fi; uint32_t cp; if (ls >> tag && tag == "g" && ls >> fi >> cp) glyphs[fi].insert(cp); }
+    CHECK(glyphs.size() == 4, "four font faces (%zu)", glyphs.size());
+    auto decode = [](const std::string& t, std::vector<uint32_t>& out) {
+        for (size_t i = 0; i < t.size();) {
+            unsigned char c = (unsigned char)t[i];
+            int n = c < 0x80 ? 1 : (c >> 5) == 6 ? 2 : (c >> 4) == 14 ? 3 : 4;
+            uint32_t cp = n == 1 ? c : (n == 2 ? (c & 0x1f) : (n == 3 ? (c & 0x0f) : (c & 0x07)));
+            for (int k = 1; k < n && i + k < t.size(); k++) cp = (cp << 6) | ((unsigned char)t[i + k] & 0x3f);
+            out.push_back(cp); i += n;
+        }
+    };
+    std::vector<std::string> texts;
+    for (auto& it : allItems()) { texts.push_back(it.name); texts.push_back(it.desc); }
+    for (auto& n : npcs()) { texts.push_back(n.name); texts.push_back(n.title); for (auto& g : n.greetings) texts.push_back(g); for (auto& l : n.lore) texts.push_back(l); }
+    for (auto& q : quests()) { texts.push_back(q.title); texts.push_back(q.desc); texts.push_back(q.offer); texts.push_back(q.progress); texts.push_back(q.done); for (auto& st : q.steps) texts.push_back(st.desc); }
+    for (auto& l : lore()) { texts.push_back(l.title); texts.push_back(l.text); }
+    for (auto& c : chapters()) { texts.push_back(c.title); texts.push_back(c.summary); }
+    for (auto& e : enemies()) texts.push_back(e.name);
+    for (auto& b : bosses()) texts.push_back(b.name);
+    int missing = 0; std::string first;
+    for (auto& t : texts) {
+        std::vector<uint32_t> cps; decode(t, cps);
+        for (uint32_t cp : cps) {
+            if (cp == '\n' || cp == '\t') continue;
+            bool ok = !glyphs.empty();
+            for (auto& g : glyphs) if (!g.second.count(cp)) ok = false;
+            if (!ok) { if (!missing) first = t.substr(0, 60); missing++; }
+        }
+    }
+    CHECK(missing == 0, "%d characters without a glyph (first in \"%s\")", missing, first.c_str());
+}
+
 int lkRunTests(int argc, char** argv) {
     std::string assets = argc > 1 ? argv[1] : "assets";
     if (const char* sp = getenv("LK_DUMP_STUDIO")) { dumpStudio(sp); return 0; }
@@ -847,6 +897,7 @@ int lkRunTests(int argc, char** argv) {
     testTouchLayout();
     testCameraRig();
     testData();
+    testFontCoverage(assets);
     initPropTemplates();
     World w; w.buildPlan();
     if (const char* mp = getenv("LK_MAPPNG")) {

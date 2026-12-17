@@ -3240,6 +3240,93 @@ static std::vector<Step> scenario(const std::string& name) {
         s.push_back({0.1f, [](Game& g) { g.menu = Menu::None; AGR_LOG("FAILLE %d/%d checks -> %s", ok, total, ok == total ? "FAILLE TEST PASSED" : "FAILLE TEST FAILED"); }, idle, "end"});
         return s;
     }
+    if (name == "bugs_faille") {
+        // 3.13.0 edge cases of the Faille: its reel triggered while falling, saved mid-flight, replayed; the prologue
+        // watched again; Back during a cinematic; falling into the gorge (no damage through the floor, a way out)
+        static int ok = 0, total = 0;
+        static float todBefore = 0; static int weatherBefore = 0;
+        auto check = [](bool c, const char* what) { total++; if (c) ok++; AGR_LOG("BUGS %s: %s", what, c ? "ok" : "FAILED"); };
+        s.push_back({1.f, [](Game& g) { g.newGame(); g.startPlaying(); g.storyFlags.insert("prologue_seen"); g.storyFlags.insert("tutorial_done"); g.toastHint.clear(); g.tutStep = -1; g.level = 30; g.recomputeStats(); ok = total = 0; }, idle, "setup"});
+        // 1. the first sight of the Faille, but in the air (a jump from a ledge): the reel waits until the hero lands
+        s.push_back({0.4f, [](Game& g) { vec2 b = faille::bridge(0).b; vec2 d = normalize(b - faille::bridge(0).a); vec2 p = b + d * 8.f;   // (80 m from the spur: inside the 90 m of the first sight)
+                         teleport(g, p.x, p.y, 0.f); g.pc().pos.y += 6.f; g.pc().grounded = false; g.pc().vel = vec3(0);
+                         g.timeOfDay = todBefore = 10.25f; g.weather = g.weatherNext = weatherBefore = Game::W_RAIN; g.weatherBlend = 1; g.weatherTimer = 999; },
+                     [](Game& g, float) { g.pc().invuln = 1.f; }, "jump"});
+        s.push_back({0.01f, [check](Game& g) { check(!g.cine.active || g.pc().grounded, "no reel while the hero is in the air"); AGR_LOG("BUGS reel %d grounded %d lore %d", (int)g.cine.active, (int)g.pc().grounded, (int)g.loreFound.count("p_faille")); }, idle, "air"});
+        s.push_back({3.f, none, [](Game& g, float) { g.pc().invuln = 1.f; }, "land", [](Game& g) { return g.cine.active; }});
+        s.push_back({0.01f, [check](Game& g) { check(g.cine.active && g.cine.id == "faille" && g.loreFound.count("p_faille"), "reel starts once landed"); }, idle, "started"});
+        // 2. Back during the reel: no pause menu under it
+        s.push_back({1.5f, [check](Game& g) { g.back(); check(g.menu == Menu::None && g.cine.active, "Back during a cinematic opens no menu"); }, idle, "back"});
+        // 3. saved during the reel (autosave, app sent to the background): the game's hour and weather, not the shot's
+        s.push_back({0.5f, [check](Game& g) { AGR_LOG("BUGS reel tod %.2f weather %d", g.timeOfDay, g.weather); g.saveGame(4); }, idle, "save"});
+        s.push_back({0.5f, [check](Game& g) { g.endCinematicShots(true);
+                         check(std::fabs(g.timeOfDay - todBefore) < 0.2f && g.weather == weatherBefore, "hour and weather back after the reel");
+                         g.timeOfDay = 3.f; g.weather = Game::W_CLEAR; g.loadGame(4); g.startPlaying();
+                         AGR_LOG("BUGS loaded tod %.2f weather %d (before %.2f / %d)", g.timeOfDay, g.weather, todBefore, weatherBefore);
+                         check(std::fabs(g.timeOfDay - todBefore) < 0.2f && g.weather == weatherBefore, "a save during the reel keeps the game's hour and weather"); }, idle, "load"});
+        // 3b. saved standing on a viaduct (autosave every 3 min): loaded back on its deck, not in the river 65 m below;
+        // the same for a respawn point set there and "Je suis bloqué" (a dust teleport back to it)
+        s.push_back({1.f, [](Game& g) { vec2 bw = faille::bridge(0).b, ba = faille::bridge(0).a; vec2 p = (bw + ba) * 0.5f; teleport(g, p.x, p.y, 0.f); g.pc().pos.y = faille::bridgeDeckY(); g.camFocus = g.pc().pos; },
+                     [](Game& g, float) { g.pc().invuln = 1.f; }, "on deck"});
+        s.push_back({0.5f, [check](Game& g) { check(std::fabs(g.pc().pos.y - faille::bridgeDeckY()) < 0.6f, "standing on the viaduct before saving");
+                         g.respawnPos = g.pc().pos; g.saveGame(4); g.loadGame(4); g.startPlaying();
+                         AGR_LOG("BUGS deck load: hero y %.2f deck %.2f", g.pc().pos.y, faille::bridgeDeckY());
+                         check(std::fabs(g.pc().pos.y - faille::bridgeDeckY()) < 0.6f, "loaded back on the viaduct deck");
+                         vec3 r = g.respawnPos; g.pc().pos = r + vec3(0, 0, -40.f); g.pc().pos.y = g.world.groundHeight(r.x, r.z - 40.f); g.startDustTeleport(g.respawnPos, "test"); },
+                     [](Game& g, float) { g.pc().invuln = 1.f; }, "deck load"});
+        s.push_back({5.f, none, [](Game& g, float) { g.pc().invuln = 1.f; }, "unstuck", [](Game& g) { return !g.tele.active; }});
+        s.push_back({0.6f, [check](Game& g) { AGR_LOG("BUGS deck teleport: hero y %.2f deck %.2f", g.pc().pos.y, faille::bridgeDeckY());
+                         check(!g.tele.active && std::fabs(g.pc().pos.y - faille::bridgeDeckY()) < 0.6f, "dust teleport back onto the viaduct deck"); }, idle, "unstuck end"});
+        // 4. the prologue watched again from the Chronicles: the clock, the weather and the tutorial stay as they were
+        s.push_back({1.f, [](Game& g) { g.timeOfDay = todBefore = 14.f; g.weather = g.weatherNext = weatherBefore = Game::W_CLOUDY; g.startPrologue(); }, idle, "prologue"});
+        s.push_back({0.5f, [check](Game& g) { g.endCinematicShots(true);
+                         check(std::fabs(g.timeOfDay - todBefore) < 0.2f && g.weather == weatherBefore && g.tutStep < 0, "prologue replay keeps the hour, weather and tutorial"); }, idle, "prologue end"});
+        // 5. a fall from the west rim into the gorge (far from the bridges): the hero lands on the floor or in the river,
+        // never under the ground, and a walk or a swim leads back up (no trap)
+        static vec2 fallFrom;
+        s.push_back({8.f, [](Game& g) {
+                         float z = 7060.f, cx = 0, best = 1e9f;
+                         for (float xx = 5850.f; xx < 6100.f; xx += 0.5f) { float dd = faille::axisDistance(xx, z); if (dd < best) { best = dd; cx = xx; } }
+                         float x = cx; while (x > cx - 80.f && g.world.height(x, z) < faille::TOP - 12.f) x -= 0.5f;   // the rim
+                         fallFrom = vec2(x - 1.f, z);
+                         teleport(g, x - 1.f, z, PI / 2); g.pc().yaw = PI / 2; g.camYaw = g.pc().yaw + PI; g.pc().hp = g.pc().maxHp; g.pc().invuln = 0; g.timeOfDay = 12.f; },
+                     [](Game& g, float) { g.input.move = vec2(0.f, 1.f); g.camIdleT = 0; if (g.pc().pos.y < faille::TOP - 20.f) g.input.move = vec2(0, 0); }, "fall"});
+        s.push_back({0.1f, [check](Game& g) { g.input.move = vec2(0, 0); Character& c = g.pc();
+                         float gy = g.world.groundHeight(c.pos.x, c.pos.z);
+                         AGR_LOG("BUGS fall: hero (%.1f, %.2f, %.1f) ground %.2f water %.2f hp %.0f/%.0f dead %d swim %d", c.pos.x, c.pos.y, c.pos.z, gy, g.world.waterLevel(c.pos.x, c.pos.z), c.hp, c.maxHp, (int)c.dead, (int)c.swimming);
+                         check(std::isfinite(c.pos.y) && c.pos.y > gy - 0.3f && c.pos.y < faille::TOP - 20.f, "fell to the gorge floor, not through it");
+                         g.requestScreenshot("build/shots/BUGS_gorge_floor.png");
+                         // a way out: 2 m grid over the zone; walkable where the slope is gentle enough (normal y >= 0.5, as in
+                         // physicsStep) or in water deep enough to swim; reach the rim or the bridges' ends
+                         const float S = 2.f, X0 = 5530.f, Z0 = 5910.f; const int NX = 440, NZ = 865;
+                         std::vector<float> h(NX * NZ); std::vector<uint8_t> swim(NX * NZ), seen(NX * NZ, 0);
+                         for (int j = 0; j < NZ; j++) for (int i = 0; i < NX; i++) { float x = X0 + i * S, z = Z0 + j * S; h[j * NX + i] = g.world.height(x, z); float wl = g.world.waterLevel(x, z); swim[j * NX + i] = wl > h[j * NX + i] + 1.3f; }
+                         int si = (int)((c.pos.x - X0) / S), sj = (int)((c.pos.z - Z0) / S);
+                         std::vector<int> q; q.push_back(sj * NX + si); seen[q[0]] = 1; bool out = false; vec2 exitAt;
+                         for (size_t k = 0; k < q.size() && !out; k++) {
+                             int i = q[k] % NX, j = q[k] / NX;
+                             if (h[q[k]] > faille::TOP - 8.f || i == 0 || j == 0 || i == NX - 1 || j == NZ - 1) { out = true; exitAt = vec2(X0 + i * S, Z0 + j * S); break; }
+                             const int di[4] = {1, -1, 0, 0}, dj[4] = {0, 0, 1, -1};
+                             for (int d = 0; d < 4; d++) { int a = i + di[d], b = j + dj[d]; if (a < 0 || b < 0 || a >= NX || b >= NZ) continue; int n = b * NX + a; if (seen[n]) continue;
+                                 bool ok2 = (swim[n] && swim[q[k]]) || std::fabs(h[n] - h[q[k]]) < S * 1.7f; if (ok2) { seen[n] = 1; q.push_back(n); } }
+                         }
+                         AGR_LOG("BUGS gorge exit: %s (%zu cells explored) at (%.0f, %.0f)", out ? "found" : "NONE", q.size(), exitAt.x, exitAt.y);
+                         check(out, "a way out of the gorge on foot or swimming"); }, idle, "landed"});
+        // the camera at the foot of the wall: close behind the hero, not lifted onto the rim 60 m up
+        s.push_back({2.f, none, [](Game& g, float) { g.camIdleT = 0; g.pc().invuln = 1.f; }, "settle"});
+        s.push_back({0.1f, [check](Game& g) { vec3 e = g.cam.pos, h = g.pc().pos;
+                         AGR_LOG("BUGS gorge camera: eye (%.1f, %.1f, %.1f) hero (%.1f, %.1f, %.1f) dist %.1f", e.x, e.y, e.z, h.x, h.y, h.z, length(e - h));
+                         check(e.y < h.y + 14.f && length(e - h) < 25.f, "camera stays by the hero at the foot of the gorge wall");
+                         g.requestScreenshot("build/shots/BUGS_gorge_camera.png"); }, idle, "camera"});
+        // 6. the reel asked for from a dungeon (the Chronicles are open there too): it must not play in the dark
+        s.push_back({2.5f, [](Game& g) { g.enterDungeon(0); }, [](Game& g, float) { g.pc().invuln = 1.f; }, "dungeon"});
+        s.push_back({0.5f, [](Game& g) { g.menu = Menu::Chronicles; }, idle, "chron"});
+        s.push_back({0.1f, [](Game& g) { g.requestScreenshot("build/shots/BUGS_chronicles_dungeon.png"); }, idle, "shot"});
+        s.push_back({6.f, [](Game& g) { g.menu = Menu::None; if (g.canReplayCinematic()) g.startFailleReel(); }, idle, "replay"});
+        s.push_back({0.1f, [check](Game& g) { g.requestScreenshot("build/shots/BUGS_reel_dungeon.png"); check(!g.cine.active && g.dungeon.active, "no reel inside a dungeon"); if (g.cine.active) g.endCinematicShots(true); }, idle, "shot"});
+        s.push_back({0.1f, [](Game& g) { AGR_LOG("BUGS %d/%d checks -> %s", ok, total, ok == total ? "BUGS TEST PASSED" : "BUGS TEST FAILED"); }, idle, "end"});
+        return s;
+    }
     if (name == "canyons") {
         // 3.3.0 the Scarlet Canyons: Roc-Écarlate, the Citadel of the Cliffs, a gorge with its needles, the world map
         struct V { const char* poi; float dx, dz, hour, pitch, dist; const char* shot; };

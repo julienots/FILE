@@ -694,6 +694,12 @@ public:
     void startShots(std::vector<CineShot> shots, const std::string& id);
     void startPrologue();
     void startFailleReel();   // 3.12.0 the drone flight over the Faille du Roi Perdu (first arrival, Chronicles)
+    // 3.13.0 the Chronicles / Objectives "Revoir" buttons: not from a dungeon (the reel flew over the open world lit
+    // as a cave, without its far relief), a boss fight, a vehicle or a teleport
+    bool canReplayCinematic() const;
+    // 3.13.0 where a hero put back at p stands: the ground, or a deck that is not the ground (a viaduct of the Faille,
+    // a floating island) when p was on it -- a load, a respawn or a dust teleport no longer drops him under it
+    float standY(vec3 p) const;
     // 2.2.0 personal map pins (up to 6), dust teleport (the hero crumbles to golden dust rising to the sky, then re-forms), quick bag
     std::vector<vec2> mapPins;
     struct TeleFx { bool active = false; int phase = 0; float t = 0; vec3 dest; std::string msg; } tele;

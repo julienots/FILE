@@ -107,7 +107,7 @@ struct ChunkKey {
     int x, z;
     bool operator==(const ChunkKey& o) const { return x == o.x && z == o.z; }
 };
-struct ChunkKeyHash { size_t operator()(const ChunkKey& k) const { return (size_t)(k.x * 73856093) ^ (size_t)(k.z * 19349663); } };
+struct ChunkKeyHash { size_t operator()(const ChunkKey& k) const { return (size_t)((uint32_t)k.x * 73856093u) ^ (size_t)((uint32_t)k.z * 19349663u); } };   // 3.13.0 unsigned: the signed product overflowed (UB) past chunk 29
 
 // CPU-side chunk data produced by worker threads.
 struct ChunkBuild {

@@ -329,7 +329,7 @@ float Game::drawStoryPanel(Rect r) {
         float th = u.textHeight(sum, 15, F_BODY, r.w - 120);
         u.text(sum, r.x, y + 24, 15, DIM, F_BODY, A_LEFT, r.w - 120);
         std::string cid = ch.id == "ending" ? (storyFlags.count("ending_seal") ? "ending_seal" : "ending_break") : ch.id;
-        if (u.fancyButton({r.x + r.w - 104, y - 2, 100, 34}, "Revoir", true, "button_dark", 15)) { menu = Menu::None; replayingChapter = true; startChapter(cid); }
+        if (u.fancyButton({r.x + r.w - 104, y - 2, 100, 34}, "Revoir", canReplayCinematic(), "button_dark", 15)) { menu = Menu::None; replayingChapter = true; startChapter(cid); }
         y += 30 + th + 10;
     }
     return y - r.y;

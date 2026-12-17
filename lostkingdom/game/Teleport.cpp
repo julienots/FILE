@@ -61,7 +61,7 @@ void Game::updateTeleportFx(float dt) {
         }
         if (tele.t >= TELE_OUT) {
             // gone: move, stream the destination behind the loading screen, then re-form
-            c.pos = tele.dest; c.pos.y = groundAt(tele.dest.x, tele.dest.z) + 0.05f; c.vel = vec3(0);
+            c.pos = tele.dest; c.pos.y = standY(tele.dest) + 0.05f;   // 3.13.0 (standY: the viaducts of the Faille) c.vel = vec3(0);
             camFocus = c.pos;
             loadGate = true; loadGateT = 0; loadGateReady = 0; loadGateFade = 0;
             tele.phase = 1; tele.t = 0;

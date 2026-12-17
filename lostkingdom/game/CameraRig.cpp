@@ -65,6 +65,25 @@ CameraRigOut CameraRig::compute(const CameraRigIn& in) {
             if (found) break;
         }
     }
+    // 3.13.0 a cliff behind the hero (the foot of a gorge wall): lifting the eye over it put the camera on the rim,
+    // 60 m up, looking straight down past the hero. When the lift needed is that of a wall, not of a hump, the
+    // camera comes closer along its line instead, to the farthest point that needs no more than a small lift.
+    if (in.ground && in.playing && o.lowK < 0.25f) {   // (not in the low "sky" view: it frames the hero from far below)
+        auto needLift = [&](float dd) {
+            vec3 e = in.focus + dir * dd;
+            float want = std::max(e.y, in.ground(e.x, e.z) + minClearance(p, dd));
+            for (int i = 2; i <= 5; i++) {
+                float t = i / 6.f;
+                vec3 q = lerp(in.focus, vec3(e.x, want, e.z), t);
+                float g = in.ground(q.x, q.z) + 0.5f;
+                if (q.y < g) want = std::max(want, in.focus.y + (g - in.focus.y) / t);
+            }
+            return want - e.y;
+        };
+        if (needLift(free) > 6.f)
+            for (float s = free - 0.5f; s >= 3.f; s -= 0.5f)
+                if (needLift(s) <= 2.f) { free = s; o.collided = true; break; }
+    }
     if (in.dt > 0 && in.prevCollisionDist > 0 && free > in.prevCollisionDist)
         free = std::min(free, in.prevCollisionDist + (free - in.prevCollisionDist) * (1.f - std::exp(-2.5f * in.smooth * in.dt)));
     o.collisionDist = free;

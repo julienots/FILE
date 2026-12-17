@@ -467,7 +467,7 @@ void Game::openDialog(Entity ent) {
         const QuestDef& q = quests()[qi];
         if (q.giver != n.id || questActive(q.id) || questsDone.count(q.id)) continue;
         if (!q.requires_.empty() && !questsDone.count(q.requires_)) continue;
-        dialog.choices.push_back({std::string(q.type == QuestType::Main ? "★ " : (q.type == QuestType::Hunt ? "⚔ Contrat : " : "! ")) + q.title, "offer:" + q.id});
+        dialog.choices.push_back({std::string(q.type == QuestType::Main ? "» " : (q.type == QuestType::Hunt ? "Contrat : " : "! ")) + q.title, "offer:" + q.id});
     }
     // services
     if (!n.shop.empty()) dialog.choices.push_back({"Commerce", "shop"});
@@ -649,7 +649,13 @@ bool Game::saveGame(int slot) {
     o << "gameopts " << gameOpts.difficulty << " " << (int)gameOpts.events << " " << (int)gameOpts.prologue << "\n";   // 2.6.0
     o << "treasure " << invCap << " " << shards << " " << phoenixDay << "\n";   // 3.2.0
     o << "vunlock"; for (const std::string& v : vehiclesUnlocked) o << " " << v; o << "\n";   // 3.4.0
-    o << "prog " << level << " " << xp << " " << gold << " " << skillPoints << " " << gameTime << " " << timeOfDay << " " << day << " " << playSeconds << "\n";
+    // 3.13.0 a save during a cinematic (autosave, the app sent to the background) keeps the hour and the weather of the
+    // game, not those staged for the shot (the reel of the Faille at 17:30 in clear sky, the prologue's storm)
+    bool firstPrologue = cine.active && cine.id == "prologue" && !storyFlags.count("prologue_seen");
+    float saveTod = cine.active ? (firstPrologue ? 7.5f : cine.savedTod) : timeOfDay;
+    int saveWeather = cine.active ? (firstPrologue ? (int)W_CLEAR : cine.savedWeather) : weather;
+    float saveWeatherT = cine.active ? 120.f : weatherTimer;
+    o << "prog " << level << " " << xp << " " << gold << " " << skillPoints << " " << gameTime << " " << saveTod << " " << day << " " << playSeconds << "\n";
     for (auto& s : inventory) o << "inv " << s.id << " " << s.count << " " << (int)s.rarity << " " << s.level << "\n";
     for (int i = 0; i < SL_COUNT; i++) if (!equipment[i].id.empty()) o << "eq " << i << " " << equipment[i].id << " " << (int)equipment[i].rarity << " " << equipment[i].level << "\n";
     if (!dye.empty()) o << "dye " << dye << "\n";
@@ -683,7 +689,7 @@ bool Game::saveGame(int slot) {
     // run-length encoded discovery map
     for (size_t i = 0; i < fog.size();) { uint8_t v = fog[i]; size_t j = i; while (j < fog.size() && fog[j] == v && j - i < 9999) j++; o << (v ? 1 : 0) << ":" << (j - i) << ","; i = j; }
     o << "\n";
-    o << "weather " << weather << " " << weatherTimer << "\n";
+    o << "weather " << saveWeather << " " << saveWeatherT << "\n";
     o << "end\n";
     bool ok = platform::writeFileAtomic(slotPath(slot), o.str());
     if (!ok) AGR_ERR("save failed (slot %d)", slot);
@@ -804,7 +810,7 @@ bool Game::loadGame(int slot) {
         for (const char* t : {"tool_pickaxe", "tool_woodaxe", "tool_shovel"}) if (!countItem(t)) addItem(t, 1, Rarity::Count, false);
         storyFlags.insert("tools_251");
     }
-    pos.y = world.groundHeight(pos.x, pos.z);
+    pos.y = standY(pos);   // 3.13.0 saved on a viaduct of the Faille or a floating island: back on it, not 65 m below
     spawnPlayer(pos);
     Character& c = pc();
     c.yaw = yaw;
