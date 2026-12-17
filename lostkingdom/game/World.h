@@ -81,6 +81,7 @@ struct Collider {
     float top = 4.f;               // height above base (for jumping onto low things)
     float base = 0;
     uint8_t climb = 0;             // 1 = can be vaulted / climbed
+    uint8_t plant = 0;             // 3.13.0 1 = a tree or plant: the camera passes through it (the see-through dither hides it)
 };
 
 // A building or structure placed by the world plan (settlements, castles, ruins...).

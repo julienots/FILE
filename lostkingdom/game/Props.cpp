@@ -95,7 +95,7 @@ static void clump(MeshBuilder& m, vec3 c, vec3 r, vec3 col, float wind, uint32_t
     // the volume and reaching out of it, each turned at random around its own axis. They make the silhouette and the
     // gaps where the sky shows; the core volume behind them is darker (the shade inside a real crown).
     float avgR = (r.x + r.y + r.z) / 3.f;
-    int cards = gLiteBuild ? (int)clampf(4.f + (r.x + r.z) * 2.f, 5.f, 10.f) : (int)clampf(10.f + (r.x + r.z) * 9.f, 16.f, 40.f);
+    int cards = gLiteBuild ? (int)clampf(4.f + (r.x + r.z) * 2.f, 5.f, 10.f) : (int)clampf(8.f + (r.x + r.z) * 7.f, 12.f, 30.f);
     int kind = avgR < 0.9f ? 1 : 0;   // small clumps (birch, bushes): the small round leaves
     for (int k = 0; k < cards; k++) {
         vec3 u = rng.onSphere();
@@ -104,7 +104,7 @@ static void clump(MeshBuilder& m, vec3 c, vec3 r, vec3 col, float wind, uint32_t
         vec3 n = normalize(normalize(vec3(u.x / r.x, u.y / r.y, u.z / r.z)) + vec3(0, 0.3f, 0));
         vec3 d = normalize(u + rng.onSphere() * 0.45f + vec3(0, 0.2f, 0));
         vec3 sd = normalize(cross(d, rng.onSphere()));
-        float L = avgR * rng.range(0.75f, 1.05f) * (gLiteBuild ? 1.35f : 1.f);
+        float L = avgR * rng.range(0.85f, 1.15f) * (gLiteBuild ? 1.35f : 1.f);
         vec3 b0 = c + u * r * rng.range(0.5f, 0.78f) * lump(u) - d * L * 0.1f;
         vec3 lc = col * rng.range(0.82f, 1.22f) * (0.82f + 0.32f * clampf(u.y * 0.5f + 0.5f, 0.f, 1.f));   // sunlit on top
         lc = lerp(lc, vec3(lc.x * 1.1f, lc.y * 1.08f, lc.z * 0.8f), rng.f() * 0.4f);  // sun-warmed leaves
@@ -191,7 +191,7 @@ static void pineTier(MeshBuilder& F, float y, float r, float rise, int pts, vec3
     if (snowCap) return;
     for (int i = 0; i < n; i++) {
         bool tip = (i & 1) == 0;
-        if (!mid && !tip) continue;
+        if (!tip) continue;   // 3.13.0 sprays on the bough tips only (memory: forests stamp thousands of tiers)
         vec3 root{rim[i].x * 0.12f, y + rise * 0.55f, rim[i].z * 0.12f};
         vec3 d = rim[i] * (tip ? 1.12f : 0.95f) - root; float L = length(d); d = d / std::max(L, 1e-4f);
         vec3 sd = normalize(cross(d, vec3(0, 1, 0)));
@@ -761,7 +761,7 @@ static void buildProp(PropKind k, int var, PropTemplate& t) {
                 vec3 d{std::cos(a), 0, std::sin(a)}, sd{-d.z, 0, d.x};
                 float len = rng.range(1.8f, 2.4f) * (s2 == 2 ? 0.75f : 1.f);
                 bool young = i == 0;   // the newest leaf stands up, still rolled
-                const int SEG = gLiteBuild ? 4 : 8;
+                const int SEG = gLiteBuild ? 3 : 6;
                 vec3 c0 = hexColor(0x285e24), c1 = hexColor(0x4c8834), rib = hexColor(0x8ea45c);
                 std::vector<uint32_t> L, M, R;
                 vec3 P = tp;
@@ -796,7 +796,7 @@ static void buildProp(PropKind k, int var, PropTemplate& t) {
                 S.tube(tp, bs, 0.05f, 0.045f, Mat(hexColor(0x5a7a34), 0.8f), 6, false);
                 for (int i = 0; i < 6; i++) {
                     float a = i * 1.05f; vec3 c = bs + vec3(std::cos(a) * 0.12f, -0.12f - i * 0.09f, std::sin(a) * 0.12f);
-                    for (int f = 0; f < 5; f++) { float fa = f * TAU / 5 + i; vec3 fd{std::cos(fa), 0.6f, std::sin(fa)}; S.tube(c, c + normalize(fd) * 0.22f, 0.035f, 0.025f, Mat(hexColor(0x9bb83c), 0.6f), 5, true); }
+                    for (int f = 0; f < 3; f++) { float fa = f * TAU / 3 + i; vec3 fd{std::cos(fa), 0.6f, std::sin(fa)}; S.tube(c, c + normalize(fd) * 0.22f, 0.04f, 0.028f, Mat(hexColor(0x9bb83c), 0.6f), 4, false); }
                 }
                 S.ellipsoid(bs + vec3(0, -0.85f, 0), vec3(0.09f, 0.18f, 0.09f), Mat(hexColor(0x6a2a4a), 0.6f), 8, 5);
             }
@@ -1113,7 +1113,7 @@ void stampProp(ChunkBuild& out, PropKind k, int var, vec3 pos, float rotY_, floa
     if (!t.solid.v.empty()) appendXf(out.props, t.solid, m, tint);
     if (!t.foliage.v.empty()) appendXf(out.foliage, t.foliage, m, tint);
     if (collide && t.radius > 0) {
-        Collider c; c.c = pos.xz(); c.r = t.radius * scale; c.top = t.height * scale; c.base = pos.y;
+        Collider c; c.c = pos.xz(); c.r = t.radius * scale; c.top = t.height * scale; c.base = pos.y; c.plant = t.foliage.v.empty() ? 0 : 1;
         out.colliders.push_back(c);
     }
 }

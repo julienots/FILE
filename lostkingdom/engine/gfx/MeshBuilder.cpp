@@ -245,7 +245,7 @@ static float rockNoise3(vec3 p, uint32_t seed) {
 }
 
 void MeshBuilder::rock(vec3 c, vec3 rad, const Mat& m, uint32_t seed, int detail) {
-    const int seg = 11 + detail * 3, rings = 7 + detail * 2;
+    const int seg = 10 + detail * 3, rings = 6 + detail * 2;
     Rng rng(seed ^ 0x5bd1e995u);
     // fracture planes, mostly steep (split faces) with one flattish top now and then
     int np = 3 + (int)(rng.f() * 3.f);

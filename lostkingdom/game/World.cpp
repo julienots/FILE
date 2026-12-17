@@ -3174,7 +3174,7 @@ bool World::cameraBlocked(vec3 p, float margin) const {
             if (it == chunks.end() || !it->second->ready) continue;
             for (const Collider& c : it->second->colliders) {
                 if (c.hx <= 0) {   // 3.12.0 round towers, silos, big trunks: the camera went through them
-                    if (c.r < 1.6f || c.top < 2.5f) continue;
+                    if (c.r < 1.6f || c.top < 2.5f || c.plant) continue;   // 3.13.0 giant jungle trunks: see-through, not a wall
                     if (p.y < c.base - 0.5f || p.y > c.base + c.top + margin) continue;
                     if (length(p.xz() - c.c) < c.r + margin + 0.6f) return true;   // (+0.6: the 1 m near plane must not cut the wall)
                     continue;

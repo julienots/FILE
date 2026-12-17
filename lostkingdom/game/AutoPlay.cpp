@@ -3177,8 +3177,10 @@ static std::vector<Step> scenario(const std::string& name) {
         static const V views[] = {{0, 17.2f, 0.16f, 15.f, "FA0_rim_west"}, {1, 16.f, 0.1f, 9.f, "FA1_bridge"}, {2, 12.5f, 0.06f, 7.f, "FA2_river"},
                                   {3, 12.f, 0.12f, 9.f, "FA3_falls"}, {4, 16.5f, 0.3f, 16.f, "FA4_overlook"}, {5, 10.5f, 0.32f, 13.f, "FA5_courtyard"},
                                   {6, 19.1f, 0.12f, 11.f, "FA6_dusk_bridge"}, {7, 13.f, -0.05f, 6.f, "FA7_under_bridge"}, {8, 12.5f, 0.06f, 7.f, "FA10_gorge_mid"}};
+        const char* onlyView = getenv("LK_FAILLE_VIEW");   // 3.13.0 look-dev: only these view kinds (e.g. "7"), then stop
         for (const V& v : views) {
             const V* q = &v;
+            if (onlyView && !strchr(onlyView, '0' + v.kind)) continue;
             s.push_back({7.f, [q](Game& g) {
                 vec2 P = faille::pillar(), bw = faille::bridge(0).b, ba = faille::bridge(0).a;
                 vec2 dw = normalize(bw - ba);   // pointing west
@@ -3213,6 +3215,7 @@ static std::vector<Step> scenario(const std::string& name) {
                     }
                 } }, idle, "shot"});
         }
+        if (onlyView) return s;
         // walk along the deck toward the fortress: the hero must stay on it (parapets, deck physics)
         s.push_back({3.5f, [](Game& g) { vec2 bw = faille::bridge(0).b, ba = faille::bridge(0).a; vec2 p = (bw + ba) * 0.5f + normalize(bw - ba) * 12.f; teleport(g, p.x, p.y, 0.f); g.pc().pos.y = faille::bridgeDeckY(); vec2 d = ba - bw; g.pc().yaw = std::atan2(d.x, d.y); g.camYaw = g.pc().yaw + PI; },
                      [](Game& g, float) { g.input.move = vec2(0.f, 1.f); g.camIdleT = 0; }, "walk"});

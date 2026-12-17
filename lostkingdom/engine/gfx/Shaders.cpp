@@ -900,6 +900,7 @@ vec4 traceSSR(vec3 P, vec3 R) {
     float stepLen = 0.6;
     vec3 q = P;
     vec2 lastUV = vec2(-1.0);
+    bool lastBehind = false;
     for (int i = 0; i < 22; i++) {
         q += R * stepLen;
         stepLen *= 1.18;
@@ -916,6 +917,7 @@ vec4 traceSSR(vec3 P, vec3 R) {
         }
         lastUV = uv;
         float sceneZ = ssrLinZ(texture(uSceneDepth, uv).r), rayZ = ssrLinZ(ndc.z * 0.5 + 0.5);
+        lastBehind = rayZ > sceneZ + 0.05;
         // 3.12.0 what the pixel sees must stand above the water (the sea floor seen through it is no mirror hit)
         float ys = uCamPos.y + (q.y - uCamPos.y) * (sceneZ / max(rayZ, 1e-3));
         if (rayZ > sceneZ + 0.05 && rayZ - sceneZ < max(1.2, stepLen * 2.0) && ys > P.y - 0.3) {
@@ -937,6 +939,10 @@ vec4 traceSSR(vec3 P, vec3 R) {
             return vec4(texture(uReflTex, ub).rgb / max(uSkyColor.w, 1e-3), conf);
         }
     }
+    // 3.13.0 the march ended behind solid scenery (it slipped past a wall thinner than the test): that scenery is what the
+    // ray meets, not the sky
+    if (lastBehind && lastUV.x >= 0.0 && texture(uSceneDepth, lastUV).r < 0.9999)
+        return vec4(texture(uReflTex, lastUV).rgb / max(uSkyColor.w, 1e-3), 0.6);
     return vec4(0.0);
 }
 
