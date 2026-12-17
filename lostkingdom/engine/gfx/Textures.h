@@ -21,7 +21,9 @@ float tileWorley(float x, float y, int period, uint32_t seed, float* secondDist 
 ImageRGBA noiseTexture(int size);
 // 8 terrain layers: albedo (rgb) + height (a), and tangent space normals.
 void terrainLayers(int size, std::vector<std::vector<uint8_t>>& albedo, std::vector<std::vector<uint8_t>>& normals);
-ImageRGBA particleAtlas(int cell);  // 4x4 grid of particle shapes
+ImageRGBA particleAtlas(int cell);
+// 3.13.0 2x2 leaf sprays cut out by alpha: r leaf tone, g shade (midrib, edges), b twig, a coverage.
+ImageRGBA leafAtlas(int cell);  // 4x4 grid of particle shapes
 }  // namespace texgen
 
 }  // namespace agr

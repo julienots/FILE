@@ -197,7 +197,13 @@ void main() {
     vUV = vec2(aMat.x * 255.0 + aMat.y * 65280.0, aMat.z * 255.0 + aMat.w * 65280.0) / 65535.0;
 #endif
     vSkin = aSkin / 255.0;
+#ifdef WIND
+    // 3.13.0 thin two-sided blades and leaf sprays shadowed themselves in stripes at grazing sun: the shadow lookup
+    // starts a few centimetres towards the sun
+    vShadow = uShadowMat * vec4(wp + uSunDir.xyz * 0.07, 1.0);
+#else
     vShadow = uShadowMat * vec4(wp, 1.0);
+#endif
     gl_Position = uViewProj * vec4(wp, 1.0);
 }
 )";
@@ -352,6 +358,9 @@ uniform vec4 uDissolveColor;
 in vec2 vUV;
 uniform sampler2D uAlbedoTex;
 #endif
+#if defined(WIND) && !defined(GRASS)
+uniform sampler2D uLeafTex;
+#endif
 #ifdef TERRAIN
 uniform mediump sampler2DArray uTerrainTex;  // albedo.rgb + height.a
 uniform mediump sampler2DArray uTerrainNrm;  // tangent-space normal.rgb
@@ -389,6 +398,20 @@ void main() {
     float emis = vMat.b * 4.0;
     float wet = uGroundColor.w;
     float puddleK = 0.0;
+#if defined(WIND) && !defined(GRASS)
+    // 3.13.0 leaf cards of the tree crowns (ex byte 91, UV in the bone bytes): a real spray of leaves cut out of an
+    // atlas instead of a solid lozenge. The alpha is raised with the mip level so the crowns do not thin out far away.
+    if (abs(vSkin.w * 255.0 - 91.0) < 0.5) {
+        vec2 luv = vSkin.xy * (255.0 / 256.0);
+        vec4 lt = texture(uLeafTex, luv);
+        vec2 lg = fwidth(luv) * 256.0;
+        float llod = max(log2(max(max(lg.x, lg.y), 1e-4)), 0.0);
+        if (lt.a * (1.0 + 0.5 * llod) < 0.5) discard;
+        albedo *= mix(0.6, 1.4, lt.r) * mix(0.62, 1.0, lt.g);
+        albedo = mix(albedo, vec3(0.05, 0.035, 0.025), clamp(lt.b * 1.6 - 0.3, 0.0, 1.0));   // the twig
+        ao *= mix(1.0, 0.85, lt.b);
+    }
+#endif
 #ifdef TEXTURED
     // AI-generated textures are bright and contain baked lighting: bring them into the game's albedo
     // range (procedural characters) and restore some saturation lost to the baked highlights.
@@ -747,10 +770,18 @@ void main() {
 
 const char* DEPTH_FS = R"(
 in vec3 vWorld;
+in vec4 vSkin;
 uniform vec4 uFx;
 uniform sampler2D uNoiseTex;
+#ifdef WIND
+uniform sampler2D uLeafTex;
+#endif
 out vec4 fragColor;
 void main() {
+#ifdef WIND
+    // 3.13.0 the leaf sprays cast dappled shadows (the shadow map is coarse: a little more coverage)
+    if (abs(vSkin.w * 255.0 - 91.0) < 0.5 && texture(uLeafTex, vSkin.xy * (255.0 / 256.0)).a * 1.6 < 0.5) discard;
+#endif
 #ifdef DISSOLVE
     float dn = texture(uNoiseTex, vWorld.xz * 0.45 + vec2(vWorld.y * 0.31)).a;
     if (dn < uFx.y) discard;

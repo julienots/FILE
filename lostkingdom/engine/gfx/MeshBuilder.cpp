@@ -231,26 +231,67 @@ void MeshBuilder::blade(vec3 root, vec3 tip, float width, vec3 side, const Mat& 
     quad(a2, d2, c2, b2); tri(d2, t2, c2);
 }
 
+// 3.13.0 a boulder that reads as broken stone: a rounded mass with continuous bumps (3D value noise), cut by a few
+// fracture planes (the flat faces of split rock, their edges softened), and smooth shading. It used to be a coarse
+// ball with a random radius per vertex, flat shaded: a low-poly crystal.
+static float rockNoise3(vec3 p, uint32_t seed) {
+    vec3 f{std::floor(p.x), std::floor(p.y), std::floor(p.z)};
+    int x = (int)f.x, y = (int)f.y, z = (int)f.z;
+    vec3 t = p - f; t = t * t * (vec3(3.f) - t * 2.f);
+    auto h = [&](int i, int j, int k) { return hashf(hash3i(x + i, y + j, z + k, seed)); };
+    float a = lerpf(lerpf(h(0, 0, 0), h(1, 0, 0), t.x), lerpf(h(0, 1, 0), h(1, 1, 0), t.x), t.y);
+    float b = lerpf(lerpf(h(0, 0, 1), h(1, 0, 1), t.x), lerpf(h(0, 1, 1), h(1, 1, 1), t.x), t.y);
+    return lerpf(a, b, t.z) * 2.f - 1.f;
+}
+
 void MeshBuilder::rock(vec3 c, vec3 rad, const Mat& m, uint32_t seed, int detail) {
-    bool oldFlat = flat; flat = true;
-    int seg = 7 + detail * 2, rings = 5 + detail;
-    auto P = [&](int i, int j) {
-        float th = PI * j / rings, ph = TAU * (i % seg) / seg;
-        vec3 u{std::sin(th) * std::cos(ph), std::cos(th), std::sin(th) * std::sin(ph)};
-        float d = 0.78f + 0.36f * hashf(hash3i(i % seg, j, 0, seed));
-        if (j == 0 || j == rings) d = 0.85f;
-        vec3 p = u * rad * d;
-        if (p.y < -rad.y * 0.35f) p.y = -rad.y * 0.35f;  // flat-ish bottom so rocks sit in the ground
-        return c + p;
-    };
+    const int seg = 11 + detail * 3, rings = 7 + detail * 2;
+    Rng rng(seed ^ 0x5bd1e995u);
+    // fracture planes, mostly steep (split faces) with one flattish top now and then
+    int np = 3 + (int)(rng.f() * 3.f);
+    vec3 pn[6]; float po[6];
+    for (int k = 0; k < np; k++) {
+        float a = rng.f() * TAU, el = (k == 0 && rng.chance(0.6f)) ? rng.range(1.0f, 1.4f) : rng.range(-0.2f, 0.75f);
+        pn[k] = normalize(vec3(std::cos(a) * std::cos(el), std::sin(el), std::sin(a) * std::cos(el)));
+        po[k] = rng.range(0.6f, 0.82f);
+    }
+    std::vector<vec3> P((size_t)(rings + 1) * seg);
+    for (int j = 0; j <= rings; j++)
+        for (int i = 0; i < seg; i++) {
+            float th = PI * j / rings, ph = TAU * i / seg;
+            vec3 u{std::sin(th) * std::cos(ph), std::cos(th), std::sin(th) * std::sin(ph)};
+            float d = 1.f + 0.2f * rockNoise3(u * 1.6f, seed) + 0.08f * rockNoise3(u * 3.7f, seed + 7) + 0.03f * rockNoise3(u * 8.f, seed + 13);
+            vec3 q = u * d;
+            for (int k = 0; k < np; k++) {
+                float e = dot(q, pn[k]) - po[k];
+                if (e > 0.f) q = q - pn[k] * (e - 0.05f * (1.f - std::exp(-e * 8.f)));   // flattened, a rounded edge
+            }
+            vec3 p = q * rad;
+            if (p.y < -rad.y * 0.35f) p.y = -rad.y * 0.35f;  // flat-ish bottom so rocks sit in the ground
+            P[(size_t)j * seg + i] = p;
+        }
+    std::vector<vec3> N(P.size(), vec3(0));
+    std::vector<uint32_t> T;
+    auto id = [&](int i, int j) { return (uint32_t)(j * seg + (i % seg)); };
     for (int j = 0; j < rings; j++)
         for (int i = 0; i < seg; i++) {
-            vec3 a = P(i, j), b = P(i + 1, j), cc = P(i + 1, j + 1), d = P(i, j + 1);
-            if (j == 0) triP(a, cc, d, m);
-            else if (j == rings - 1) triP(a, b, d, m);
-            else { triP(a, b, cc, m); triP(a, cc, d, m); }
+            uint32_t a = id(i, j), b = id(i + 1, j), cc = id(i + 1, j + 1), d = id(i, j + 1);
+            if (j > 0) { T.push_back(a); T.push_back(b); T.push_back(cc); }
+            if (j < rings - 1) { T.push_back(a); T.push_back(cc); T.push_back(d); }
         }
-    flat = oldFlat;
+    for (size_t t = 0; t < T.size(); t += 3) {
+        vec3 fn = cross(P[T[t + 1]] - P[T[t]], P[T[t + 2]] - P[T[t]]);
+        for (int k = 0; k < 3; k++) N[T[t + k]] = N[T[t + k]] + fn;
+    }
+    // (a, b, c) winds outwards, as the old faceted rock did
+    uint32_t base = (uint32_t)v.size();
+    for (size_t i = 0; i < P.size(); i++) {
+        vec3 n = length(N[i]) > 1e-8f ? normalize(N[i]) : vec3(0, 1, 0);
+        vec3 nn = normalize(P[i] * vec3(1.f / rad.x, 1.f / rad.y, 1.f / rad.z));
+        if (dot(n, nn) < 0.f) n = n * -1.f;
+        vert(c + P[i], n, m);
+    }
+    for (size_t t = 0; t < T.size(); t += 3) tri(base + T[t], base + T[t + 1], base + T[t + 2]);
 }
 
 void MeshBuilder::append(const MeshBuilder& o) {

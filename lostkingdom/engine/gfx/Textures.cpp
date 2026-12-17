@@ -96,16 +96,30 @@ void terrainLayers(int S, std::vector<std::vector<uint8_t>>& alb, std::vector<st
                     h = 0.3f + n1 * 0.3f + peb * 0.5f;
                     break;
                 }
-                case 2: {  // rock: strata + cracks + lichen
-                    float n1 = tileFbm(u * 5, v * 5, 5, 6, 301) * 0.5f + 0.5f;
-                    float sd; float w = tileWorley(u * 11, v * 11, 11, 303, &sd);
-                    float crack = smoothstepf(0.045f, 0.0f, sd - w) * (0.4f + 0.6f * smoothstepf(0.35f, 0.7f, n1));
-                    float strata = std::sin((v * 22 + n1 * 3.f) * TAU) * 0.5f + 0.5f;
-                    c = lerp(hexColor(0x5d5b58), hexColor(0x8d8984), n1 * 0.7f + strata * 0.3f);
-                    float lichen = smoothstepf(0.6f, 0.75f, tileFbm(u * 9, v * 9, 9, 3, 305) * 0.5f + 0.5f);
-                    c = lerp(c, hexColor(0x7d8a4c), lichen * 0.35f);
-                    c = c * (1.f - crack * 0.32f);
-                    h = 0.55f + n1 * 0.35f - crack * 0.25f;
+                case 2: {  // rock (3.13.0): weathered stone - rough ridged surface, a few long joints (not a grid of
+                           // polygon cracks, which read as dried mud or paving), thin bedding planes, rain stains, lichen
+                    float n1 = tileFbm(u * 4, v * 4, 4, 6, 301) * 0.5f + 0.5f;
+                    float n2 = tileFbm(u * 16, v * 16, 16, 4, 311) * 0.5f + 0.5f;
+                    float rid = 1.f - std::fabs(tileFbm(u * 7, v * 7, 7, 5, 313));
+                    rid = rid * rid;
+                    // joints: the zero lines of a warped noise wander like real fractures; only some stretches are open
+                    float jn = tileFbm(u * 3 + n1 * 0.4f, v * 3, 3, 4, 303);
+                    float jmask = smoothstepf(0.45f, 0.62f, tileNoise(u * 3, v * 3, 3, 317) * 0.5f + 0.5f);
+                    float joint = smoothstepf(0.017f, 0.0f, std::fabs(jn)) * jmask;
+                    float jn2 = tileFbm(u * 8, v * 8 + n2 * 0.3f, 8, 3, 319);
+                    joint = std::max(joint, smoothstepf(0.016f, 0.0f, std::fabs(jn2)) * smoothstepf(0.55f, 0.75f, n2) * 0.7f);
+                    float bed = std::sin((v * 6 + n1 * 1.4f + tileNoise(u * 2, v * 2, 2, 321) * 0.6f) * TAU) * 0.5f + 0.5f;
+                    float bedLine = smoothstepf(0.94f, 0.995f, bed) * smoothstepf(0.35f, 0.6f, tileNoise(u * 5, v * 1, 5, 323) * 0.5f + 0.5f);
+                    float stain = smoothstepf(0.55f, 0.8f, tileFbm(u * 18, v * 2, 18, 3, 325) * 0.5f + 0.5f);
+                    c = lerp(hexColor(0x575450), hexColor(0xa09a90), clampf(n1 * 0.45f + rid * 0.6f - 0.05f, 0.f, 1.f));
+                    c = lerp(c, hexColor(0x7d7264), smoothstepf(0.4f, 0.8f, tileFbm(u * 2, v * 2, 2, 3, 327) * 0.5f + 0.5f) * 0.5f);   // warmer, iron-stained beds
+                    c = c * (0.9f + n2 * 0.2f);
+                    float lichen = smoothstepf(0.62f, 0.74f, tileFbm(u * 9, v * 9, 9, 3, 305) * 0.5f + 0.5f) * (0.6f + 0.4f * n2);
+                    c = lerp(c, hexColor(0x8c9470), lichen * 0.45f);
+                    float orange = smoothstepf(0.8f, 0.86f, tileNoise(u * 24, v * 24, 24, 329) * 0.5f + 0.5f) * smoothstepf(0.55f, 0.7f, n1);
+                    c = lerp(c, hexColor(0xb07a3a), orange * 0.5f);
+                    c = c * (1.f - stain * 0.18f) * (1.f - joint * 0.45f) * (1.f - bedLine * 0.25f);
+                    h = 0.42f + rid * 0.32f + n2 * 0.18f - joint * 0.4f - bedLine * 0.12f;
                     break;
                 }
                 case 3: {  // snow: soft drifts, cold blue in hollows
@@ -180,6 +194,104 @@ void terrainLayers(int S, std::vector<std::vector<uint8_t>>& alb, std::vector<st
                 p[0] = u8(n.x * 0.5f + 0.5f); p[1] = u8(n.y * 0.5f + 0.5f); p[2] = u8(n.z * 0.5f + 0.5f); p[3] = 255;
             }
     }
+}
+
+// 3.13.0 leaf sprays for the tree crowns: a twig rising from the bottom of the cell, leaves set alternately along it
+// and in a tuft at its tip. Four kinds: broad oak-like leaves, small round (birch), long narrow (willow, ash) and a
+// dense cluster used deep in the crowns. Supersampled 3x3 for clean cut-out edges.
+ImageRGBA leafAtlas(int C) {
+    ImageRGBA img; img.alloc(C * 2, C * 2);
+    struct Leaf { vec2 b, d; float L, W, tone; };
+    struct Seg { vec2 a, b; float r; };
+    for (int cell = 0; cell < 4; cell++) {
+        Rng rng(7001 + cell * 131);
+        std::vector<Leaf> leaves; std::vector<Seg> twig;
+        float Lmin = 0.2f, Lmax = 0.28f, wr = 0.46f; int pairs = 5;
+        if (cell == 1) { Lmin = 0.13f; Lmax = 0.17f; wr = 0.72f; pairs = 7; }
+        if (cell == 2) { Lmin = 0.24f; Lmax = 0.34f; wr = 0.22f; pairs = 6; }
+        if (cell == 3) { Lmin = 0.17f; Lmax = 0.24f; wr = 0.5f; pairs = 6; }
+        // three twigs fan out from the bottom centre (a real spray), leaves set alternately along each and a tuft at the tip
+        // cell 2: a fir bough seen from above, a central twig and side shoots densely set with short needles
+        if (cell == 2) {
+            auto stem = [&](vec2 a, vec2 b, float r, int needles, float nl) {
+                for (int i = 0; i < 8; i++) twig.push_back({lerp(a, b, i / 8.f), lerp(a, b, (i + 1) / 8.f), r * (1.f - i / 10.f)});
+                vec2 d = normalize(b - a);
+                for (int i = 0; i < needles; i++) {
+                    float t = 0.05f + 0.95f * i / needles;
+                    vec2 p = lerp(a, b, t);
+                    for (int sd = -1; sd <= 1; sd += 2) {
+                        float ang = std::atan2(d.x, -d.y) + sd * rng.range(0.55f, 0.95f);
+                        leaves.push_back({p, vec2(std::sin(ang), -std::cos(ang)), nl * rng.range(0.85f, 1.15f) * (1.f - 0.3f * t), 0.3f, rng.range(0.2f, 1.f)});
+                    }
+                }
+            };
+            vec2 a{0.5f, 0.97f}, b{0.5f + rng.range(-0.04f, 0.04f), 0.08f};
+            stem(a, b, 0.012f, 30, 0.13f);
+            for (int k = 0; k < 10; k++) {
+                float t = 0.12f + 0.08f * k; vec2 o = lerp(a, b, t);
+                float sd = (k % 2) ? 1.f : -1.f, ang = sd * rng.range(0.6f, 0.9f), len = 0.46f * (1.f - t * 0.55f);
+                stem(o, o + vec2(std::sin(ang), -std::cos(ang)) * len, 0.007f, 14, 0.1f);
+            }
+        }
+        int nt = cell == 2 ? 0 : 3;
+        for (int tw = 0; tw < nt; tw++) {
+            float fan = (tw - (nt - 1) * 0.5f) * (cell == 2 ? 0.42f : 0.55f) + rng.range(-0.08f, 0.08f);
+            float len = (tw == 1 ? 0.78f : 0.62f) * rng.range(0.92f, 1.05f), bend = rng.range(-0.25f, 0.25f);
+            vec2 p0{0.5f, 0.97f};
+            auto twigAt = [&](float t) { float a = fan * (0.6f + 0.4f * t) + bend * t * t; return p0 + vec2(std::sin(a), -std::cos(a)) * (t * len); };
+            for (int i = 0; i < 10; i++) twig.push_back({twigAt(i / 10.f), twigAt((i + 1) / 10.f), 0.011f * (1.f - i / 12.f) + 0.004f});
+            int np = pairs * (tw == 1 ? 1 : 1);
+            for (int i = 0; i < np * 2; i++) {
+                float t = 0.2f + 0.8f * (i / 2) / (float)np + rng.range(-0.02f, 0.02f);
+                vec2 b = twigAt(t), tg = normalize(twigAt(t + 0.02f) - b);
+                float side = (i % 2) ? 1.f : -1.f;
+                float ang = std::atan2(tg.x, -tg.y) + side * rng.range(0.6f, 1.15f) * (1.f - t * 0.4f);   // leaves near the tip point forwards
+                leaves.push_back({b, vec2(std::sin(ang), -std::cos(ang)), rng.range(Lmin, Lmax) * (1.f - 0.2f * t), wr * rng.range(0.85f, 1.15f), rng.range(0.1f, 1.f)});
+                if (cell == 3 && i % 2 == 0) {   // the dense kind: a second leaf off a short side twiglet
+                    vec2 d0{std::sin(ang), -std::cos(ang)}; vec2 sb = b + d0 * 0.06f; float a2 = ang + side * rng.range(-0.5f, 0.3f);
+                    twig.push_back({b, sb, 0.005f});
+                    leaves.push_back({sb, vec2(std::sin(a2), -std::cos(a2)), rng.range(Lmin, Lmax) * 0.9f, wr, rng.range(0.1f, 1.f)});
+                }
+            }
+            vec2 tip = twigAt(1.f), td = normalize(tip - twigAt(0.95f));
+            for (int k = 0; k < 2; k++) { float a = std::atan2(td.x, -td.y) + rng.range(-0.45f, 0.45f); leaves.push_back({tip - td * 0.02f, vec2(std::sin(a), -std::cos(a)), Lmax * rng.range(0.8f, 1.f), wr, rng.range(0.4f, 1.f)}); }
+        }
+        int ox = (cell % 2) * C, oy = (cell / 2) * C;
+        for (int y = 0; y < C; y++)
+            for (int x = 0; x < C; x++) {
+                float acc = 0, tone = 0, shade = 0, wood = 0;
+                for (int sy = 0; sy < 3; sy++)
+                    for (int sx = 0; sx < 3; sx++) {
+                        // the spray fills the inner 90% of the cell: a margin keeps the mips from bleeding
+                        vec2 q{((x + (sx + 0.5f) / 3.f) / C - 0.5f) / 0.9f + 0.5f, ((y + (sy + 0.5f) / 3.f) / C - 0.5f) / 0.9f + 0.5f};
+                        bool hit = false;
+                        for (int li = (int)leaves.size() - 1; li >= 0 && !hit; li--) {   // later leaves on top
+                            const Leaf& l = leaves[li];
+                            vec2 r = q - l.b;
+                            float s = dot(r, l.d) / l.L, t = (r.x * -l.d.y + r.y * l.d.x) / l.L;
+                            if (s < 0.f || s > 1.f) continue;
+                            float hw = l.W * 0.5f * std::pow(std::max(std::sin(PI * s), 0.f), 0.7f) * (1.f - 0.25f * s);
+                            if (std::fabs(t) > hw) continue;
+                            hit = true; acc += 1;
+                            float e = std::fabs(t) / std::max(hw, 1e-4f);
+                            tone += clampf(l.tone * 0.75f + 0.25f * s, 0.f, 1.f);
+                            float mid = std::fabs(t) * l.L < 0.006f ? 0.55f : 1.f;   // the midrib
+                            float vein = 0.9f + 0.1f * std::sin((s * 9.f + e * 3.f) * PI);
+                            shade += mid * vein * (1.f - 0.3f * e * e);
+                        }
+                        if (!hit)
+                            for (const Seg& g : twig) {
+                                vec2 ab = g.b - g.a; float h = clampf(dot(q - g.a, ab) / dot(ab, ab), 0.f, 1.f);
+                                if (length(q - (g.a + ab * h)) < g.r) { acc += 1; wood += 1; shade += 0.8f; break; }
+                            }
+                    }
+                uint8_t* p = img.at(ox + x, oy + y);
+                if (acc == 0) { p[0] = 140; p[1] = 225; p[2] = 0; p[3] = 0; continue; }   // neutral leaf colour: no dark fringe in the mips
+                float n = 1.f / acc;
+                p[0] = u8(tone * n); p[1] = u8(shade * n); p[2] = u8(wood * n); p[3] = u8(acc / 9.f);
+            }
+    }
+    return img;
 }
 
 ImageRGBA particleAtlas(int C) {

@@ -81,9 +81,9 @@ static void clump(MeshBuilder& m, vec3 c, vec3 r, vec3 col, float wind, uint32_t
         for (int i = 0; i <= seg; i++) {
             float phi = TAU * i / seg;
             vec3 u{std::sin(th) * std::cos(phi), std::cos(th), std::sin(th) * std::sin(phi)};
-            vec3 p = c + u * r * (0.86f * lump(u));
+            vec3 p = c + u * r * (0.8f * lump(u));
             vec3 n = normalize(normalize(vec3(u.x / r.x, u.y / r.y, u.z / r.z)) + vec3(0, 0.25f, 0));
-            m.vert(p, n, Mat(col, 0.8f, 0, 0, wind));
+            m.vert(p, n, Mat(col * 0.78f, 0.8f, 0, 0, wind));   // 3.13.0 the shade inside the crown
         }
     }
     for (int j = 0; j < rings; j++)
@@ -91,27 +91,35 @@ static void clump(MeshBuilder& m, vec3 c, vec3 r, vec3 col, float wind, uint32_t
             uint32_t a = base + j * (seg + 1) + i, b = a + 1, d = a + seg + 1, e = d + 1;
             m.tri(a, d, b); m.tri(b, d, e);
         }
-    // leaf cards on the surface, oriented in the tangent plane, sharing the volume normal
-    // 2.7.0 twice as many, smaller leaf sprays that stand out of the volume: a broken, leafy silhouette
-    int cards = gLiteBuild ? 0 : (int)clampf(6.f + (r.x + r.z) * 6.f, 10.f, 24.f);
+    // 3.13.0 leaf sprays: cards cut out of the leaf atlas (ex byte 91, UV in the bone bytes, see LIT_FS), rooted inside
+    // the volume and reaching out of it, each turned at random around its own axis. They make the silhouette and the
+    // gaps where the sky shows; the core volume behind them is darker (the shade inside a real crown).
     float avgR = (r.x + r.y + r.z) / 3.f;
+    int cards = gLiteBuild ? (int)clampf(4.f + (r.x + r.z) * 2.f, 5.f, 10.f) : (int)clampf(10.f + (r.x + r.z) * 9.f, 16.f, 40.f);
+    int kind = avgR < 0.9f ? 1 : 0;   // small clumps (birch, bushes): the small round leaves
     for (int k = 0; k < cards; k++) {
         vec3 u = rng.onSphere();
         if (u.y < -0.55f) u.y = -u.y * 0.5f;                 // few cards underneath
         u = normalize(u);
-        vec3 p = c + u * r * rng.range(0.95f, 1.16f) * lump(u);
         vec3 n = normalize(normalize(vec3(u.x / r.x, u.y / r.y, u.z / r.z)) + vec3(0, 0.3f, 0));
-        vec3 t = normalize(cross(n, std::fabs(n.y) > 0.9f ? vec3(1, 0, 0) : vec3(0, 1, 0)));
-        float a = rng.f() * TAU;
-        vec3 tx = t * std::cos(a) + cross(n, t) * std::sin(a), ty = cross(n, tx);
-        float sz = avgR * rng.range(0.26f, 0.42f);
-        vec3 lc = col * rng.range(0.78f, 1.3f) * (0.85f + 0.3f * clampf(u.y * 0.5f + 0.5f, 0.f, 1.f));   // sunlit on top
+        vec3 d = normalize(u + rng.onSphere() * 0.45f + vec3(0, 0.2f, 0));
+        vec3 sd = normalize(cross(d, rng.onSphere()));
+        float L = avgR * rng.range(0.75f, 1.05f) * (gLiteBuild ? 1.35f : 1.f);
+        vec3 b0 = c + u * r * rng.range(0.5f, 0.78f) * lump(u) - d * L * 0.1f;
+        vec3 lc = col * rng.range(0.82f, 1.22f) * (0.82f + 0.32f * clampf(u.y * 0.5f + 0.5f, 0.f, 1.f));   // sunlit on top
         lc = lerp(lc, vec3(lc.x * 1.1f, lc.y * 1.08f, lc.z * 0.8f), rng.f() * 0.4f);  // sun-warmed leaves
         Mat lm(lc, 0.7f, 0, 0, wind);
-        // irregular diamond (pointed leaf cluster), tilted outwards a bit
-        vec3 q0 = p - tx * sz * 0.5f, q1 = p + ty * sz * 0.38f + n * sz * 0.12f, q2 = p + tx * sz * 0.55f, q3 = p - ty * sz * 0.42f - n * sz * 0.05f;
-        uint32_t i0 = m.vert(q0, n, lm), i1 = m.vert(q1, n, lm), i2 = m.vert(q2, n, lm), i3 = m.vert(q3, n, lm);
-        m.tri(i0, i1, i2); m.tri(i0, i2, i3);   // foliage is drawn two-sided: no back faces needed
+        int cell = rng.f() < 0.3f ? 3 : kind;   // some dense clusters everywhere
+        int u0 = (cell % 2) * 128 + 2, v0 = (cell / 2) * 128 + 2;
+        vec3 q[4] = {b0 - sd * L * 0.5f, b0 + sd * L * 0.5f, b0 + d * L + sd * L * 0.5f, b0 + d * L - sd * L * 0.5f};
+        const int uv[4][2] = {{u0, v0 + 124}, {u0 + 124, v0 + 124}, {u0 + 124, v0}, {u0, v0}};   // twig root at the bottom of the cell
+        uint32_t ids[4];
+        for (int j = 0; j < 4; j++) {
+            ids[j] = m.vert(q[j], n, lm);
+            Vertex& vx = m.v[ids[j]];
+            vx.b0 = (uint8_t)uv[j][0]; vx.b1 = (uint8_t)uv[j][1]; vx.ex = 91;
+        }
+        m.tri(ids[0], ids[1], ids[2]); m.tri(ids[0], ids[2], ids[3]);   // foliage is drawn two-sided: no back faces needed
     }
     m.applyColorJitter(from, 0.1f, seed);
     for (size_t i = from; i < m.v.size(); i++) {
@@ -175,6 +183,34 @@ static void pineTier(MeshBuilder& F, float y, float r, float rise, int pts, vec3
             uint32_t u = V(under, {0, -1, 0}, col * 0.3f, 0.35f);
             uint32_t ui = V(rim[i], {0, -1, 0}, col * 0.45f, 0.5f), uj = V(rim[j], {0, -1, 0}, col * 0.45f, 0.5f);
             F.tri(u, ui, uj);
+        }
+    }
+    // 3.13.0 needle boughs: fir sprays cut out of the leaf atlas (cell 2) laid along each bough, a second one twisted
+    // under it, shorter ones between the tips. The cone tier becomes the dark mass inside; the sprays make the ragged
+    // edge and the light passing between the branches.
+    if (snowCap) return;
+    for (int i = 0; i < n; i++) {
+        bool tip = (i & 1) == 0;
+        if (!mid && !tip) continue;
+        vec3 root{rim[i].x * 0.12f, y + rise * 0.55f, rim[i].z * 0.12f};
+        vec3 d = rim[i] * (tip ? 1.12f : 0.95f) - root; float L = length(d); d = d / std::max(L, 1e-4f);
+        vec3 sd = normalize(cross(d, vec3(0, 1, 0)));
+        for (int c = 0; c < (mid && tip ? 2 : 1); c++) {
+            float tw = c == 0 ? rng.range(-0.25f, 0.25f) : rng.range(0.7f, 1.0f) * (rng.chance(0.5f) ? 1.f : -1.f);
+            vec3 up = normalize(cross(sd, d));
+            vec3 s2 = sd * std::cos(tw) + up * std::sin(tw);
+            float W = L * (c == 0 ? 0.62f : 0.5f);
+            vec3 r0 = root + vec3(0, c == 0 ? 0.04f : -0.1f, 0);
+            vec3 q[4] = {r0 - s2 * W * 0.25f, r0 + s2 * W * 0.25f, r0 + d * L + s2 * W * 0.5f, r0 + d * L - s2 * W * 0.5f};
+            vec3 cc = lerp(deep, light, c == 0 ? rng.range(0.65f, 0.95f) : 0.5f);
+            vec3 nrm = normalize(vec3(d.x, 0, d.z) * 0.65f + vec3(0, 0.75f, 0));
+            const int uv[4][2] = {{2, 254}, {126, 254}, {126, 130}, {2, 130}};
+            uint32_t ids[4];
+            for (int j = 0; j < 4; j++) {
+                ids[j] = F.vert(q[j], nrm, Mat(cc, 0.85f));
+                Vertex& vx = F.v[ids[j]]; vx.b0 = (uint8_t)uv[j][0]; vx.b1 = (uint8_t)uv[j][1]; vx.ex = 91; vx.a = (uint8_t)(j < 2 ? 170 : 255);
+            }
+            F.tri(ids[0], ids[1], ids[2]); F.tri(ids[0], ids[2], ids[3]);
         }
     }
 }
@@ -705,20 +741,63 @@ static void buildProp(PropKind k, int var, PropTemplate& t) {
         break;
     }
     case P_BANANA: {
+        // 3.13.0 a real banana clump: round, tapering pseudostems streaked green and brown with dry sheaths at the foot;
+        // long oblong leaves that rise, arch over and droop, folded along a pale midrib, torn into strips towards the
+        // edges. (It used to be green slabs carrying flat rectangles.)
         for (int s2 = 0; s2 < 3; s2++) {
             vec3 o{rng.range(-0.5f, 0.5f), 0, rng.range(-0.5f, 0.5f)};
-            float h = rng.range(2.2f, 3.2f);
-            S.tube(o + vec3(0, -0.2f, 0), o + vec3(rng.range(-0.1f, 0.1f), h, rng.range(-0.1f, 0.1f)), 0.2f, 0.12f, Mat(hexColor(0x6a8a3a), 0.85f), 7, false);
-            int nl = 6;
-            for (int i = 0; i < nl; i++) {
-                float a = i * TAU / nl + s2;
-                vec3 d{std::cos(a), 0, std::sin(a)};
-                vec3 r0 = o + vec3(0, h, 0), r1 = r0 + d * 1.1f + vec3(0, 0.5f, 0), r2 = r0 + d * 2.1f + vec3(0, -0.15f, 0);
-                vec3 sd{-d.z, 0, d.x};
-                F.blade(r0, r1, 0.9f, sd, Mat(hexColor(0x3d8a30), 0.8f, 0, 0, 0.5f), Mat(hexColor(0x5aa83a), 0.8f, 0, 0, 0.9f));
-                F.blade(r1, r2, 0.85f, sd, Mat(hexColor(0x5aa83a), 0.8f, 0, 0, 0.9f), Mat(hexColor(0x78c04a), 0.8f, 0, 0, 1.f));
+            float h = rng.range(2.2f, 3.2f) * (s2 == 2 ? 0.7f : 1.f);
+            vec3 tp = o + vec3(rng.range(-0.12f, 0.12f), h, rng.range(-0.12f, 0.12f));
+            Mat stem(hexColor(0x6f8a3c), 0.85f);
+            S.tube(o + vec3(0, -0.2f, 0), lerp(o, tp, 0.5f), 0.22f, 0.16f, stem.withColor(hexColor(0x6a7a38)), 12, false);
+            S.tube(lerp(o, tp, 0.5f), tp, 0.16f, 0.11f, stem, 12, false);
+            for (int q = 0; q < 4; q++) {   // dry brown sheaths hanging at the foot
+                float a = rng.f() * TAU; vec3 d{std::cos(a), 0, std::sin(a)};
+                F.blade(o + d * 0.15f + vec3(0, rng.range(0.4f, 0.9f), 0), o + d * rng.range(0.35f, 0.55f) + vec3(0, -0.1f, 0), 0.22f, vec3(-d.z, 0, d.x), Mat(hexColor(0x6b5634), 0.9f, 0, 0, 0.1f), Mat(hexColor(0x8a7048), 0.9f, 0, 0, 0.2f));
             }
-            if (s2 == 0) { for (int i = 0; i < 7; i++) S.tube({o.x + 0.2f, h - 0.6f - i * 0.04f, o.z}, {o.x + 0.35f, h - 0.9f - i * 0.04f, o.z + 0.08f * i - 0.3f}, 0.05f, 0.05f, Mat(hexColor(0xe4c33a), 0.6f), 5, true); }
+            int nl = 6 + (s2 == 2 ? -1 : 0);
+            for (int i = 0; i < nl; i++) {
+                float a = i * TAU / nl + s2 * 1.3f + rng.range(-0.2f, 0.2f);
+                vec3 d{std::cos(a), 0, std::sin(a)}, sd{-d.z, 0, d.x};
+                float len = rng.range(1.8f, 2.4f) * (s2 == 2 ? 0.75f : 1.f);
+                bool young = i == 0;   // the newest leaf stands up, still rolled
+                const int SEG = gLiteBuild ? 4 : 8;
+                vec3 c0 = hexColor(0x2f6e2a), c1 = hexColor(0x5a9a3c), rib = hexColor(0x9fb46a);
+                std::vector<uint32_t> L, M, R;
+                vec3 P = tp;
+                float e0 = young ? 1.35f : rng.range(0.55f, 0.95f), e1 = young ? 1.2f : rng.range(-1.1f, -0.6f);
+                for (int j = 0; j <= SEG; j++) {
+                    float t = (float)j / SEG;
+                    if (j > 0) {   // the midrib bends over progressively: from rising to hanging
+                        float e = lerpf(e0, e1, std::pow(t, 1.4f));
+                        P = P + (d * std::cos(e) + vec3(0, std::sin(e), 0)) * (len / SEG);
+                    }
+                    float w = (young ? 0.07f : 0.26f) * std::pow(std::sin(PI * std::min(t * 1.15f, 1.f)), 0.6f) * (len / 2.1f) + 0.015f;
+                    float fold = w * 0.35f;   // the halves rise from the midrib
+                    vec3 up = vec3(0, 1, 0);
+                    vec3 tl = P - sd * w + up * fold, tr = P + sd * w + up * fold;
+                    // a few tears: the edge pulls in where a strip has split
+                    if (!gLiteBuild && j > 1 && j < SEG && rng.chance(0.35f)) { if (rng.chance(0.5f)) tl = lerp(tl, P, 0.35f); else tr = lerp(tr, P, 0.35f); }
+                    vec3 col = lerp(c0, c1, 0.3f + 0.5f * t) * rng.range(0.92f, 1.06f);
+                    float wnd = 0.35f + 0.65f * t;
+                    L.push_back(F.vert(tl, normalize(up - sd * 0.35f), Mat(col, 0.7f, 0, 0, wnd)));
+                    M.push_back(F.vert(P, up, Mat(lerp(col, rib, 0.55f), 0.7f, 0, 0, wnd)));
+                    R.push_back(F.vert(tr, normalize(up + sd * 0.35f), Mat(col * 1.05f, 0.7f, 0, 0, wnd)));
+                }
+                for (int j = 0; j < SEG; j++) {
+                    F.tri(L[j], M[j], M[j + 1]); F.tri(L[j], M[j + 1], L[j + 1]);
+                    F.tri(M[j], R[j], R[j + 1]); F.tri(M[j], R[j + 1], M[j + 1]);
+                }
+            }
+            if (s2 == 0) {   // the bunch hanging under the crown on its curved stalk, and the purple bell
+                vec3 bs = tp + vec3(0.25f, -0.2f, 0);
+                S.tube(tp, bs, 0.05f, 0.045f, Mat(hexColor(0x5a7a34), 0.8f), 6, false);
+                for (int i = 0; i < 6; i++) {
+                    float a = i * 1.05f; vec3 c = bs + vec3(std::cos(a) * 0.12f, -0.12f - i * 0.09f, std::sin(a) * 0.12f);
+                    for (int f = 0; f < 5; f++) { float fa = f * TAU / 5 + i; vec3 fd{std::cos(fa), 0.6f, std::sin(fa)}; S.tube(c, c + normalize(fd) * 0.22f, 0.035f, 0.025f, Mat(hexColor(0x9bb83c), 0.6f), 5, true); }
+                }
+                S.ellipsoid(bs + vec3(0, -0.85f, 0), vec3(0.09f, 0.18f, 0.09f), Mat(hexColor(0x6a2a4a), 0.6f), 8, 5);
+            }
         }
         t.radius = 0.55f; t.height = 3.f;
         break;

@@ -3378,7 +3378,9 @@ static std::vector<Step> scenario(const std::string& name) {
         static const float spots[][3] = {{1300, 1850, 0.4f}, {2600, 620, 2.2f}, {430, 1450, 1.f}, {1500, 1500, 3.4f}, {1000, 3700, 0.8f}, {5100, 3000, 2.f}};
         s.push_back({3.f, [](Game& g) { g.newGame(); g.startPlaying(); g.timeOfDay = 10.5f; g.toastHint.clear(); g.tutStep = -1;
             g.weather = g.weatherNext = Game::W_CLEAR; g.weatherBlend = 1; g.weatherTimer = 999; }, idle, "setup"});
+        const char* only = getenv("LK_TREES_ONLY");   // 3.13.0 e.g. "14": only spots 1 and 4 (quicker look-dev)
         for (int i = 0; i < 6; i++) {
+            if (only && !strchr(only, '0' + i)) continue;
             s.push_back({3.5f, [i](Game& g) { teleport(g, spots[i][0], spots[i][1], spots[i][2]); g.camPitch = 0.12f; g.camDist = g.camDistTarget = 8.f; g.camYaw = spots[i][2] + PI; },
                 [](Game& g, float) { g.camIdleT = 0; }, "go"});
             s.push_back({0.05f, [i](Game& g) { g.requestScreenshot("build/shots/TR_" + tag + std::to_string(i) + ".png"); }, idle, "shot"});

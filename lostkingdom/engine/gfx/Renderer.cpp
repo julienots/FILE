@@ -108,7 +108,7 @@ Shader* Renderer::lit(int flags) {
                                          : std::string(shaders::FRAME_UBO) + shaders::LIGHTING + shaders::LIT_FS;
     if (!s.build("lit" + std::to_string(flags), std::string(shaders::FRAME_UBO) + shaders::LIT_VS, fs, defs)) return nullptr;
     s.use();
-    s.set("uShadowMap", 0); s.set("uNoiseTex", 1); s.set("uTerrainTex", 2); s.set("uTerrainNrm", 3); s.set("uAlbedoTex", 5);
+    s.set("uShadowMap", 0); s.set("uNoiseTex", 1); s.set("uTerrainTex", 2); s.set("uTerrainNrm", 3); s.set("uAlbedoTex", 5); s.set("uLeafTex", 8);
     return &s;
 }
 
@@ -172,6 +172,8 @@ bool Renderer::init(const GraphicsSettings& s) {
     terrainNrm.createArray(256, 256, 8, nrm, true);
     ImageRGBA pa = texgen::particleAtlas(64);
     particleTex.create2D(pa.w, pa.h, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, pa.px.data(), true, false);
+    ImageRGBA la = texgen::leafAtlas(128);
+    leafTex.create2D(la.w, la.h, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, la.px.data(), true, false);
     AGR_LOG("Procedural textures generated in %.0f ms", (platform::timeSeconds() - t0) * 1000);
 
     // Unit quad & fullscreen quad
@@ -252,7 +254,7 @@ void Renderer::shutdown() {
     litVariants.clear();
     for (Shader* s : {&water, &lava, &sky, &particleAlpha, &particleAdd, &ribbon, &bloomDown, &bloomUp, &composite, &fxaa, &blit, &ui, &ssao, &fxShader}) s->destroy();
     for (Mesh& m : fxMesh) m.destroy();
-    noiseTex.destroy(); terrainTex.destroy(); terrainNrm.destroy(); particleTex.destroy();
+    noiseTex.destroy(); leafTex.destroy(); terrainTex.destroy(); terrainNrm.destroy(); particleTex.destroy();
     quadMesh.destroy(); fsMesh.destroy();
     if (frameUbo) glDeleteBuffers(1, &frameUbo);
     frameUbo = 0;
@@ -372,7 +374,7 @@ void Renderer::shadowPass() {
     glEnable(GL_POLYGON_OFFSET_FILL);
     glPolygonOffset(1.6f, 3.f);
     glDisable(GL_CULL_FACE);  // thin geometry (leaves, cloth) must cast from both sides
-    noiseTex.bind(1);
+    noiseTex.bind(1); leafTex.bind(8);
     for (auto& d : items) {
         if (!d.castShadow) continue;
         if (!d.mesh->instVbo && !lc.frustum.visible([&] { AABB b; vec3 c = d.model.transformPoint(d.mesh->bounds.center()); vec3 e = d.mesh->bounds.extent() * 1.8f; b.add(c - e); b.add(c + e); return b; }())) continue;
@@ -419,7 +421,7 @@ void Renderer::render(ParticleSystem* particles) {
 
     if (shadowsThisFrame) shadowRT.depth.bind(0);
     else { glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, 0); }
-    noiseTex.bind(1); terrainTex.bind(2); terrainNrm.bind(3); particleTex.bind(4);
+    noiseTex.bind(1); terrainTex.bind(2); terrainNrm.bind(3); particleTex.bind(4); leafTex.bind(8);
 
     // Opaque: sort by shader variant then front-to-back for early-z.
     std::vector<int> order;

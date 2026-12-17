@@ -158,7 +158,7 @@ public:
 
     Shader* lit(int flags);
     Shader& uiShader() { return ui; }
-    Texture noiseTex, terrainTex, terrainNrm, particleTex;
+    Texture noiseTex, terrainTex, terrainNrm, particleTex, leafTex;
     Mesh quadMesh;  // unit quad (-0.5..0.5) for particles
     Mesh fsMesh;    // fullscreen triangle pair
     GraphicsSettings settings;
