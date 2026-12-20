@@ -394,6 +394,7 @@ void Game::drawSplash(float dt) {
 }
 
 void Game::newGame() {
+    resonanceMask = 0; resonanceTime = 0;
     coopLeave(true);   // 1.13.0
     reg.clear();
     clearBase(); nightHunters.clear();
@@ -556,7 +557,7 @@ void Game::drawTitle(float dt) {
     }
     // footer: quiet, right-aligned version, the studio line on the left
     float fa = ease((t - 1.4f) * 1.5f);
-    u.text("Une goutte d'Essence, un monde.  ·  v3.13.0", W_ - 20, H_ - 30, 14, rgba(0xc8bca0, 0.7f * fa), F_SERIF, A_RIGHT, 0, true);
+    u.text("Une goutte d'Essence, un monde.  ·  v3.14.0 · La Veille", W_ - 20, H_ - 30, 14, rgba(0xc8bca0, 0.7f * fa), F_SERIF, A_RIGHT, 0, true);
     (void)dt;
 }
 
@@ -1280,13 +1281,20 @@ void Game::drawMenus(float dt) {
     // ---------------------------------------------------------------- world map
     case Menu::Map: {
         static GLuint fogMap = 0;
+        static uint32_t generation = 0;
         static float rebuildT = 0;
+        static bool uploadedAtlas = false;
+        if (generation != mem::glGeneration().load()) {
+            generation = mem::glGeneration().load();
+            fogMap = 0;
+        }
         rebuildT -= dt;
-        if (world.mapReady && (rebuildT <= 0 || !fogMap)) {
+        if (world.mapReady && (!fogMap || atlas != uploadedAtlas || (!atlas && rebuildT <= 0))) {
+            uploadedAtlas = atlas;
             rebuildT = 2.f;
             std::vector<uint8_t> img = world.mapImage;
             int R = world.mapRes;
-            for (int j = 0; j < R; j++) for (int i = 0; i < R; i++) {
+            if (!atlas) for (int j = 0; j < R; j++) for (int i = 0; i < R; i++) {
                 uint8_t f2 = fog[(j * 128 / R) * 128 + i * 128 / R];
                 if (!f2) { uint8_t* p = &img[((size_t)j * R + i) * 4]; uint8_t l = (uint8_t)((p[0] + p[1] + p[2]) / 3); p[0] = (uint8_t)(l * 0.35f + 40); p[1] = (uint8_t)(l * 0.32f + 34); p[2] = (uint8_t)(l * 0.28f + 26); }
             }
@@ -1298,17 +1306,27 @@ void Game::drawMenus(float dt) {
         }
         float side = std::min(c.w * 0.72f, c.h) * mapZoom;
         Rect mr{c.x + (std::min(c.w * 0.72f, c.h) - side) / 2 + mapPan.x, c.y + (c.h - side) / 2 + mapPan.y, side, side};
-        u.pushClip(c);
+        Rect mapArea{c.x, c.y, c.w * 0.72f, c.h};
+        u.pushClip(mapArea);
         if (fogMap) u.image(fogMap, mr);
         else u.text("Cartographie en cours…", c.x + c.w * 0.36f, c.y + c.h / 2, 22, PALE, F_BODY, A_CENTER);
         auto toMap = [&](vec2 w) { return vec2(mr.x + w.x / WORLD_SIZE * mr.w, mr.y + w.y / WORLD_SIZE * mr.h); };
         for (auto& P : world.pois) {
-            if (!discovered.count(P.id)) continue;
             vec2 m = toMap(P.pos);
+            if (!mapArea.contains(m.x, m.y)) continue;
+            if (!discovered.count(P.id)) {
+                if (atlas) {
+                    u.circle(m, 4.f, rgba(0x12212c), 10);
+                    u.circle(m, 2.4f, rgba(0xffdf99), 10);
+                    if (mapZoom >= 4.f)
+                        u.text(P.name, m.x, m.y + 6, 14, PALE, F_BOLD, A_CENTER, 0, true);
+                }
+                continue;
+            }
             const char* ic = P.type == PoiType::Village || P.type == PoiType::Mill ? "i_village" : P.type == PoiType::Castle ? "i_castle" : (P.type == PoiType::Cave || P.type == PoiType::Mine || P.type == PoiType::Graveyard) ? "i_cave" : P.type == PoiType::Waystone ? "i_waypoint" : P.type == PoiType::BossArena ? "i_boss" : P.type == PoiType::Monastery || P.type == PoiType::Tower ? "i_tower" : "i_star";
             u.sprite(ic, {m.x - 15, m.y - 15, 30, 30});
             if (P.hostile) u.ring(m, 16, 19, 0, TAU, fortConquered(P.id) ? vec4(1.f, 0.85f, 0.3f, 0.9f) : vec4(0.75f, 0.1f, 0.08f, 0.9f), 24);   // 3.0.0 Iron Legion
-            if (mapZoom > 1.3f || P.type == PoiType::Village || P.type == PoiType::Castle || P.type == PoiType::Monastery)
+            if (mapZoom >= 4.f || (mapZoom >= 1.5f && (P.type == PoiType::Village || P.type == PoiType::Castle || P.type == PoiType::Monastery)))
                 u.text(P.hostile ? P.name + (fortConquered(P.id) ? " (à vous)" : " (Légion de Fer)") : P.name, m.x, m.y + 15, 15, P.hostile && !fortConquered(P.id) ? rgba(0x7a1410) : rgba(0x2a1a10), F_BOLD, A_CENTER);
         }
         // 2.2.0 every dungeon entrance is on the map: found ones with their name, the others as a "?" to look for
@@ -1317,6 +1335,11 @@ void Game::drawMenus(float dt) {
             if (!P) continue;
             vec2 m = toMap(P->pos);
             bool known = discovered.count(P->id) > 0, cleared = dungeonsDone.count(dungeons()[di].id) > 0;
+            if (mapZoom < 1.5f) {
+                u.circle(m, 6.f, cleared ? rgba(0x356843) : rgba(0x682b24), 12);
+                u.sprite("i_cave", {m.x - 5, m.y - 5, 10, 10});
+                continue;
+            }
             u.circle(m, 17.f, cleared ? vec4(0.15f, 0.35f, 0.15f, 0.85f) : vec4(0.35f, 0.08f, 0.06f, 0.85f), 16);
             u.sprite("i_cave", {m.x - 13, m.y - 13, 26, 26}, vec4(1, 1, 1, known ? 1.f : 0.45f));
             if (!known) u.text("?", m.x + 12, m.y - 24, 18, rgba(0xf6dc9a), F_BOLD, A_CENTER, 0, true);
@@ -1325,19 +1348,32 @@ void Game::drawMenus(float dt) {
         // 2.1.0 fast travel: touch a discovered waystone on the map, then "Voyage rapide"
         // 2.2.0 touching anywhere else drops a personal pin (touch a pin again to remove it; 6 at most)
         static std::string wayPick;
+        if (!discovered.count(wayPick)) wayPick.clear();
         bool tapUsed = false;
         for (auto& P : world.pois) {
             if ((P.type != PoiType::Waystone && !(P.hostile && fortConquered(P.id))) || !discovered.count(P.id)) continue;   // 3.0.0 + your fortresses
             vec2 m = toMap(P.pos);
             if (P.id == wayPick) u.ring(m, 20, 25, 0, TAU, vec4(1.f, 0.85f, 0.3f, 0.6f + 0.4f * std::sin(realTime * 6.f)), 28);
-            for (auto& fg : u.fingers) if (fg.released && fg.t < 0.35f && length(vec2(fg.x - fg.sx, fg.y - fg.sy)) < 14.f && length(vec2(fg.x, fg.y) - m) < 26.f && c.contains(fg.x, fg.y)) { wayPick = P.id; tapUsed = true; play("ui_click", 0.5f); }
+            for (auto& fg : u.fingers) if (fg.released && fg.t < 0.35f && length(vec2(fg.x - fg.sx, fg.y - fg.sy)) < 14.f && length(vec2(fg.x, fg.y) - m) < 26.f && mapArea.contains(fg.x, fg.y)) { wayPick = P.id; tapUsed = true; play("ui_click", 0.5f); }
+        }
+        if (!mapPins.empty()) {
+            vec2 origin = toMap(pc().pos.xz()), delta = toMap(mapPins.back()) - origin;
+            float pixels = length(delta);
+            for (float j = 14; j + 12 < pixels; j += 10) {
+                vec2 pt = origin + delta * (j / pixels);
+                if (!mapArea.contains(pt.x, pt.y)) continue;
+                u.circle(pt, 2.8f, rgba(0x102338), 8);
+                u.circle(pt, 1.7f, rgba(0x94efff), 8);
+            }
+            vec2 pin = origin + delta;
+            u.text(std::to_string((int)std::round(length(mapPins.back() - pc().pos.xz()))) + " m",
+                   pin.x, pin.y - 32, 16, PALE, F_BOLD, A_CENTER, 0, true);
         }
         for (size_t i = 0; i < mapPins.size(); i++) {
             vec2 m = toMap(mapPins[i]);
             u.circle(m, 12.f, vec4(0.03f, 0.08f, 0.12f, 0.9f), 4); u.circle(m, 9.f, vec4(0.35f, 0.9f, 1.f, 1.f), 4);
             u.text(std::to_string(i + 1), m.x, m.y - 9, 13, rgba(0x06202a), F_BOLD, A_CENTER);
         }
-        Rect mapArea{c.x, c.y, c.w * 0.72f, c.h};
         for (auto& fg : u.fingers) {
             if (tapUsed || !fg.released || fg.t > 0.35f || length(vec2(fg.x - fg.sx, fg.y - fg.sy)) > 14.f || !mapArea.contains(fg.x, fg.y) || !mr.contains(fg.x, fg.y)) continue;
             int hitPin = -1;
@@ -1352,44 +1388,67 @@ void Game::drawMenus(float dt) {
         }
         // region names
         static const vec2 rc[R_COUNT] = {{1500, 1500}, {900, 430}, {2520, 2150}, {430, 1450}, {1150, 2650}, {2600, 620}, {3800, 2900}, {1500, 3900}, {5350, 1300}, {5100, 4500}, {1800, 5450}, {6900, 3300}, {5600, 6800}};
-        for (int r = 0; r < R_COUNT; r++) { vec2 m = toMap(rc[r]); u.text(regionName(r), m.x, m.y - 40, 20, rgba(0x3a2410, 0.75f), F_SERIF, A_CENTER); }
+        if (mapZoom < 4.f) for (int r = 0; r < R_COUNT; r++) {
+            vec2 m = toMap(rc[r]);
+            float x = clampf(m.x, mr.x + 54, mr.x + mr.w - 54);
+            float y = std::max(mr.y + 4, m.y - 28);
+            if (r == R_ELDERWOOD && mapZoom == 1.f) y -= 28;
+            u.text(regionName(r), x, y, mapZoom > 1 ? 18 : 14, PALE, F_BOLD, A_CENTER, 0, true);
+        }
         bool has; vec3 qm = questMarker(&has);
         if (has) { vec2 m = toMap(qm.xz()); u.sprite("i_quest_marker", {m.x - 14, m.y - 38, 28, 38}); }
-        for (const RaceTrack& t : races) {   // 1.11.1 race starts and routes
+        if (mapZoom >= 1.5f) for (const RaceTrack& t : races) {   // 1.11.1 race starts and routes
             if (t.cps.empty()) continue;
             vec2 prev = toMap(t.start);
             for (vec2 c : t.cps) { vec2 m = toMap(c); u.circle(m, 2.5f, vec4(0.3f, 0.6f, 0.9f, 0.7f), 8); prev = m; }
             vec2 m = toMap(t.start);
             u.circle(m, 9.f, vec4(0.35f, 0.85f, 0.45f, 0.95f), 14);
-            u.text(raceDefs()[t.def].name, m.x + 12, m.y - 10, 14, rgba(0x1a4020), F_BOLD);
+            if (mapZoom >= 4.f) u.text(raceDefs()[t.def].name, m.x + 12, m.y - 10, 14, rgba(0x1a4020), F_BOLD);
         }
         if (coop.connected && reg.valid(coop.partner)) {   // 1.13.0 the other player
             vec2 m = toMap(reg.get<Character>(coop.partner)->pos.xz());
             u.circle(m, 11.f, vec4(0.05f, 0.1f, 0.2f, 0.9f), 16); u.circle(m, 8.f, vec4(0.35f, 0.75f, 1.f, 1), 16);
             u.text(coop.peerName, m.x, m.y + 14, 16, rgba(0x14305a), F_BOLD, A_CENTER);
         }
-        for (const VehicleState& v : vehicles) {   // 1.11.1 where the car and the motorbike are parked
+        if (mapZoom >= 1.5f) for (const VehicleState& v : vehicles) {   // 1.11.1 where the car and the motorbike are parked
             vec2 m = toMap(v.pos.xz());
             u.circle(m, 15.f, vec4(0.05f, 0.08f, 0.15f, 0.85f), 18);
             u.sprite("i_mount", {m.x - 12, m.y - 12, 24, 24}, vec4(0.45f, 0.75f, 1.f, 1));
-            u.text(vehicleDefs()[v.def].moto ? "Moto" : "Voiture", m.x, m.y + 16, 16, rgba(0x1a2a50), F_BOLD, A_CENTER);
+            if (mapZoom >= 4.f) u.text(vehicleDefs()[v.def].moto ? "Moto" : "Voiture", m.x, m.y + (vehicleDefs()[v.def].moto ? -34 : 16), 16, rgba(0x1a2a50), F_BOLD, A_CENTER);
         }
         vec2 pm = toMap(pc().pos.xz());
         u.spriteRot("i_player_arrow", pm, vec2(30, 30), minimapArrowAngle(pc().yaw, 0.f), vec4(1, 1, 1, 1));
+        float metres = mapZoom < 2.f ? 1000.f : (mapZoom < 4.f ? 500.f : 200.f);
+        float bar = side * metres / WORLD_SIZE;
+        float bx = mapArea.x + 12, by = mapArea.y + mapArea.h - 14;
+        u.rect({bx - 6, by - 24, bar + 12, 32}, rgba(0x111921, 0.80f));
+        u.rect({bx, by, bar, 2}, GOLDT);
+        u.text(std::to_string((int)metres) + " m", bx + bar * 0.5f, by - 20, 14, PALE, F_BOLD, A_CENTER);
         u.popClip();
         // pan with a finger
         static std::map<int, vec2> last;
         for (auto& fg : u.fingers) {
-            if (!fg.down || !c.contains(fg.sx, fg.sy)) continue;
+            if (!fg.down || !mapArea.contains(fg.sx, fg.sy)) continue;
             auto it = last.find(fg.id);
             if (it != last.end()) mapPan += vec2(fg.x, fg.y) - it->second;
             last[fg.id] = vec2(fg.x, fg.y);
         }
         for (auto it = last.begin(); it != last.end();) { bool alive = false; for (auto& fg : u.fingers) if (fg.id == it->first && fg.down) alive = true; if (!alive) it = last.erase(it); else ++it; }
         Rect side2{c.x + c.w * 0.75f, c.y, c.w * 0.25f, c.h};
-        if (u.fancyButton({side2.x, side2.y, side2.w, 54}, "Zoom +", mapZoom < 3, "button_dark", 20)) mapZoom = std::min(3.f, mapZoom * 1.4f);
-        if (u.fancyButton({side2.x, side2.y + 64, side2.w, 54}, "Zoom -", mapZoom > 1, "button_dark", 20)) { mapZoom = std::max(1.f, mapZoom / 1.4f); if (mapZoom == 1) mapPan = vec2(0, 0); }
-        if (u.fancyButton({side2.x, side2.y + 128, side2.w, 54}, "Centrer", true, "button_dark", 20)) mapPan = vec2(0, 0);
+        auto zoomMap = [&](float zoom) {
+            mapPan = mapPan * (zoom / mapZoom);
+            mapZoom = zoom;
+        };
+        float half = (side2.w - 6) / 2;
+        if (u.fancyButton({side2.x, side2.y, half, 54}, "-", mapZoom > 1, "button_dark", 23)) zoomMap(std::max(1.f, mapZoom / 1.5f));
+        if (u.fancyButton({side2.x + half + 6, side2.y, half, 54}, "+", mapZoom < 8, "button_dark", 23)) zoomMap(std::min(8.f, mapZoom * 1.5f));
+        if (u.fancyButton({side2.x, side2.y + 64, side2.w, 54}, atlas ? "Atlas intégral" : "Exploration", true, "button_dark", 18)) {
+            atlas = !atlas; rebuildT = 0;
+        }
+        if (u.fancyButton({side2.x, side2.y + 128, side2.w, 54}, "Sur le héros", true, "button_dark", 18))
+            mapPan = (vec2(0.5f, 0.5f) - pc().pos.xz() / WORLD_SIZE) * side;
+        mapPan.x = clampf(mapPan.x, -side * 0.5f, side * 0.5f);
+        mapPan.y = clampf(mapPan.y, -side * 0.5f, side * 0.5f);
         {
             const Poi* wp = wayPick.empty() ? nullptr : world.poiById(wayPick);
             bool can = wp && !dungeon.active && !riding && driving < 0 && bossEnt == NullEntity;
@@ -1405,7 +1464,7 @@ void Game::drawMenus(float dt) {
             }
             if (wp && !can) u.text("Impossible : donjon, combat de boss, monture ou véhicule.", side2.x, side2.y + 250, 14, rgba(0xd0a080), F_BODY, A_LEFT, side2.w);
             if (!mapPins.empty() && u.fancyButton({side2.x, side2.y + 398, side2.w, 44}, "Effacer les repères", true, "button_dark", 16)) mapPins.clear();
-            u.text("Touchez une pierre violette pour le voyage rapide, ailleurs pour poser un repère (touchez-le pour l'enlever).", side2.x, side2.y + 450, 14, DIM, F_BODY, A_LEFT, side2.w);
+            u.text("Or : lieu inexploré. Violet : voyage rapide. Touchez la carte pour poser ou retirer un repère.", side2.x, side2.y + 450, 14, DIM, F_BODY, A_LEFT, side2.w);
         }
         int found = 0; for (int i = 0; i < 128 * 128; i++) if (fog[i]) found++;
         char b[64]; snprintf(b, sizeof b, "Royaume exploré : %.1f %%", found * 100.f / (128 * 128));

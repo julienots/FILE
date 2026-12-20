@@ -69,7 +69,7 @@ void Game::loadAssets() {
         std::vector<uint8_t> b;
         if (platform::readAsset(std::string("audio/sfx/") + s + ".ogg", b) && audio.loadSound(s, b)) { sfx[s] = audio.id(s); loaded++; }
     }
-    static const char* music[] = {"title", "greenhaven", "frostheim", "ashen", "elderwood", "shadows", "highcrowns", "village", "night", "combat", "boss", "dungeon", "credits", "studio", "sands", "coast", "realm", "steppe", "jungle"};
+    static const char* music[] = {"title", "greenhaven", "frostheim", "ashen", "elderwood", "shadows", "highcrowns", "village", "night", "combat", "boss", "dungeon", "credits", "studio", "sands", "coast", "realm", "steppe", "jungle", "plaines", "veille"};
     for (const char* m : music) audio.addMusicFile(m, std::string("audio/music/") + m + ".ogg");   // 3.13.0 read when played
 
     static const char* amb[] = {"amb_forest_day", "amb_night", "amb_wind", "amb_rain", "amb_lava", "amb_swamp", "amb_cave", "amb_river", "amb_village", "amb_sea", "amb_meadow", "amb_underwater", "amb_desert", "amb_town"};   // 3.7.1 + meadow, underwater, desert; 3.9.0 + town
@@ -642,7 +642,7 @@ void Game::updateSpawning(float dt) {
                     sp.y = groundAt(sp.x, sp.z);
                     spawnNpc(n, sp, i);
                 }
-            int generic = P.type == PoiType::Tower ? 0 : (P.type == PoiType::Village ? (P.city ? 30 : 12) : 5);   // 1.13.0 livelier villages (was 8); 3.0.0 the cities: 30
+            int generic = P.type == PoiType::Tower ? 0 : (P.type == PoiType::Village ? (P.city ? 36 : 16) : 7);   // 1.13.0 livelier villages (was 8); 3.0.0 the cities: 30
             if (P.id == "player_base") generic = base.residents;   // 1.9.2 the hero's domain: only the recruited inhabitants
             for (int g = 0; g < generic; g++) {
                 uint32_t seed = hash2i(i, g, 555);

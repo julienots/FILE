@@ -272,9 +272,21 @@ void Game::updateEnemyAI(Entity e, Character& c, AIBrain& ai, float dt) {
         }
         float pref = preferredRange(d.behavior, d.attacks.empty() ? 2.f : d.attacks[0].range);
         if (d.behavior == Behavior::Pack) {
-            // flank: approach at an angle depending on the entity id
-            float side = (e % 2 ? 1.f : -1.f) * 0.9f;
-            vec3 flank = t->pos - rotate3(normalize(to), side) * pref;
+            // Predict a short intercept. Spread around the prey when an ally already has the direct line.
+            vec3 lead(t->vel.x, 0, t->vel.z);
+            lead = lead * std::min(0.55f, dist / std::max(1.f, speed) * 0.35f);
+            if (length(lead) > 2.5f) lead = normalize(lead) * 2.5f;
+            float side = 0.f;
+            if (dist < 15.f && dist > pref) {
+                vec3 approach = to / dist;
+                reg.each<AIBrain, Character>([&](Entity id, AIBrain& ally, Character& mate) {
+                    if (side != 0.f || id == e || mate.dead || ally.target != ai.target) return;
+                    vec3 gap = t->pos - mate.pos; gap.y = 0;
+                    if (length(gap) >= dist || dot(gap, approach) < 0.65f * length(gap)) return;
+                    side = (e % 2 ? 1.f : -1.f) * 1.12f;
+                });
+            }
+            vec3 flank = t->pos + lead - rotate3(normalize(to), side) * (side == 0.f ? 0.f : pref);
             moveDir = steer(c, flank, dt);
             moveSpeed = dist > pref + 1 ? speed : speed * 0.6f;
         } else if (dist > pref + 1.f) {
@@ -455,12 +467,41 @@ void Game::updateNpc(Entity e, Character& c, NpcBrain& nb, float dt) {
         return;
     }
     float h = timeOfDay;
-    // threat: monsters close by → run home
-    bool threat = false;
-    if (realTime - c.lastHitBy < 0.f) threat = true;
-    if (nb.generic && nb.act != NpcActivity::Flee && nb.timer <= 0) {
-        reg.each<AIBrain, Character>([&](Entity, AIBrain& ai, Character& oc) { if (!oc.dead && (ai.state == AIState::Chase || ai.state == AIState::Attack) && distXZ(oc.pos, c.pos) < 14.f) threat = true; });
-        if (threat) { nb.act = NpcActivity::Flee; nb.dest = nb.home; nb.timer = 12.f; an.setState(BodyState::Locomotion); }
+    // Perception is independent from the job timer. Stagger scans across villagers.
+    nb.observeIn -= dt;
+    nb.gestureIn -= dt;
+    if (nb.act == NpcActivity::Flee && nb.timer <= 0) {
+        nb.act = NpcActivity::Idle;
+        nb.indoors = false;
+        nb.observeIn = 0;
+    }
+    if (nb.observeIn <= 0) {
+        nb.observeIn = 0.42f + (e % 11) * 0.029f;
+        if (nb.generic && nb.act != NpcActivity::Flee && !nb.indoors) {
+            bool danger = c.lastHitBy > 0 && realTime - c.lastHitBy < 2.f;
+            reg.each<AIBrain, Character>([&](Entity, AIBrain& ai, Character& foe) {
+                if (!foe.dead && (ai.state == AIState::Chase || ai.state == AIState::Attack)
+                    && std::abs(foe.pos.y - c.pos.y) < 5.f && distXZ(foe.pos, c.pos) < 14.f) danger = true;
+            });
+            if (danger) {
+                nb.act = NpcActivity::Flee;
+                nb.dest = nb.home;
+                nb.timer = 9.f + e % 5;
+                nb.listener = NullEntity;
+                an.stopAction();
+                an.setState(BodyState::Locomotion);
+            }
+        }
+        nb.listener = NullEntity;
+        if (nb.act == NpcActivity::Talk || nb.act == NpcActivity::Idle) {
+            float best = 4.5f;
+            reg.each<NpcBrain, Character>([&](Entity other, NpcBrain& near, Character& oc) {
+                if (e == other || near.indoors || oc.dead || near.village != nb.village
+                    || (near.act != NpcActivity::Talk && near.act != NpcActivity::Idle)) return;
+                float d = length(oc.pos - c.pos);
+                if (d < best && d > 0.6f) { best = d; nb.listener = other; }
+            });
+        }
     }
     bool night = h < 6.f || h > 21.5f;
     bool raining = rainAmt > 0.6f || stormAmt > 0.4f;
@@ -469,6 +510,7 @@ void Game::updateNpc(Entity e, Character& c, NpcBrain& nb, float dt) {
         nb.timer = r.range(8.f, 20.f);
         an.setState(BodyState::Locomotion, 0.3f);
         an.stopAction();
+        nb.indoors = false;
         if (night && nb.generic) { nb.act = NpcActivity::Sleep; nb.dest = nb.bed; }
         else if (night) { nb.act = NpcActivity::Idle; nb.dest = nb.home + vec3(r.range(-2, 2), 0, r.range(-2, 2)); }
         else if (raining && nb.generic && r.chance(0.6f)) { nb.act = NpcActivity::Sleep; nb.dest = nb.home; }
@@ -494,7 +536,25 @@ void Game::updateNpc(Entity e, Character& c, NpcBrain& nb, float dt) {
     } else {
         switch (nb.act) {
         case NpcActivity::Work: if (!an.action() || an.actionDone()) an.play(&clip(nb.workClip), 1.f, true); break;
-        case NpcActivity::Talk: if (!an.action() || an.actionDone()) an.play(&clip(C_TALK), 1.f, true); break;
+        case NpcActivity::Idle:
+        case NpcActivity::Talk: {
+            Character* other = reg.valid(nb.listener) ? reg.get<Character>(nb.listener) : nullptr;
+            if (other) {
+                vec3 delta = other->pos - c.pos;
+                c.yaw = dampAngle(c.yaw, std::atan2(delta.x, delta.z), 5.f, dt);
+            }
+            if (nb.gestureIn <= 0 && (!an.action() || an.actionDone()) && !(dialog.open && dialog.ent == e)) {
+                int turn = (int)(gameTime / 3.f);
+                ClipId gesture = (e + turn) % 3 ? C_IDLE_LOOK : C_IDLE_STRETCH;
+                if (other) {
+                    static const ClipId phrases[] = {C_TALK_WARM, C_TALK_WONDER, C_TALK_FIRM, C_TALK_GRAVE};
+                    gesture = ((e < nb.listener) == (turn % 2 == 0)) ? phrases[(turn + e) % 4] : C_NOD;
+                }
+                an.play(&clip(gesture), 0.94f + (e % 7) * 0.025f, true, 0.2f);
+                nb.gestureIn = other ? 2.9f : 5.f + e % 5;
+            }
+            break;
+        }
         case NpcActivity::Sit: if (an.state != BodyState::Sit) an.setState(BodyState::Sit, 0.5f); break;
         case NpcActivity::Sleep: case NpcActivity::Flee: nb.indoors = nb.generic; break;  // goes inside
         default: break;

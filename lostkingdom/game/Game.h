@@ -133,6 +133,8 @@ struct NpcBrain {
     bool resident = false;   // 2.6.0 lives inside a building: stays at its post (home), turns to the player
     int village = -1;
     float waveCD = 0;
+    float observeIn = 0, gestureIn = 0;
+    Entity listener = NullEntity;
     ClipId workClip = C_HAMMER_WORK;
 };
 
@@ -545,6 +547,7 @@ public:
     int shopNpc = -1;
     int menuTab = 0, selItem = -1, selSlot = -1, selRecipe = -1, selSkill = -1, selQuest = -1, selEnemy = -1, selLore = -1;
     int craftStation = ST_ANY;
+    bool atlas = true; // display only; never grants discovery or fast travel
     float mapZoom = 1.f; vec2 mapPan;
     std::string bossBarName;
     Entity bossEnt = NullEntity;
@@ -752,6 +755,8 @@ public:
     std::shared_ptr<Mesh> lootBeamMesh;
     int shopSell = -1;   // 3.2.0 the item selected for sale
     double bagFullT = -100;
+    unsigned resonanceMask = 0;
+    float resonanceTime = 0;
     float heroCD[3] = {0, 0, 0};
     float heroAura = 0;
     // 1.9.2 night hunters director

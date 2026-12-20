@@ -712,6 +712,7 @@ bool Game::loadGame(int slot) {
     if (!platform::readFile(slotPath(slot), data)) return false;
     if (data.rfind("LOSTKINGDOM_SAVE", 0) != 0 || data.find("\nend\n") == std::string::npos) { AGR_ERR("corrupt save slot %d", slot); return false; }
     // reset world-dependent state
+    resonanceMask = 0; resonanceTime = 0;
     reg.clear();
     amber = false; amberK = 0; amberEternity = 0; amberRifts.clear(); amberMemories.clear(); amberSpots.clear(); worldTint = vec3(1);   // 3.10.0
     lumiSpots.clear(); lumiState.clear(); lumiEnts.clear();   // 3.10.7

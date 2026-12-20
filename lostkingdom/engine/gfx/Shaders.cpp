@@ -333,6 +333,11 @@ vec3 applyFog(vec3 col, vec3 P) {
     vec3 d = P - uCamPos.xyz;
     float dist = length(d);
     float hf = exp(-max(P.y - uFogParams.y, 0.0) * uFogParams.x);
+    // Cool damp air collects in drifting layers on the valley floor after rain.
+    float valley = uGroundColor.w * (1.0 - smoothstep(0.0, 18.0, P.y - uFogParams.y))
+                 * smoothstep(12.0, 85.0, dist);
+    float drift = dot(P.xz, vec2(0.051, 0.027)) - uCamPos.w * 0.14;
+    hf *= 1.0 + valley * (0.50 + 0.21 * sin(drift) + 0.14 * sin(drift * 2.3 + P.z * 0.1));
     // 3.12.0 aerial perspective: the air scatters blue more than red, so the distance cools and recedes (per-channel
     // optical depth) instead of fading into a flat warm-white wash; the glow round the sun is tighter and fainter
     vec3 f = 1.0 - exp(-max(dist - 12.0, 0.0) * uFogColor.w * hf * vec3(0.82, 1.0, 1.22));
@@ -1203,6 +1208,12 @@ void main() {
     float fn = texture(uNoiseTex, vBase.xz * 0.05 + flow * t * 0.02).g;
     float swash = smoothstep(1.4, 0.1, tdepth) * smoothstep(0.5, 0.95, sin(tdepth * 5.0 - t * 1.1 + fn * 5.0) * 0.5 + 0.5) * 0.45 * smoothstep(0.25, 0.8, body) * (1.0 - clamp(fl * 4.0, 0.0, 1.0));
     fcov += swash;
+#ifndef WATER_SIMPLE
+    // A second narrow line of backwash follows the moving waterline.
+    float retreat = tdepth - (0.36 + 0.2 * sin(t * 1.1 + fn * 5.0) + 0.18 * fn);
+    fcov += (1.0 - smoothstep(0.02, 0.13, abs(retreat))) * smoothstep(0.3, 0.9, body)
+          * smoothstep(0.02, 0.14, pathLen) * (1.0 - smoothstep(20.0, 65.0, dist)) * 0.38;
+#endif
     fcov += smoothstep(0.45, 0.95, crest) * storm * body * 0.9 * smoothstep(0.5, 3.0, depth);   // whitecaps (rough weather only)
     fcov += smoothstep(0.55, 1.1, fl * (0.6 + 0.8 * fn)) * 0.8;                                           // rapids
     if (fl > 0.02) {
@@ -1737,14 +1748,21 @@ void main() {
             float R = mix(0.05, 1.0, 1.0 - pow(1.0 - age, 2.5));
             float n = fbmN(vec2(ang * 0.8 + seed, r * 2.0 - t * 1.5));
             float w = 0.05 + 0.09 * age;
-            float ring = exp(-pow((r - R + 0.06 * (n - 0.5)) / w, 2.0));
-            float inner = smoothstep(R, 0.0, r) * 0.15 * n;
-            a = (ring * 1.5 + inner) * (1.0 - age);
-            col = mix(uCol2.rgb, uCol.rgb, ring);
+            float front = (r - R + 0.06 * (n - 0.5)) / w;
+            float ring = exp(-front * front);
+            float inner = (1.0 - smoothstep(0.0, R, r)) * 0.15 * n;
+            float trailing = front + 1.85 + 0.45 * sin(ang * 6.0 - age * 10.0);
+            float echo = exp(-trailing * trailing * 3.0) * smoothstep(0.05, 0.3, age);
+            a = (ring * 1.5 + inner + echo * 0.8) * (1.0 - age);
+            col = mix(uCol2.rgb, uCol.rgb, ring) + vec3(0.20, 0.46, 0.55) * echo;
         } else if (uStyle == 1) {     // magic circle: rings, runes, hexagram, drawn in then fading
             float rot = t * 0.9 + seed;
             float ang2 = ang + rot;
-            float rings = exp(-pow((r - 0.96) / 0.022, 2.0)) + exp(-pow((r - 0.83) / 0.016, 2.0)) + 0.8 * exp(-pow((r - 0.47) / 0.018, 2.0)) + 0.7 * exp(-pow((r - 0.22) / 0.014, 2.0));
+            // Signed distance squared without pow(negative, 2), undefined on GLES.
+            vec4 dRing = (r - vec4(0.96, 0.83, 0.47, 0.22)) / vec4(0.022, 0.016, 0.018, 0.014);
+            float rings = dot(exp(-dRing * dRing), vec4(1.0, 1.0, 0.8, 0.7));
+            float orbit = abs(r - 0.65 + 0.09 * sin(6.0 * ang + 2.0 * rot));
+            rings += (1.0 - smoothstep(0.003, 0.023, orbit)) * smoothstep(0.15, 0.55, age);
             float band = step(0.85, r) * step(r, 0.94);
             float cells = 28.0;
             float seg = fract((ang2 + 3.14159) * cells / 6.2831853), cell = floor((ang2 + 3.14159) * cells / 6.2831853);

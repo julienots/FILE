@@ -13,6 +13,30 @@ namespace lk {
 
 const std::vector<ConvLine>* conversation(const std::string& key) {
     static const std::map<std::string, std::vector<ConvLine>> C = {
+        {"meet:veille_lys", {
+            {'N', "Prends cette feuille. Ferme les yeux. Suis la rivière avec le pouce.", 5},
+            {'H', "Des trous dans le papier… Deux rives, et une ligne de points entre les deux.", 4},
+            {'N', "C’est le chemin du bac. Ma mère me l’a fait apprendre dans le noir. Depuis la crue, il me manque un point.", 2},
+            {'H', "Celui du débarcadère ?", 0},
+            {'N', "Celui de la maison où mon petit frère a grandi.", 2},
+        }},
+        {"done:watch1", {
+            {'H', "Douze noms et un dessin de couronne. Tout en bas, là.", 0},
+            {'N', "Une couronne ? Attends… Le registre est bien plus jeune qu’Aldric. Et cette encre, elle est encore bleue.", 4},
+            {'H', "Qui d’autre saurait la lire ?", 0},
+            {'N', "La passeuse. Garde cette bague. Ses trois encoches te rappelleront comment faire résonner tes pouvoirs.", 1},
+        }},
+        {"meet:veille_sil", {
+            {'H', "Je cherche un passager. Pas de nom sur le registre, seulement une couronne.", 0},
+            {'N', "Une couronne ! Ma fille dessine décidément bien mal. C’est une dent de lait.", 1},
+            {'N', "Un petit garçon m’a payée avec. Il s’appelle Ansel. Il monte la garde à Hautebrume.", 2},
+        }},
+        {"done:watch2", {
+            {'H', "Il s’appelle Ansel. Il garde le col de Hautebrume. Sa première dent a payé la traversée.", 1},
+            {'N', "Ansel… Ma mère m’a répété ce prénom chaque soir. Donne-moi la main.", 2},
+            {'H', "Tu viens de percer la carte.", 4},
+            {'N', "Là, sous ton doigt. Maintenant je sais où aller. Prends mon diapason. Il te répondra quand tes trois pouvoirs auront chanté.", 1},
+        }},
         // ======================================================================= ACT I — the Crown
         {"meet:maelle", {
             {'N', "Doucement… Assieds-toi, tu tiens à peine debout. Les pêcheurs t'ont trouvé à l'aube, couché dans le varech.", 5},

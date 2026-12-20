@@ -440,7 +440,7 @@ static void testDomainData() {
 static void testAudio(const std::string& assets) {
     std::printf("[Audio assets]\n");
     static const char* names[] = {"music/title", "music/greenhaven", "music/frostheim", "music/ashen", "music/elderwood", "music/shadows", "music/highcrowns", "music/village",
-                                  "music/night", "music/combat", "music/boss", "music/dungeon", "music/credits", "music/studio", "sfx/swing", "sfx/hit_flesh", "sfx/parry",
+                                  "music/veille", "music/plaines", "music/night", "music/combat", "music/boss", "music/dungeon", "music/credits", "music/studio", "sfx/swing", "sfx/hit_flesh", "sfx/parry",
                                   "sfx/fireball", "sfx/levelup", "amb/amb_forest_day", "amb/amb_wind", "amb/amb_cave",
                                   "music/sands", "music/coast", "music/realm", "amb/amb_sea", "sfx/step_sand", "sfx/step_grass3", "sfx/horse2"};
     for (const char* n : names) {

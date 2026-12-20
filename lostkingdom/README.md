@@ -6,13 +6,29 @@
 
 LOST KINGDOM est un action-RPG en monde ouvert continu, en 2.5D (caméra 3D orbitale au-dessus du héros), pour smartphones Android. Il est écrit entièrement en **C++17 sur OpenGL ES 3.0** avec un moteur maison, l'AGR Engine. Il n'utilise ni Unity, ni Unreal, ni Godot. L'application est une `NativeActivity` ; seule une classe Java d'une soixantaine de lignes, ajoutée en 1.6.2, masque les barres système d'Android.
 
-- **APK** : `release/LOST-KINGDOM-SUPERESSENCE.apk`, à la racine du dépôt. Signé en v2/v3, aligné à 16 Ko, ABIs arm64-v8a, armeabi-v7a et x86_64, Android 8.0 (API 26) ou plus, OpenGL ES 3.0 requis. Version 3.13.0 (versionCode 66), construite avec le SDK/NDK Android (signature v2/v3 vérifiée par apksigner). **Même clé que la 3.12.0 : elle s'installe par-dessus, sauvegardes conservées** (depuis une version antérieure à la 3.12.0, désinstallez d'abord, voir *Nouveautés 3.12.0*). SHA-256 : `afd971e5d23a1a42473051fdd50241f294fee029a674f03655bda662ec86da0d`. Taille : environ 74 Mo (la bande originale orchestrale en fait 22).
+- **Ancien APK 3.13.0** : `release/LOST-KINGDOM-SUPERESSENCE.apk`, à la racine du dépôt. Signé en v2/v3, aligné à 16 Ko, ABIs arm64-v8a, armeabi-v7a et x86_64, Android 8.0 (API 26) ou plus, OpenGL ES 3.0 requis. Version 3.13.0 (versionCode 66), construite avec le SDK/NDK Android (signature v2/v3 vérifiée par apksigner). **Même clé que la 3.12.0 : elle s'installe par-dessus, sauvegardes conservées** (depuis une version antérieure à la 3.12.0, désinstallez d'abord, voir *Nouveautés 3.12.0*). SHA-256 : `afd971e5d23a1a42473051fdd50241f294fee029a674f03655bda662ec86da0d`. Taille : environ 74 Mo (la bande originale orchestrale en fait 22).
   - **3.1.0 : désinstallez d'abord la 3.0.4.** La clé locale qui signait les APK 2.0.0 à 3.0.4 n'est pas versionnée (dossier `keystore/` ignoré par git) et n'était pas disponible dans l'environnement de compilation. La 3.1.0 est signée avec une nouvelle clé locale, et Android refuse d'installer par-dessus une application signée avec une autre clé. Les sauvegardes sont perdues à la désinstallation, sauf si la sauvegarde automatique d'Android les restaure (non vérifié).
   - Les versions 1.6.1 à 1.13.0 sont signées avec la même clé locale que la 1.6.0 : elles s'installent directement par-dessus.
   - **Depuis la 1.5.0 : désinstallez d'abord l'ancienne version.** La clé de signature locale de la 1.5.0 n'est pas versionnée (dossier `keystore/` ignoré par git) et n'était plus disponible : la 1.6.0 est signée avec une nouvelle clé locale, et Android refuse d'installer par-dessus une application signée avec une autre clé. Les sauvegardes sont dans les données internes de l'application : elles sont perdues à la désinstallation, sauf si la sauvegarde automatique d'Android les restaure (non vérifié).
 - **Langue du jeu** : français.
 
 > **Honnêteté avant tout.** Ce document distingue ce qui est implémenté et vérifié, ce qui est implémenté mais non vérifié sur un appareil réel, et ce qui manque. Lisez la section *Limites connues* avant tout.
+
+### 3.14.0 · La Veille
+
+Cette version part de la 3.13.0, commit `2b9edc8` de `claude/lost-kingdom-canyon`. Le jeu se trouve dans `lostkingdom/`. L’APK de test ARM64 porte le nom **Lost Kingdom · La Veille** et l’identifiant `com.superessence.lostkingdom.veille`. Il conserve sa propre progression. Gardez votre ancienne installation et ses sauvegardes.
+
+**Pour commencer.** Cherchez Lys au nord-ouest du centre de Brindlemere. Sa carte percée de trous ouvre deux quêtes, *La carte trouée* et *Le treizième passager*. Six nouveaux personnages se partagent les indices. Leurs conversations utilisent les gestes du moteur. Deux recettes au feu de camp et trois bijoux rejoignent l’inventaire du jeu.
+
+**Résonance.** Lancez les trois pouvoirs différents d’un même héros en dix secondes. La combinaison protège pendant 1,25 seconde et ajoute 15 points à la jauge d’ultime, ou 24 avec le Diapason de la Veille. Le personnage est agrandi de 10 % à l’écran. La collision conserve sa taille pour les passages étroits.
+
+**Journal → Carte.** Le bouton Atlas intégral alterne avec Exploration. Les points dorés montrent les sites à explorer. Zoomez jusqu’à 8× pour lire les noms. Les courbes de niveau sont espacées de 20 m en altitude. Une ligne en pointillé donne la distance à vol d’oiseau vers le dernier repère. Seuls les points de voyage découverts sont utilisables.
+
+**Habitants et environnement.** Les villes passent de 30 à 36 figurants, les villages de 12 à 16, hors personnages nommés et domaine personnel. Ils surveillent les combats, se mettent à l’abri puis reprennent leurs activités. Les voisins se tournent les uns vers les autres et alternent gestes et signes de tête. Les prédateurs en meute anticipent le déplacement de leur cible et se décalent quand la voie est occupée. La brume humide se déplace dans les vallées, le ressac laisse une seconde ligne d’écume et les cercles magiques ont des motifs animés. Le morceau *La Veille* joue à Aldrenbourg et la nuit dans les villages. Sa source est dans `tools/veille_music.py` (NumPy et FFmpeg).
+
+**Construction de test.** Avec les dépendances Android indiquées dans `build_apk.sh`, depuis ce dossier, lancer `LK_VEILLE_PREVIEW=1 ABIS=arm64-v8a APK_NAME=La-Veille.apk ./build_apk.sh`. Utiliser une même clé de test pour installer des révisions successives de la préversion. La clé de signature de la préversion fournie est locale et exclue des sources.
+
+**Vérification sur ordinateur.** Après compilation avec CMake, lancer `build/lk_tests assets` puis `mkdir -p build/shots` et `EGL_PLATFORM=surfaceless LK_EXIT_AT_END=1 build/lk_desktop --autoplay=veille --size 1152x648 --dt 0.065 --frames 380 --save build/sandbox`. Le scénario automatise le déclenchement des étapes des quêtes, les réactions de fuite, la combinaison et les captures. La fluidité, le tactile et le rendu sur téléphone restent à contrôler.
 
 ### Nouveautés 3.13.0 (nature plus réaliste, moins de mémoire, corrections)
 

@@ -210,6 +210,9 @@ static void buildItems() {
         {"ring_legion", "Chevalière du conquérant", ItemKind::Ring, Rarity::Legendary, 40, 0, 0.06f, 8, 4, 0.02f, "Prise au doigt d'un seigneur de guerre. Les soldats saluent celui qui la porte."},   // 3.0.0
         {"ring_dragon", "Anneau de l'écaille", ItemKind::Ring, Rarity::Legendary, 35, 0, 0.07f, 7, 4, 0.02f, "Une écaille de dragon sertie d'or. Elle reste chaude."},   // 3.6.0
         {"amulet_tide", "Coquille des marées", ItemKind::Amulet, Rarity::Epic, 30, 35, 0.03f, 0, 3, 0.04f, "On y entend la mer, même au fond d'une mine."},   // 3.6.0
+        {"ring_watch", "Bague du sonneur", ItemKind::Ring, Rarity::Rare, 12, 12, 0.02f, 0, 1, 0.02f, "Trois encoches sous le chaton. On les sent mieux dans le noir."},
+        {"amulet_watch", "Diapason de la Veille", ItemKind::Amulet, Rarity::Epic, 18, 30, 0, 2, 2, 0.03f, "La Résonance charge 24 % de votre ultime au lieu de 15 %."},
+        {"ring_brine", "Alliance de sel", ItemKind::Ring, Rarity::Rare, 20, 8, 0, 1, 2, 0, "Les passeurs les échangent avant chaque traversée."},
         {"amulet_silence", "Joyau du Silence", ItemKind::Amulet, Rarity::Ancestral, 70, 70, 0.1f, 12, 8, 0.06f, "Le septième joyau de la Couronne. Il fait taire le monde, pour mieux l'entendre."},
     };
     for (auto& t : ts) {
@@ -221,6 +224,8 @@ static void buildItems() {
         ItemDef& d = addItem(id, nm, ItemKind::Consumable, r, v, desc);
         d.heal = heal; d.mana = mana; d.stam = stam; d.buff = buff; d.buffTime = bt; d.stack = 20; d.icon = icon;
     };
+    cons("watch_tea", "Thé des veilleurs", Rarity::Rare, 24, 0, 35, 40, 0, 0, "i_potion_mana", "Pin et miel. Rend 35 PM et 40 points d’endurance.");
+    cons("watch_soup", "Chaudrée du bac", Rarity::Rare, 28, 75, 0, 35, 0, 0, "i_heart", "Rend 75 PV et 35 points d’endurance.");
     cons("potion_minor", "Petite potion de soin", Rarity::Common, 15, 40, 0, 0, 0, 0, "i_potion", "Rend 40 points de vie.");
     cons("potion_heal", "Potion de soin", Rarity::Rare, 40, 110, 0, 0, 0, 0, "i_potion", "Rend 110 points de vie.");
     cons("potion_great", "Élixir de vie", Rarity::Epic, 120, 300, 0, 0, 0, 0, "i_potion", "Rend 300 points de vie.");
@@ -428,6 +433,8 @@ const std::vector<Recipe>& recipes() {
         {"star_head", 1, {{"star_bar", 2}, {"star_shard", 1}}, ST_FORGE, 17}, {"star_chest", 1, {{"star_bar", 3}, {"linen", 4}, {"star_shard", 2}}, ST_FORGE, 17},
         {"star_hands", 1, {{"star_bar", 1}, {"linen", 2}}, ST_FORGE, 17}, {"star_feet", 1, {{"star_bar", 1}, {"leather", 2}}, ST_FORGE, 17},
         {"cellar_hatch", 1, {{"wood", 12}, {"iron_bar", 3}, {"stone", 6}}, ST_WORKBENCH, 1},   // 3.6.0
+        {"watch_tea", 2, {{"honey", 1}, {"berries", 3}}, ST_CAMPFIRE, 1},
+        {"watch_soup", 1, {{"bread", 1}, {"fish", 2}}, ST_CAMPFIRE, 1},
         {"honey_cake", 1, {{"honey", 2}, {"bread", 1}}, ST_CAMPFIRE, 1},
         {"mushroom_soup", 1, {{"glowcap", 2}, {"herb", 1}}, ST_CAMPFIRE, 1},
         {"potion_deep", 1, {{"coral_shard", 1}, {"herb", 2}, {"sea_salt", 1}}, ST_ALCHEMY, 3},
@@ -1254,6 +1261,31 @@ const std::vector<NpcDef>& npcs() {
         { HumanoidLook l = villagerLook(false, 0x4a4a5a, 0xe8e8e8, Hair::None, Body::Tunic, 55, true); l.hat = 0; l.helm = Helm::Leather; l.c1 = hexColor(0x3a4a6a);
           N("ilmar", "Ilmar", "Gardien du phare", NpcRole::Villager, "phare", l, {6, 4}, {"La lumière est la seule chose que je sais dire aux navires.", "Le phare est éteint. La mer le sait. Elle attend."},
             {"Le verre de la lentille s'est fendu. On n'en trouve que dans le désert : du verre foudroyé, du verre du désert."}, {}, FA_AZUR); }
+        // Les six de la Veille. Append so existing saves keep their indices.
+        N("veille_lys", "Lys", "Cartographe de la Veille", NpcRole::Scholar, "brindlemere",
+          villagerLook(true, 0x245d69, 0xb57541, Hair::Braids, Body::Robe, 351), {-5, -6},
+          {"Regarde sous la carte. Tu vois les petits trous ? On la lisait la nuit, du bout des doigts."},
+          {"Quand Aldric brisa la Couronne, la poussière cacha les étoiles treize nuits de suite.", "Nos passeurs naviguaient au son des cloches. Trois coups, et on lâchait les amarres.", "Enchaîne tes trois pouvoirs différents en dix secondes. La Résonance te protège et charge ton ultime."}, {"watch_tea"});
+        N("veille_bel", "Belon", "Sonneur du moulin", NpcRole::Bard, "millbrook",
+          villagerLook(false, 0x865933, 0xd5c4a0, Hair::Short, Body::Tunic, 352), {-6, -7},
+          {"Ma cloche a perdu son battant. C’est la roue qui la frappe, une fois par tour."},
+          {"Un soir le courant a changé de sens. J’ai sonné la retraite. De l’autre rive, quelqu’un m’a répondu."});
+        N("veille_maud", "Maud", "Copiste des traversées", NpcRole::Scholar, "aldrenbourg",
+          villagerLook(true, 0x753647, 0xd3c580, Hair::Bun, Body::Robe, 353), {-12, 0},
+          {"Sur le registre du bac, la dernière ligne est de la main de ma mère."},
+          {"Douze passagers à l’aller, treize au retour. Pour le dernier, elle a dessiné une petite couronne."});
+        N("veille_ferr", "Ferréol", "Fondeur de cloches", NpcRole::Blacksmith, "cinderwatch",
+          villagerLook(false, 0x562b23, 0xa57946, Hair::Short, Body::Apron, 354), {5, 6},
+          {"Écoute cette fêlure. Deux notes dans le même bronze."},
+          {"J’ai fondu le battant du moulin en six diapasons. Tous vibrent quand le bac approche."}, {"ring_watch"});
+        N("veille_sil", "Silène", "Passeuse du dernier bac", NpcRole::Merchant, "port_azur",
+          villagerLook(true, 0x25576a, 0xc88342, Hair::Long, Body::Tunic, 355), {-5, -8},
+          {"Sur la mer, je reconnaîtrais le pas de ma sœur à la façon dont le pont penche."},
+          {"Le treizième voyageur était un enfant. La couronne sur le registre ? Une dent de lait à trois pointes. Les rois ne paient pas en dents."}, {"watch_soup", "ring_brine"});
+        N("veille_an", "Ansel", "Guetteur des cols", NpcRole::Guard, "hautebrume",
+          villagerLook(false, 0x435888, 0xc6a466, Hair::Short, Body::Fur, 356), {6, 6},
+          {"Je suis né sur le bac. Ma mère disait toujours que je lui devais le prix du passage."},
+          {"La première dent que j’ai perdue, je l’ai donnée à la passeuse. Elle en a fait un sceau. Porte mon nom à Lys."});
     });
     return n;
 }
@@ -1577,6 +1609,21 @@ const std::vector<QuestDef>& quests() {
           {{"Vaincre des écumeurs", K::Kill, "pirate", 8, ""}}, 1000, 300, {"chain_chest", "dye_royal"}, FA_AZUR, 40, "n1");
         Q("f_solmar", "Le serment des Caravanes", QuestType::Faction, "zahra", "Zahra recrute des gardes pour les caravanes de Solmar.", "Les caravanes ont besoin de gardes. Cinq pilleurs, cinq chacals, et ton nom est dans mon registre.", "Les dunes sont à l'est et au sud.", "Bienvenue parmi les Caravaniers de Solmar.",
           {{"Vaincre des pilleurs", K::Kill, "dust_raider", 5, ""}, {"Chasser des chacals", K::Kill, "dune_jackal", 5, ""}}, 1100, 350, {"chain_head", "dye_gold"}, FA_SOLMAR, 40, "n4");
+        Q("watch1", "La carte trouée", QuestType::Side, "veille_lys",
+          "Retrouver les signaux du bac disparu.", "Belon a entendu sonner la cloche du bac. Demande-lui pourquoi. Maud conserve les registres à Aldrenbourg. Reviens me lire la dernière ligne.",
+          "Suis le cours de la rivière.", "Une couronne ? Il faut retrouver la passeuse.",
+          {{"Écouter Belon à Millbrook", K::Talk, "veille_bel", 1, "millbrook"},
+           {"Lire le registre de Maud", K::Talk, "veille_maud", 1, "aldrenbourg"},
+           {"Rapporter la nouvelle à Lys", K::Talk, "veille_lys", 1, "brindlemere"}},
+          360, 85, {"ring_watch", "watch_tea"}, FA_GREENHAVEN, 12);
+        Q("watch2", "Le treizième passager", QuestType::Side, "veille_lys",
+          "Percer le mystère du sceau du dernier bac.", "Retrouve Ferréol à Cinderwatch. Ses diapasons t’aideront à identifier le bac de Silène. Demande-lui qui portait la couronne.",
+          "Silène accoste à Port-Azur.", "Ansel ! J’ai cherché un prince et retrouvé mon frère. Prends le dernier diapason.",
+          {{"Retrouver Ferréol", K::Talk, "veille_ferr", 1, "cinderwatch"},
+           {"Interroger Silène", K::Talk, "veille_sil", 1, "port_azur"},
+           {"Rencontrer Ansel à Hautebrume", K::Talk, "veille_an", 1, "hautebrume"},
+           {"Révéler le nom à Lys", K::Talk, "veille_lys", 1, "brindlemere"}},
+          1100, 220, {"amulet_watch", "watch_soup"}, FA_GREENHAVEN, 25, "watch1");
     });
     return q;
 }

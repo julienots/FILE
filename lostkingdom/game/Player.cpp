@@ -103,7 +103,7 @@ void Game::buildHeroLook(Character& c, int heroIdx, const std::string* eq, const
     if (altHero) { L = hd.look; if (hd.fixedWeapon) { wt = hd.weapon; ot = hd.weapon == WeaponType::Dagger ? WeaponType::Dagger : WeaponType::None; } }
     Animator keep = c.vis.anim;
     bool had = c.vis.mesh != nullptr;
-    setupVisualHumanoid(c.vis, L, wt, ot, 1.f);
+    setupVisualHumanoid(c.vis, L, wt, ot, 1.10f);
     if (altHero && hd.fixedWeapon) {
         int tier = w ? w->tier : 1;
         if (wt != WeaponType::None) c.vis.weapon = weaponMesh(wt, tier, hd.color, &c.vis.tip); else c.vis.weapon.reset();

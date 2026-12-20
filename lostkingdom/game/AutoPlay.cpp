@@ -40,6 +40,55 @@ static std::vector<Step> scenario(const std::string& name) {
     auto shot = [](const char* f) { return [f](Game& g) { g.requestScreenshot(std::string("build/shots/") + f + ".png"); }; };
     auto none = [](Game&) {};
     auto idle = [](Game&, float) {};
+    if (name == "veille") {
+        static bool ok;
+        s.push_back({1.f, [](Game& g) {
+            g.newGame(); g.startPlaying(); g.tutStep = -1; g.toastHint.clear();
+            const auto* town = g.world.poiById("brindlemere");
+            teleport(g, town->pos.x - 4, town->pos.y - 9);
+            g.timeOfDay = 16.5f; g.camDist = g.camDistTarget = 8.f; g.camPitch = 0.39f;
+            ok = std::abs(g.pc().vis.scale - 1.10f) < 0.001f;
+        }, idle, "arrive"});
+        s.push_back({0.4f, [](Game& g) {
+            bool found = false, fled = false;
+            g.reg.each<NpcBrain, Character>([&](Entity e, NpcBrain& n, Character& c) {
+                if (c.npcDef == npcIndex("veille_lys")) found = true;
+                if (!n.generic || fled || n.resident) return;
+                c.lastHitBy = (float)g.realTime; n.observeIn = 0; n.indoors = false;
+                g.updateNpc(e, c, n, 0.01f);
+                bool run = n.act == NpcActivity::Flee;
+                n.timer = 0; c.lastHitBy = 0;
+                g.updateNpc(e, c, n, 0.01f);
+                fled = run && n.act != NpcActivity::Flee;
+            });
+            AGR_LOG("VEILLE scale=%d Lys=%d flee=%d", ok, found, fled);
+            ok = ok && found && fled;
+        }, idle, "town"});
+        s.push_back({0.1f, shot("village"), idle, "shot"});
+        s.push_back({0.75f, [](Game& g) {
+            g.stamina = g.mp = 100; g.ultCharge = 0;
+            g.castHeroPower(0); g.castHeroPower(0);
+            ok = ok && g.resonanceMask == 1;
+        }, idle, "blade"});
+        s.push_back({1.3f, [](Game& g) { g.castHeroPower(1); }, idle, "leap"});
+        s.push_back({0.25f, [](Game& g) {
+            g.castHeroPower(2);
+            AGR_LOG("VEILLE combo=%u charge=%.2f", g.resonanceMask, g.ultCharge);
+            ok = ok && !g.resonanceMask && g.ultCharge >= 15 && g.pc().invuln >= 1.25f;
+        }, idle, "combo"});
+        s.push_back({0.1f, shot("veille"), idle, "shot"});
+        s.push_back({0.1f, [](Game& g) {
+            g.startQuest("watch1");
+            for (auto id : {"veille_bel", "veille_maud", "veille_lys"}) g.advanceQuests(StepKind::Talk, id);
+            g.startQuest("watch2");
+            for (auto id : {"veille_ferr", "veille_sil", "veille_an", "veille_lys"}) g.advanceQuests(StepKind::Talk, id);
+            ok = ok && g.questsDone.count("watch1") && g.questsDone.count("watch2") && g.countItem("amulet_watch") == 1;
+        }, idle, "quests"});
+        s.push_back({1.f, [](Game& g) { g.menu = Menu::Map; g.atlas = true; }, idle, "atlas"});
+        s.push_back({0.1f, shot("atlas"), idle, "map"});
+        s.push_back({0.1f, [](Game& g) { AGR_LOG("VEILLE TEST %s", ok ? "PASSED" : "FAILED"); }, idle, "end"});
+        return s;
+    }
     if (name == "title") {
         // 3.10.2 the title screen (look at the pictures): entrance, settled, a finger on an entry
         s.push_back({0.6f, none, idle, "wait"});

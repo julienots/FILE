@@ -46,11 +46,20 @@ for ABI in $ABIS; do
 done
 
 echo "== 2/5 resources"
-"$BT/aapt2" compile --dir android/src/main/res -o "$OUT/res/compiled.zip"
+RES=android/src/main/res
+LINK_ARGS=()
+if [[ "${LK_VEILLE_PREVIEW:-0}" == 1 ]]; then
+  # Separate app data for side-by-side testing.
+  LINK_ARGS+=(--rename-manifest-package com.superessence.lostkingdom.veille)
+  cp -R "$RES" "$OUT/preview-res"
+  RES="$OUT/preview-res"
+  sed -i 's/>Lost Kingdom</>Lost Kingdom · La Veille</' "$RES/values/strings.xml"
+fi
+"$BT/aapt2" compile --dir "$RES" -o "$OUT/res/compiled.zip"
 
 echo "== 3/5 link manifest + resources + assets"
-"$BT/aapt2" link -I "$PLATFORM" --manifest android/src/main/AndroidManifest.xml \
-  --min-sdk-version 26 --target-sdk-version 35 --version-code 66 --version-name 3.13.0 \
+"$BT/aapt2" link -I "$PLATFORM" "${LINK_ARGS[@]}" --manifest android/src/main/AndroidManifest.xml \
+  --min-sdk-version 26 --target-sdk-version 35 --version-code 67 --version-name 3.14.0 \
   -A assets -0 ogg -0 png -o "$OUT/unaligned.apk" "$OUT/res/compiled.zip"
 
 echo "== 3b/5 Java activity (system bars only) -> classes.dex"

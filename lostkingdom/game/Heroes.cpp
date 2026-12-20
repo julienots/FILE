@@ -36,6 +36,7 @@ bool Game::switchHero(int i) {
     if (c.dead || riding) return false;
     activeHero = i;
     flying = false; meteorPending = false; stealthT = 0; usedDoubleJump = false;
+    resonanceMask = 0; resonanceTime = 0;
     for (float& cd : heroCD) cd = 0;
     rebuildPlayerVisual();
     recomputeStats();
@@ -227,12 +228,37 @@ void Game::castHeroPower(int slot) {
     }
     default: break;
     }
+    // A complete sequence has a fixed window; repeating a slot never refreshes it.
+    if (!resonanceMask) resonanceTime = 10.f;
+    resonanceMask |= 1u << slot;
+    if (resonanceMask == 7) {
+        resonanceMask = 0; resonanceTime = 0;
+        vec3 core = c.pos + vec3(0, 1.15f, 0);
+        vec3 ice = lerp(col, vec3(0.38f, 0.9f, 1.f), 0.55f);
+        vfxCircle(c.pos, ice, 4.f, 1.2f);
+        vfxShockwave(c.pos, col, 6.f, 0.72f);
+        for (int i = 0; i < 6; ++i) {
+            float a = c.yaw + i * TAU / 6;
+            vec3 tip = core + vec3(std::sin(a) * 3.f, 1.5f + (i % 2), std::cos(a) * 3.f);
+            vfxBeam(tip, core, ice, 0.105f, 0.35f + i * 0.055f, 0.f);
+            particles.magicBurst(tip, col, 0.55f, 6);
+        }
+        c.invuln = std::max(c.invuln, 1.25f);
+        ultCharge = std::min(100.f, ultCharge + (equipment[SL_AMULET].id == "amulet_watch" ? 24.f : 15.f));
+        floatText(core + vec3(0, 1.5f, 0), "Résonance", ice, 23);
+        play("magic_burst", 0.75f, 0.65f);
+    } else if ((resonanceMask & (resonanceMask - 1)) != 0) {
+        floatText(c.pos + vec3(0, 2.5f, 0), "Résonance 2/3", col, 17);
+    }
 }
 
 // Called every frame from updatePlayer: cooldowns, stealth, flight control, meteor landing.
 void Game::updateHeroAbilities(float dt) {
     if (player == NullEntity) return;
     Character& c = pc();
+    if (resonanceMask && (c.dead || (resonanceTime -= dt) <= 0)) {
+        resonanceMask = 0; resonanceTime = 0;
+    }
     for (float& cd : heroCD) cd = std::max(0.f, cd - dt);
     if (stealthT > 0) {
         stealthT -= dt;

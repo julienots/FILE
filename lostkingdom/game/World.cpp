@@ -3275,6 +3275,12 @@ void World::generateMapImage() {
             c = lerp(c, hexColor(0xeef2f6) * shade, smoothstepf(95.f, 125.f, h) * 0.9f);   // 3.0.0 snowy peaks (Titans, High Crowns)
             bool lv, fr;
             float wl = waterLevel(x, z, &lv, &fr);
+            // 20 m contours, attenuated where more than one line would fall in a texel.
+            float slope = std::sqrt(hx * hx + hz * hz);
+            float band = std::abs(std::remainder(h, 20.f));
+            float ink = (1.f - smoothstepf(0.f, std::max(0.1f, slope), band))
+                        * smoothstepf(0.3f, 2.f, slope) * (1.f - smoothstepf(8.f, 18.f, slope));
+            c *= 1.f - ink * 0.32f;
             if (wl > -1e8f && h < wl) {
                 float depth = wl - h;
                 c = lv ? hexColor(0xe0571a) : (fr ? hexColor(0xbfd8e8) : lerp(hexColor(0x5d9cb5), hexColor(0x1e4d68), saturate(depth / 8.f)));

@@ -956,6 +956,7 @@ void Game::updateAudioDirector(float dt) {
         int vi = world.nearestPoi(p.pos.xz(), 90.f);
         bool village = vi >= 0 && (world.pois[vi].type == PoiType::Village || world.pois[vi].type == PoiType::Monastery || world.pois[vi].type == PoiType::Mill);
         track = env.night > 0.6f ? "night" : (village ? "village" : names[r]);
+        if (village && (env.night > 0.6f || world.pois[vi].id == "aldrenbourg")) track = "veille";
         // 3.10.7 open lands by day: the solo piano speaks, then the land alone for a while (wind, birds), then again
         bool open = r == R_GREENHAVEN || r == R_STEPPE || r == R_HIGHCROWNS || r == R_TITANS || r == R_AURORA;
         static float wildT = 0;
