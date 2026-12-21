@@ -134,7 +134,7 @@ const flat = (T, o0, o1, y, uScale) => strip(T, (j, s) => [
 const ROAD_VERT = `uniform mat4 textureMatrix; varying vec4 vUv; varying vec3 vW; varying vec2 vT;
   void main(){ vUv = textureMatrix * vec4(position,1.); vec4 w = modelMatrix*vec4(position,1.); vW = w.xyz; vT = uv; gl_Position = projectionMatrix*viewMatrix*w; }`;
 const ROAD_FRAG = SH_GLSL + `uniform sampler2D tDiffuse; uniform vec3 fogColor; uniform float fogDensity; uniform float half_; uniform float laneW; uniform float curbOn;
-  uniform vec3 amb; uniform vec3 curbCol; uniform vec3 offCol; uniform sampler2D regA; uniform sampler2D regB; uniform vec3 regO; uniform vec3 sunDir; uniform vec3 sunCol; uniform float wet; uniform float day; uniform float time; uniform float rainK; uniform float dry;
+  uniform vec4 lamps; uniform vec3 amb; uniform vec3 curbCol; uniform vec3 offCol; uniform sampler2D regA; uniform sampler2D regB; uniform vec3 regO; uniform vec3 sunDir; uniform vec3 sunCol; uniform float wet; uniform float day; uniform float time; uniform float rainK; uniform float dry;
   varying vec4 vUv; varying vec3 vW; varying vec2 vT;
   float hash(vec2 p){ p = fract(p*vec2(123.34,456.21)); p += dot(p,p+45.32); return fract(p.x*p.y); }
   float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
@@ -223,6 +223,18 @@ const ROAD_FRAG = SH_GLSL + `uniform sampler2D tDiffuse; uniform vec3 fogColor; 
     float vis = 0.25/(mix(nv,1.0,k)*mix(nl,1.0,k));
     float specF = f0+(1.0-f0)*pow(1.0-clamp(dot(V,H),0.0,1.0),5.0);
     col += sunCol*shd*(1.0-off)*min(4.0,nl*distribution*vis*specF);
+    // Deux faisceaux de croisement, plus longs côté accotement.
+    if (dot(lamps.zw,lamps.zw) > 0.5) {
+      vec2 delta = p-lamps.xy;
+      float ahead = dot(delta,lamps.zw);
+      float side = dot(delta,vec2(-lamps.w,lamps.z));
+      float range = 39.0 + 8.0*smoothstep(-1.0,2.0,side);
+      float fade = smoothstep(1.6,3.8,ahead)*(1.0-smoothstep(range*0.68,range,ahead));
+      float width = 0.85 + max(ahead,0.0)*0.20;
+      float cone = 1.0-smoothstep(0.20,1.0,abs(abs(side)-0.68)/width);
+      float power = fade*cone/(1.0+0.006*ahead*ahead);
+      col += vec3(0.91,0.96,1.0)*power*(albedo*1.65 + vec3(0.32*paint));
+    }
     float f = 1.0 - exp(-fogDensity*fogDensity*dist*dist);
     col = mix(col, fogColor, f);
     gl_FragColor = vec4(col, 1.);
@@ -283,6 +295,7 @@ export function captureEnv(renderer, scene, pos, size, hide, floorColor) {
   return env;
 }
 
+const isNight = th => !th.jourVille && (th.env !== 'nature' || th.nuit);
 export function skyDome(th) {
   const sun = th.sun ? `float sd = max(dot(d, ${v3(th.sun.dir)}), 0.0); c += ${v3(th.sun.col)} * (pow(sd, 1400.0)*9.0 + pow(sd, 60.0)*0.35 + pow(sd, 7.0)*0.14);` : '';
   const m = new THREE.Mesh(new THREE.SphereGeometry(1800, 24, 12), new THREE.ShaderMaterial({
@@ -356,7 +369,8 @@ export function buildWorld(def, renderer, q) {
   const add = (geo, mat, layer1) => { const m = new THREE.Mesh(geo, mat); if (layer1) m.layers.set(1); group.add(m); disposables.push(geo, mat); return m; };
   const FOG = new THREE.Color(th.fog);
   const fog = new THREE.FogExp2(FOG, th.dens);
-  const sky = skyDome(th); group.add(sky); disposables.push(sky.geometry, sky.material);
+  if (isNight(th)) FOG.multiplyScalar(0.58);
+  const sky = skyDome(isNight(th) ? { ...th, sky: th.sky.map((rgb,i) => rgb.map(x => x * [0.29,0.42,0.58][i])) } : th); group.add(sky); disposables.push(sky.geometry, sky.material);
   sky.renderOrder = -10;
   // le ciel est recentré sur la caméra juste avant d'être dessiné : quelle que soit la position (monde ouvert, longues routes), on reste dedans
   sky.onBeforeRender = (r, sc, cam) => { sky.position.set(cam.position.x, 0, cam.position.z); sky.updateMatrixWorld(); sky.modelViewMatrix.multiplyMatrices(cam.matrixWorldInverse, sky.matrixWorld); };
@@ -596,14 +610,14 @@ export function buildWorld(def, renderer, q) {
     ground.rotation.x = -Math.PI / 2; ground.position.set(cx, -0.1, cz); ground.renderOrder = -1; // découpé en dalles : un rectangle géant fausse la profondeur et passe devant la route
     // ville de jour : la lumière vient du ciel et du soleil au lieu des néons
     if (th.jourVille) { group.add(new THREE.HemisphereLight(new THREE.Color().fromArray(th.sky[1]), 0x3a3d46, 2.3)); const sl = new THREE.DirectionalLight(new THREE.Color().fromArray(th.sun.col), 3.0); sl.position.fromArray(th.sun.dir).multiplyScalar(100); group.add(sl); sunLight = sl; }
-    else group.add(new THREE.HemisphereLight(new THREE.Color(th.c).lerp(new THREE.Color(0x8080ff), 0.5), 0x140820, 1.1));
-    const key = new THREE.DirectionalLight(0xbfd0ff, th.jourVille ? 0.3 : 1.2); key.position.set(-6, 14, 8); group.add(key);
+    else group.add(new THREE.HemisphereLight(new THREE.Color(th.c).lerp(new THREE.Color(0x8080ff), 0.5), 0x140820, 0.62));
+    const key = new THREE.DirectionalLight(0xbfd0ff, th.jourVille ? 0.3 : 0.87); key.position.set(-6, 14, 8); group.add(key);
     const rim = new THREE.DirectionalLight(th.b, 1.4); rim.position.set(10, 6, -12); group.add(rim);
   } else {
     // ================= NATURE DE JOUR =================
     const gcol = new THREE.Color(th.ground);
     const sombre = th.nuit || th.rain ? 1 : 0, sunV = new THREE.Vector3().fromArray(th.sun.dir).normalize(), sunC = new THREE.Color().fromArray(th.sun.col).multiplyScalar((th.sunI ?? 2.6) * 0.5 * (sombre ? 1 : 1.18));
-    const ambC = new THREE.Color().fromArray(th.sky[1]).lerp(new THREE.Color(0.75, 0.78, 0.8), sombre ? 0 : 0.35).multiplyScalar((th.ambI ?? 1.5) * (sombre ? 1 : 0.78));
+    const ambC = new THREE.Color().fromArray(th.sky[1]).lerp(new THREE.Color(0.75, 0.78, 0.8), sombre ? 0 : 0.35).multiplyScalar((th.ambI ?? 1.5) * (isNight(th) ? 0.62 : 1) * (sombre ? 1 : 0.78));
     const sol = th.sol;
     const gUni = () => ({ gc0: { value: new THREE.Color(sol.c[0]) }, gc1: { value: new THREE.Color(sol.c[1]) }, gc2: { value: new THREE.Color(sol.c[2]) }, gc3: { value: new THREE.Color(sol.c[3]) },
       sunDir: { value: sunV }, sunCol: { value: sunC }, amb: { value: ambC }, fogColor: { value: FOG }, fogDensity: { value: th.dens }, time: { value: 0 }, blanc: { value: th.blanc || 0 }, regA: { value: REG ? REG.texA : NOREG }, regB: { value: REG ? REG.texB : NOREG }, regO: { value: REG ? REG.o : new THREE.Vector3(0, 0, 1) }, ...SH });
@@ -1564,9 +1578,10 @@ export function buildWorld(def, renderer, q) {
     textureWidth: 512, textureHeight: 256, clipBias: 0.003, multisample: 0,
     shader: {
       uniforms: { color: { value: null }, tDiffuse: { value: null }, textureMatrix: { value: null }, fogColor: { value: FOG }, fogDensity: { value: th.dens }, half_: { value: HALF },
+        lamps: { value: new THREE.Vector4(0,0,0,0) },
         laneW: { value: T.libre ? 40 : 4.5 }, curbOn: { value: T.libre ? 0 : 1 }, wet: { value: th.rain === true ? 1 : th.wet ?? 1 }, day: { value: city && !th.jourVille ? 0 : 1 },
         time: { value: 0 }, rainK: { value: th.rain === true ? (th.orage ? 1 : 0.65) : 0 }, dry: { value: !th.rain && !th.nuit && (!city || th.jourVille) ? 1 : 0 },
-        amb: { value: city && !th.jourVille ? new THREE.Color(th.c).lerp(new THREE.Color(0.55, 0.5, 0.9), 0.6).multiplyScalar(1.6) : new THREE.Color().fromArray(th.sky[1]).multiplyScalar(0.9) },
+        amb: { value: city && !th.jourVille ? new THREE.Color(th.c).lerp(new THREE.Color(0.55, 0.5, 0.9), 0.6).multiplyScalar(0.94) : new THREE.Color().fromArray(th.sky[1]).multiplyScalar(0.9) },
         sunDir: { value: sunDir }, sunCol: { value: th.sun ? new THREE.Color().fromArray(th.sun.col).multiplyScalar(th.sun.road ?? 1) : new THREE.Color(0, 0, 0) },
         offCol: { value: city ? new THREE.Color(0.02, 0.02, 0.03) : new THREE.Color(th.ground).multiplyScalar(0.5) },
         curbCol: { value: curbHex.clone().multiplyScalar(city ? 0.45 : 0.7) }, regA: { value: NOREG }, regB: { value: NOREG }, regO: { value: new THREE.Vector3(0, 0, 1) } },

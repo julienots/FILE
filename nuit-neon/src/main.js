@@ -956,17 +956,34 @@ function stepTraffic(dt) {
   for (const t of G.traffic) {
     let want = t.speed;
     if (t.stun > 0) { t.stun -= dt; want = 0; }
-    // ralentit derrière le joueur ou une autre voiture dans sa voie
-    const ahead = (ox, oz, ov) => { const dx = ox - t.x, dz = oz - t.z, f = -Math.sin(t.h) * dx - Math.cos(t.h) * dz, l = Math.cos(t.h) * dx - Math.sin(t.h) * dz; if (f > 0 && f < 22 && Math.abs(l) < 2.2) want = Math.min(want, Math.max(0, ov * (t.dir > 0 ? 1 : 1)) * (f < 9 ? 0.4 : 0.9)); };
-    if (player) ahead(player.x, player.z, Math.abs(player.v) * (Math.cos(wrap(player.h - t.h)) > 0 ? 1 : 0));
-    for (const o of G.traffic) if (o !== t && o.dir === t.dir) ahead(o.x, o.z, o.cur);
-    t.cur += clamp(want - t.cur, -14 * dt, 5 * dt);
+    const sh = Math.sin(t.h), ch = Math.cos(t.h);
+    const ahead = o => {
+      const dx = o.x-t.x, dz = o.z-t.z;
+      const gap = -sh*dx-ch*dz;
+      if (gap <= 0 || gap > 65 || Math.abs(ch*dx-sh*dz) > 2.2) return;
+      const leader = Math.max(0, o.v*Math.cos(o.h-t.h));
+      // Distance de sécurité, puis freinage plus ferme en cas de rapprochement.
+      const clear = Math.max(0, gap-t.vis.len-o.vis.len-1.6);
+      want = Math.min(want, Math.sqrt(leader*leader+10*clear), clear/1.15);
+    };
+    for (const o of cars) if (!o.out && !(o.ghostT > 0) && o.y < 1.6) ahead(o);
+    for (const o of G.traffic) if (o !== t && o.dir === t.dir) ahead(o);
+    const bend = Math.abs(T.k[Math.floor(t.s + t.dir*t.cur/T.ds + N)%N]);
+    want = Math.min(want, Math.sqrt(5/Math.max(0.001,bend)));
+    const prev = t.cur;
+    t.cur += clamp(want-t.cur, (want < t.cur-8 ? -12 : -5)*dt, 3.5*dt);
     t.s = (t.s + t.dir * t.cur * dt / T.ds + N) % N;
     const i0 = Math.floor(t.s), f = t.s - i0;
     T.point(i0, t.lat, a); T.point(i0 + 1, t.lat, b);
-    t.x = a.x + (b.x - a.x) * f; t.z = a.z + (b.z - a.z) * f; t.h = wrap(T.heading(i0) + (t.dir < 0 ? Math.PI : 0)); t.v = t.cur;
-    t.vis.root.position.set(t.x, 0, t.z); t.vis.root.rotation.y = t.h;
-    animateCar(t.vis, dt, t.cur, 0, 0, 0, want < t.cur - 1, time);
+    t.x = a.x + (b.x - a.x) * f; t.z = a.z + (b.z - a.z) * f;
+    const h0 = T.heading(i0);
+    t.h = wrap(h0 + wrap(T.heading(i0+1)-h0)*f + (t.dir < 0 ? Math.PI : 0));
+    t.v = t.cur;
+    const turn = -wrap(T.heading(i0+1)-h0)*t.dir/T.ds;
+    t.vis.root.position.set(t.x, groundAt(t.x,t.z,i0), t.z);
+    t.vis.root.rotation.y = t.h;
+    t.steer = (t.steer || 0) + (clamp(Math.atan(2.65*turn)/0.42,-1,1)-(t.steer || 0))*(1-Math.exp(-9*dt));
+    animateCar(t.vis, dt, t.cur, t.steer, turn*t.cur*t.cur, (t.cur-prev)/Math.max(dt,1e-6), want < t.cur-0.5, time);
   }
 }
 
@@ -2019,6 +2036,12 @@ function frame(now) {
   if (mode === 'loading' || !world) return;
   pollPad(dt);
   let blur = 0, focus = player || cars[0];
+  const lamps = world.road?.material.uniforms.lamps?.value;
+  if (lamps) {
+    if (focus && !world.day && mode !== 'garage')
+      lamps.set(focus.x, focus.z, -Math.sin(focus.h), -Math.cos(focus.h));
+    else lamps.set(0,0,0,0);
+  }
   if (mode === 'menu') {
     simSteps(dt, simulate); syncVisuals(dt);
     const lead = cars[0];
