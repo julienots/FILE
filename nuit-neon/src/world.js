@@ -143,13 +143,16 @@ const ROAD_FRAG = SH_GLSL + `uniform sampler2D tDiffuse; uniform vec3 fogColor; 
   // ronds de pluie : chaque case reçoit une goutte à un instant tiré au hasard, l'onde s'élargit puis s'éteint
   vec2 ripple(vec2 p, float sc, float t){ vec2 q = p*sc; vec2 id = floor(q); vec2 f = fract(q) - 0.5; float h = hash(id);
     vec2 o = (vec2(hash(id + 2.3), hash(id + 5.1)) - 0.5) * 0.5; float ph = fract(t*(0.8 + h*0.7) + h*7.0); vec2 d = f - o; float r = length(d) + 1e-4;
-    float R = ph*0.48; float w = sin(clamp((r - R)*52.0, -3.1416, 3.1416)) * smoothstep(0.09, 0.0, abs(r - R)) * (1.0 - ph) * (1.0 - ph);
+    float R = ph*0.48; float w = sin(clamp((r - R)*52.0, -3.1416, 3.1416)) * (1.0 - smoothstep(0.0, 0.09, abs(r - R))) * (1.0 - ph) * (1.0 - ph);
     return d / r * w; }
   void main(){
     vec3 toCam = cameraPosition - vW; float dist = length(toCam); vec3 V = toCam/dist;
     vec2 p = vW.xz; float ax = abs(vT.x); float s = vT.y;
     float pud = smoothstep(0.42, 0.62, fbm(p*0.16 + 7.3) + (wet - 1.0)*0.35) * (1.0 - 0.9*dry);
-    float grain = noise(p*38.0);
+    // Filtrage selon la taille du pixel sur la chaussée.
+    float footprint = max(fwidth(p.x), fwidth(p.y));
+    float detail = 1.0 - smoothstep(0.012, 0.085, footprint);
+    float grain = mix(0.5, noise(p*38.0), detail);
     float micro = fbm(p*vec2(5.0,2.2));
     float lx = abs(mod(ax + laneW*0.5, laneW) - laneW*0.5);
     float lane = (1. - smoothstep(0.055, 0.08, lx)) * step(ax, half_ - 2.0) * step(0.45, fract(s/9.0));
@@ -181,31 +184,45 @@ const ROAD_FRAG = SH_GLSL + `uniform sampler2D tDiffuse; uniform vec3 fogColor; 
     albedo = mix(albedo, mix(offc*(0.8+0.4*grain), vec3(0.16,0.15,0.14)*(0.7+0.6*agg), (1.0 - curbOn)*0.55*(1.0 - smoothstep(half_ + 0.6, half_ + 2.2, ax))), off);   // gravier puis terre
     float rough = mix(0.55, 0.06, pud); rough = mix(rough, rough*0.55, patchK*bare); rough = mix(rough, 0.7, crack*bare*0.6); rough = mix(rough, 0.5, max(max(paint, startBand)*0.6, curb*0.7)); rough = mix(rough, 0.9, off); rough = mix(rough, max(rough, 0.78 - 0.25*rubber), dry*(1.0 - paint));
     vec2 uv = vUv.xy / vUv.w;
-    vec2 nrm = vec2(noise(p*9.0+1.7)-.5, noise(p*9.0+8.1)-.5) + 0.6*vec2(noise(p*31.)-.5, noise(p*31.+4.)-.5);
+    vec2 nrm = vec2(noise(p*9.0+1.7)-.5, noise(p*9.0+8.1)-.5) + 0.6*detail*vec2(noise(p*31.)-.5, noise(p*31.+4.)-.5);
     float att = 1.0/(1.0+dist*0.035);
     if (rainK > 0.0) {
       // sous la pluie : bitume détrempé (plus sombre, plus lisse), film d'eau qui ruisselle, ronds de pluie qui font trembler les reflets
-      float near = smoothstep(70.0, 8.0, dist) * (1.0 - off);
-      vec2 rip = ripple(p, 1.7, time) + 0.7*ripple(p + 13.7, 2.9, time*1.13);
+      float near = (1.0 - smoothstep(8.0, 70.0, dist)) * (1.0 - off);
+      vec2 rip = vec2(0.0);
+      if (near > 0.0) rip = ripple(p, 1.7, time) + 0.7*ripple(p + 13.7, 2.9, time*1.13);
       nrm += rip * rainK * near * (0.9 + 1.6*pud);
       nrm += vec2(noise(p*vec2(2.0,0.6) + vec2(0.0, time*1.8)) - 0.5) * 0.25 * rainK;   // film d'eau qui coule
       albedo *= mix(1.0, 0.55, rainK*(1.0 - off));
       rough *= mix(1.0, 0.5, rainK);
     }
+    nrm *= 1.0 - smoothstep(0.07, 0.42, footprint);
     uv += nrm * (0.012 + 0.05*rough) * att;
     float spread = (0.010 + 0.085*rough) * (0.35 + 0.65*att);
     vec3 refl = vec3(0.); float wsum = 0.;
     for(int i=0;i<TAPS;i++){ float t = (float(i)-float(TAPS/2))/float(TAPS/2); float w = 1.-0.75*abs(t);
       refl += texture2D(tDiffuse, uv + vec2(0.35*nrm.x*t*spread, t*spread)).rgb * w; wsum += w; }
     refl /= wsum;
-    float fres = 0.05 + 0.95*pow(1.0 - clamp(V.y,0.,1.), 4.0);
-    float strength = mix(0.55, 1.0, pud) * mix(1.0, 0.45, rough) * mix(0.25, 1.0, wet) * (1.0 - off*0.85) * (1.0 + 0.35*rainK) * mix(1.0, 0.4, dry);
+    // Film d'eau diélectrique, Fresnel de Schlick et microfacettes GGX.
+    float film = clamp(max(pud, rainK) * (1.0-off), 0.0, 1.0);
     vec3 N = normalize(vec3(nrm.x*0.16, 1.0, nrm.y*0.16));
+    float nv = clamp(dot(N,V), 0.001, 1.0);
+    float nl = max(dot(N,sunDir), 0.0);
+    float f0 = mix(0.045, 0.0204, film);
+    float fres = f0 + (1.0-f0)*pow(1.0-nv,5.0);
+    float gloss = (1.0-0.8*rough)*(1.0-off*0.9);
+    float weight = clamp(fres*gloss*mix(0.22,1.0,max(wet,film)),0.0,1.0);
     float shd = ombreSoleil(vW, vec3(0.0, 1.0, 0.0));
-    vec3 col = albedo * (amb + sunCol * max(dot(N, sunDir), 0.0) * 0.85 * shd) + refl * fres * strength;
-    // reflet du soleil sur la chaussée : traînée brillante vers le soleil, plus nette dans les flaques
-    float sp = pow(max(dot(N, normalize(V + sunDir)), 0.0), mix(45.0, 900.0, 1.0 - rough));
-    col += sunCol * sp * (0.25 + 4.0*(1.0 - rough)) * (1.0 - off) * mix(1.0, 0.18, dry) * shd;
+    vec3 col = mix(albedo*(amb + sunCol*nl*0.85*shd), refl, weight);
+    vec3 H = (V+sunDir) / max(length(V+sunDir),0.0001);
+    float nh = clamp(dot(N,H),0.0,1.0);
+    float a = max(0.065,rough*rough + 0.12*(1.0-detail));
+    float denom = nh*nh*(a*a-1.0)+1.0;
+    float distribution = a*a/(3.141593*denom*denom);
+    float k = a*0.5;
+    float vis = 0.25/(mix(nv,1.0,k)*mix(nl,1.0,k));
+    float specF = f0+(1.0-f0)*pow(1.0-clamp(dot(V,H),0.0,1.0),5.0);
+    col += sunCol*shd*(1.0-off)*min(4.0,nl*distribution*vis*specF);
     float f = 1.0 - exp(-fogDensity*fogDensity*dist*dist);
     col = mix(col, fogColor, f);
     gl_FragColor = vec4(col, 1.);

@@ -474,28 +474,52 @@ function arenaConstrain(c, dt) {
 // on échange de la quantité de mouvement le long de la normale (avec rebond et frottement) et le point d'impact fait pivoter chacun.
 function discs(c) { const k = c.scale || 1, r = Math.max(0.45, c.vis.half * 0.95) * k, L = Math.max(0, c.vis.len * k - r); return { r, offs: L < 0.3 ? [0] : c.vis.moto ? [-L, L] : [-L, 0, L] }; }
 function collidePair(a, b) {
-  if (Math.abs(a.x - b.x) > 9 || Math.abs(a.z - b.z) > 9 || Math.abs(a.y - b.y) > 1.6) return;
+  if (Math.abs(a.y - b.y) > 1.6) return;
+  const reach = Math.max(a.vis.len, a.vis.half, .45) * (a.scale || 1) + Math.max(b.vis.len, b.vis.half, .45) * (b.scale || 1);
+  if ((a.x-b.x)**2 + (a.z-b.z)**2 >= reach*reach) return;
   const A = discs(a), B = discs(b), sa = Math.sin(a.h), ca = Math.cos(a.h), sb = Math.sin(b.h), cb = Math.cos(b.h);
   let pen = 0, nx = 0, nz = 0, px = 0, pz = 0;
   for (const fa of A.offs) for (const fb of B.offs) {
-    const ax = a.x - sa * fa, az = a.z - ca * fa, dx = b.x - sb * fb - ax, dz = b.z - cb * fb - az, d = Math.hypot(dx, dz), q = A.r + B.r - d;
-    if (q > pen && d > 1e-4) { pen = q; nx = dx / d; nz = dz / d; px = ax + nx * A.r; pz = az + nz * A.r; }
+    const ax = a.x - sa * fa, az = a.z - ca * fa, dx = b.x - sb * fb - ax, dz = b.z - cb * fb - az, d2 = dx*dx + dz*dz;
+    if (d2 >= (A.r + B.r - pen)**2) continue;
+    const d = Math.sqrt(d2);
+    pen = A.r + B.r - d;
+    // Centres confondus : séparer latéralement, même à l'arrêt.
+    nx = d > 1e-6 ? dx/d : ca;
+    nz = d > 1e-6 ? dz/d : -sa;
+    px = ax + nx * (A.r - pen/2);
+    pz = az + nz * (A.r - pen/2);
   }
   if (!pen) return;
-  const ma = a.mass * a.scale ** 3, mb = b.rail ? 1e6 : b.mass * (b.scale || 1) ** 3, im = 1 / ma + 1 / mb;
+  const ma = a.mass * (a.scale || 1) ** 3, mb = b.rail ? Infinity : b.mass * (b.scale || 1) ** 3, im = 1 / ma + 1 / mb;
+  // Bras de levier avant correction de pénétration et inertie de lacet.
+  const ax = px-a.x, az = pz-a.z, bx = px-b.x, bz = pz-b.z;
+  const ia = 3 / (ma * (a.vis.len**2 + a.vis.half**2) * (a.scale || 1)**2);
+  const ib = b.rail ? 0 : 3 / (mb * (b.vis.len**2 + b.vis.half**2) * (b.scale || 1)**2);
   a.x -= nx * pen / ma / im; a.z -= nz * pen / ma / im;
   if (!b.rail) { b.x += nx * pen / mb / im; b.z += nz * pen / mb / im; }
   const [avx, avz] = velOf(a), [bvx, bvz] = b.rail ? [-sb * b.v, -cb * b.v] : velOf(b);
   // carrosseries qui se frottent : étincelles au point de contact tant que les deux glissent l'une contre l'autre
   { const slide = Math.abs((bvx - avx) * -nz + (bvz - avz) * nx); if (slide > 3) { a.rubT = 0.12; if (!b.rail) b.rubT = 0.12; if (Math.random() < 0.6) fx.ember(px, 0.55 + a.y, pz, (avx + bvx) * 0.35, 1, (avz + bvz) * 0.35); } }
-  const rel = (bvx - avx) * nx + (bvz - avz) * nz;
+  const an = az*nx - ax*nz, bn = bz*nx - bx*nz;
+  const tx = -nz, tz = nx, at = az*tx - ax*tz, bt = bz*tx - bx*tz;
+  const wb = b.rail ? 0 : b.yawK;
+  const rel = (bvx-avx)*nx + (bvz-avz)*nz + wb*bn - a.yawK*an;
   if (rel >= 0) return;
-  const j = -1.28 * rel / im, tx = -nz, tz = nx, jt = clamp(-((bvx - avx) * tx + (bvz - avz) * tz) * 0.3 / im, -0.45 * j, 0.45 * j);
-  const ix = nx * j + tx * jt, iz = nz * j + tz * jt;                                // impulsion reçue par b ; a reçoit l'opposé
-  setVel(a, avx - ix / ma, avz - iz / ma);
-  a.yawK = clamp(a.yawK + ((pz - a.z) * -ix - (px - a.x) * -iz) / (ma * 3.4), -3, 3);
-  if (b.rail) { b.stun = 1.6; b.cur *= 0.5; }
-  else { setVel(b, bvx + ix / mb, bvz + iz / mb); b.yawK = clamp(b.yawK + ((pz - b.z) * ix - (px - b.x) * iz) / (mb * 3.4), -3, 3); }
+  // Peu de rebond au pas. La rotation absorbe une partie du choc décentré.
+  const restitution = 0.18 * clamp((-rel - 0.5)/4, 0, 1);
+  const j = -(1 + restitution)*rel / (im + ia*an*an + ib*bn*bn);
+  const slip = (bvx-avx)*tx + (bvz-avz)*tz + wb*bt - a.yawK*at + j*(ia*an*at + ib*bn*bt);
+  const jt = clamp(-slip / (im + ia*at*at + ib*bt*bt), -0.38*j, 0.38*j);
+  const ix = nx*j + tx*jt, iz = nz*j + tz*jt;
+  setVel(a, avx - ix/ma, avz - iz/ma);
+  a.yawK = clamp(a.yawK - ia*(an*j + at*jt), -3, 3);
+  if (b.rail) {
+    if (-rel > 1.5 && b.stun <= 0) { b.stun = 1.6; b.cur *= 0.5; }
+  } else {
+    setVel(b, bvx + ix/mb, bvz + iz/mb);
+    b.yawK = clamp(b.yawK + ib*(bn*j + bt*jt), -3, 3);
+  }
   const hit = j / Math.min(ma, mb);                                                  // variation de vitesse du plus léger, en m/s
   if (hit > 8) { a.dmg = Math.min(3, a.dmg + hit / 16); if (!b.rail) b.dmg = Math.min(3, b.dmg + hit / 16); }
   if (hit > 1.5) { const n = Math.min(16, hit * 0.9); for (let k = 0; k < n; k++) fx.spark(px, 0.55 + a.y, pz, (avx + bvx) * 0.2, 2, (avz + bvz) * 0.2); }
@@ -1859,8 +1883,14 @@ function engineSound(thr) {
 }
 // à très haute vitesse, la simulation est découpée en petits pas pour ne traverser ni les murs ni les obstacles
 function simSteps(dt, fn) {
-  let vm = 0; for (const c of cars) vm = Math.max(vm, Math.abs(c.v));
-  const n = clamp(Math.ceil(vm * dt / 2.4), 1, 48);
+  // Limiter la distance relative parcourue entre deux tests de contact.
+  let speed = 0, radius = 0.95;
+  for (const c of cars) {
+    speed = Math.max(speed, c.v*c.v + c.u*c.u);
+    radius = Math.min(radius, Math.max(0.45, c.vis.half*0.95) * (c.scale || 1));
+  }
+  for (const t of G.traffic || []) speed = Math.max(speed, t.v*t.v);
+  const n = clamp(Math.ceil(Math.max(dt*60, Math.sqrt(speed)*dt/radius)), 1, 48);
   for (let i = 0; i < n; i++) fn(dt / n);
 }
 // fumée, flammes, eau, poussière et étincelles produites par un véhicule
