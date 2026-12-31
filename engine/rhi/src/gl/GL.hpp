@@ -34,6 +34,7 @@ constexpr GLenum GL_LINES = 0x0001, GL_TRIANGLES = 0x0004;
 constexpr GLenum GL_NEVER = 0x0200, GL_LESS = 0x0201, GL_EQUAL = 0x0202, GL_LEQUAL = 0x0203,
                  GL_GREATER = 0x0204, GL_GEQUAL = 0x0206, GL_ALWAYS = 0x0207;
 constexpr GLenum GL_SRC_ALPHA = 0x0302, GL_ONE_MINUS_SRC_ALPHA = 0x0303;
+constexpr GLenum GL_DOUBLEBUFFER = 0x0C32;
 constexpr GLenum GL_FRONT = 0x0404, GL_BACK = 0x0405, GL_CCW = 0x0901;
 constexpr GLenum GL_CULL_FACE = 0x0B44, GL_DEPTH_TEST = 0x0B71, GL_BLEND = 0x0BE2, GL_SCISSOR_TEST = 0x0C11;
 constexpr GLenum GL_UNPACK_ALIGNMENT = 0x0CF5, GL_PACK_ALIGNMENT = 0x0D05, GL_MAX_TEXTURE_SIZE = 0x0D33;
@@ -85,6 +86,8 @@ constexpr GLuint GL_INVALID_INDEX = 0xFFFFFFFFu;
     X(void, glFrontFace, (GLenum))                                                                          \
     X(void, glViewport, (GLint, GLint, GLsizei, GLsizei))                                                   \
     X(void, glScissor, (GLint, GLint, GLsizei, GLsizei))                                                    \
+    X(void, glClearColor, (GLfloat, GLfloat, GLfloat, GLfloat))                                            \
+    X(void, glClear, (GLbitfield))                                                                         \
     X(void, glClearBufferfv, (GLenum, GLint, const GLfloat*))                                               \
     X(void, glClearBufferfi, (GLenum, GLint, GLfloat, GLint))                                               \
     X(void, glGenBuffers, (GLsizei, GLuint*))                                                               \

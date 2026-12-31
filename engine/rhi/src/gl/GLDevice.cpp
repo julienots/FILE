@@ -137,6 +137,12 @@ public:
         m_info.renderer = str(GL_RENDERER);
         m_info.vendor = str(GL_VENDOR);
         GLint v = 0;
+        // EGL offscreen surfaces may have a single front buffer on desktop GL.
+        // GLES always names the default color buffer GL_BACK.
+        if (m_info.backend == Backend::OpenGL) {
+            m_gl.glGetIntegerv(GL_DOUBLEBUFFER, &v);
+            if (!v) m_defaultReadBuffer = GL_FRONT;
+        }
         m_gl.glGetIntegerv(GL_MAX_TEXTURE_SIZE, &v);
         m_info.maxTextureSize = static_cast<u32>(std::max(v, 64));
         m_info.renderTargetsFlipY = true;
@@ -585,7 +591,10 @@ public:
         if (clear.clearColor && hasColor) {
             m_gl.glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
             const GLfloat c[4] = {clear.color.x, clear.color.y, clear.color.z, clear.color.w};
-            m_gl.glClearBufferfv(GL_COLOR, 0, c);
+            if (!target && m_defaultReadBuffer == GL_FRONT) {
+                m_gl.glClearColor(c[0], c[1], c[2], c[3]);
+                m_gl.glClear(GL_COLOR_BUFFER_BIT);
+            } else m_gl.glClearBufferfv(GL_COLOR, 0, c);
         }
         if (clear.clearDepth && m_passHasDepth) {
             m_gl.glDepthMask(GL_TRUE);
@@ -736,7 +745,7 @@ public:
         if (x + w > m_backbufferW || y + h > m_backbufferH || w == 0 || h == 0)
             return makeError(Error::Code::InvalidArgument, "read rectangle outside the backbuffer");
         m_gl.glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
-        m_gl.glReadBuffer(GL_BACK);
+        m_gl.glReadBuffer(m_defaultReadBuffer);
         out.resize(static_cast<usize>(w) * h * 4);
         const GLint glY = static_cast<GLint>(m_backbufferH - y - h);  // GL origin is bottom-left
         m_gl.glReadPixels(static_cast<GLint>(x), glY, static_cast<GLsizei>(w), static_cast<GLsizei>(h), GL_RGBA,
@@ -938,6 +947,7 @@ private:
     bool m_passHasDepth = true;
     bool m_passHasColor = true;
     bool m_passKeepsDepth = false;  // sampleable depth: must not be invalidated
+    GLenum m_defaultReadBuffer = GL_BACK;
     u32 m_backbufferW = 0, m_backbufferH = 0;
 
     std::array<GLuint, kTimerQueries> m_queries{};
