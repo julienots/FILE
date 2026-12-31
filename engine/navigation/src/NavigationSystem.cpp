@@ -473,6 +473,7 @@ void NavigationSystem::rebuild(Scene& s) {
                           std::max(c.height * 0.5f - c.radius, 0.0f));
                 break;
             case ColliderShape3D::Mesh:
+            case ColliderShape3D::Decomposed:
             case ColliderShape3D::Convex: {  // the model's triangles (its convex hull walks like its mesh here)
                 std::string model = c.model;
                 i32 index = c.meshIndex;

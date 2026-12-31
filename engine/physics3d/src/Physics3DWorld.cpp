@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>
+#include <map>
 #include <mutex>
 #include <thread>
 #include <unordered_map>
@@ -265,6 +266,13 @@ struct Physics3DWorld::Impl {
     };
     std::unordered_map<u64, TerrainBody> terrainBodies;
     CollisionMeshSource meshSource;
+    using MeshKey = std::weak_ptr<const CollisionMesh>;
+    std::map<MeshKey, std::vector<std::vector<Vec3>>, std::owner_less<>> decompositions;
+    const auto& hullsOf(const std::shared_ptr<const CollisionMesh>& mesh) {
+        if (auto it = decompositions.find(mesh); it != decompositions.end()) return it->second;
+        std::erase_if(decompositions, [](const auto& entry) { return entry.first.expired(); });
+        return decompositions.emplace(mesh, decomposeConvex(*mesh)).first->second;
+    }
     std::unordered_set<std::string> meshWarnings;  // reported once per model / mesh
 
     /// Model and mesh of a Mesh / Convex collider: its own fields, else the MeshRenderer of the
@@ -908,7 +916,8 @@ struct Physics3DWorld::Impl {
                 const ColliderComponent& col = reg.get<ColliderComponent>(c);
                 std::shared_ptr<const CollisionMesh> mesh;
                 const auto* dyn = col.model.empty() ? reg.tryGet<DynamicMeshComponent>(c) : nullptr;
-                if ((col.shape == ColliderShape3D::Mesh || col.shape == ColliderShape3D::Convex) && dyn && !dyn->worldSpace && dyn->indices.size() >= 3) {
+                const bool usesMesh = col.shape == ColliderShape3D::Mesh || col.shape == ColliderShape3D::Convex || col.shape == ColliderShape3D::Decomposed;
+                if (usesMesh && dyn && !dyn->worldSpace && dyn->indices.size() >= 3) {
                     // Procedural geometry (CSG block-outs): the entity's dynamic mesh, rebuilt with it.
                     auto& cached = dynamicMeshes[c.packed()];
                     if (!cached.mesh || cached.version != dyn->version || cached.generation != s.generation()) {
@@ -919,7 +928,7 @@ struct Physics3DWorld::Impl {
                     }
                     mesh = cached.mesh;
                     h = mix(h, 0xD1A3ull ^ (static_cast<u64>(dyn->version) << 1) ^ reinterpret_cast<u64>(mesh.get()));
-                } else if (col.shape == ColliderShape3D::Mesh || col.shape == ColliderShape3D::Convex) {
+                } else if (usesMesh) {
                     const auto [model, index] = meshOf(s, c, col);
                     mesh = loadMesh(model, index, s.nameOf(c));
                     h = mix(h, std::hash<std::string>{}(model));
@@ -981,6 +990,7 @@ struct Physics3DWorld::Impl {
                         break;
                     }
                     case ColliderShape3D::Mesh:
+                    case ColliderShape3D::Decomposed:
                     case ColliderShape3D::Convex: {
                         if (!p.mesh) continue;  // reported by loadMesh
                         const CollisionMesh& m = *p.mesh;
@@ -998,12 +1008,28 @@ struct Physics3DWorld::Impl {
                                 triangles.push_back(JPH::Triangle(at(m.indices[i]), at(m.indices[i + 1]), at(m.indices[i + 2])));
                             settings = new JPH::MeshShapeSettings(triangles);
                         } else {
-                            JPH::Array<JPH::Vec3> points;
-                            points.reserve(m.positions.size());
-                            for (const Vec3& v : m.positions) points.push_back(JPH::Vec3(v.x * sc.x, v.y * sc.y, v.z * sc.z));
-                            auto* hull = new JPH::ConvexHullShapeSettings(points, 0.02f);
-                            hull->SetDensity(std::max(c.density, 0.001f));
-                            settings = hull;
+                            auto makeHull = [&](const std::vector<Vec3>& vertices) {
+                                JPH::Array<JPH::Vec3> points;
+                                points.reserve(vertices.size());
+                                for (const Vec3& v : vertices) points.push_back(JPH::Vec3(v.x * sc.x, v.y * sc.y, v.z * sc.z));
+                                auto* hull = new JPH::ConvexHullShapeSettings(points, 0.02f);
+                                hull->SetDensity(std::max(c.density, 0.001f));
+                                return hull;
+                            };
+                            if (c.shape == ColliderShape3D::Decomposed) {
+                                const auto& hulls = hullsOf(p.mesh);
+                                if (!hulls.empty()) {
+                                    JPH::Ref<JPH::StaticCompoundShapeSettings> parts = new JPH::StaticCompoundShapeSettings();
+                                    for (const auto& vertices : hulls)
+                                        parts->AddShape(JPH::Vec3::sZero(), JPH::Quat::sIdentity(), makeHull(vertices));
+                                    if (!parts->Create().HasError()) {
+                                        settings = parts.GetPtr();
+                                        break;
+                                    }
+                                }
+                                AGR_LOG_WARN("Physics3D", "'{}': decomposition failed, using a single convex hull", s.nameOf(o));
+                            }
+                            settings = makeHull(m.positions);
                         }
                         break;
                     }
@@ -1626,6 +1652,7 @@ const CollisionMeshSource& Physics3DWorld::collisionMeshSource() const { return 
 void Physics3DWorld::setCollisionMeshSource(CollisionMeshSource source) {
     m->meshSource = std::move(source);
     m->meshWarnings.clear();
+    m->decompositions.clear();
 }
 void Physics3DWorld::setGravity(Vec3 g) {
     m->gravity = g;

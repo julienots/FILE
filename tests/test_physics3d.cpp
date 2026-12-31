@@ -156,6 +156,38 @@ TEST_CASE("mesh and convex colliders: exact triangles for levels, hulls for movi
     CHECK(v.position(ghost).y < 3.0f);
 }
 
+TEST_CASE("convex decomposition: a moving concave L keeps its open corner") {
+    // Extrude the outline of an L into a single watertight mesh.
+    auto mesh = std::make_shared<CollisionMesh>();
+    for (float z : {-0.5f, 0.5f})
+        for (auto v : {Vec3{0, 0, z}, Vec3{3, 0, z}, Vec3{3, 1, z}, Vec3{1, 1, z}, Vec3{1, 3, z}, Vec3{0, 3, z}})
+            mesh->positions.push_back(v);
+    mesh->indices = {0, 2, 1, 0, 3, 2, 0, 5, 3, 3, 5, 4, 6, 7, 8, 6, 8, 9, 6, 9, 11, 9, 10, 11};
+    for (u32 i = 0; i < 6; ++i) {
+        const u32 j = (i + 1) % 6;
+        mesh->indices.insert(mesh->indices.end(), {i, j, j + 6, i, j + 6, i + 6});
+    }
+    World3D w;
+    w.physics.setCollisionMeshSource([mesh](const std::string&, i32) { return mesh; });
+    const auto body = w.box("L", {0, 0, 0}, {1, 1, 1}, BodyType3D::Dynamic);
+    auto& collider = w.scene.registry().get<ColliderComponent>(body);
+    collider.model = "assets://angle.glb";
+    collider.shape = ColliderShape3D::Convex;
+    w.physics.sync(w.scene);
+    const auto hit = [&](float x, float y) { return w.physics.raycast({x, y, 2}, {0, 0, -1}, 5).has_value(); };
+    REQUIRE(hit(1.6f, 1.6f));  // a single convex hull fills this corner
+    collider.shape = ColliderShape3D::Decomposed;
+    w.physics.sync(w.scene);
+    CHECK_FALSE(hit(1.6f, 1.6f));
+    CHECK(hit(0.5f, 2.5f));
+    CHECK(hit(2.5f, 0.5f));
+    CHECK(w.physics.mass(body).value_or(0.0f) == doctest::Approx(5000.0f).epsilon(0.12));
+    auto broken = *mesh;
+    broken.indices[0] = 9000;
+    CHECK(decomposeConvex(broken).empty());
+    CHECK(decomposeConvex({}).empty());
+}
+
 TEST_CASE("a dynamic box falls and rests on static ground; mass from density or override") {
     World3D w;
     const auto ground = w.box("Ground", {0, 0, 0}, {20, 1, 20}, BodyType3D::Static, false);

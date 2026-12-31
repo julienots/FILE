@@ -554,6 +554,7 @@ void ViewportPanel::drawColliders(EditorShared& s, ImVec2 origin, ImVec2 size, c
         switch (c.shape) {
             case ColliderShape3D::Mesh:
             case ColliderShape3D::Convex:
+            case ColliderShape3D::Decomposed:
                 break;  // Mesh-based shapes have no primitive outline.
             case ColliderShape3D::Box: {
                 const Vec3 h = c.size * 0.5f;

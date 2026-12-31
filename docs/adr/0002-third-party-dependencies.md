@@ -13,6 +13,7 @@ d'Android, taille binaire, et pas de réinvention d'un domaine déjà résolu de
 |---|---|---|
 | Fenêtre, entrées, tactile, capteurs, cycle de vie mobile | **SDL3** (zlib) | Référence sur Android/Windows/Linux, gère `SDL_main` et l'activité Android, capteurs (gyroscope, accéléromètre), vibrations, Vulkan et EGL |
 | JSON | **nlohmann/json** (MIT) | Fiable, lisible. Les builds de jeu utiliseront un format binaire (phase 10) |
+| Décomposition convexe 3D | **V-HACD 4.1.0** (BSD-3-Clause) | Un en-tête épinglé par empreinte, sans outils annexes. Limite de 12 formes et calcul uniquement sur demande. |
 | Tests | **doctest** (MIT) | En-tête unique, compilation rapide |
 
 ## Prévues

@@ -18,6 +18,14 @@ Les deux mondes suivent le même modèle, couvert par des tests automatisés (`t
 niveaux, bâtiments et décors statiques ou cinématiques. **Convex** : l'enveloppe convexe de ses
 sommets, pour les objets qui bougent (caisses, rochers qui roulent, véhicules).
 
+**Decomposed**. Choisir cette forme dans l’inspecteur du `Collider` pour un objet concave qui
+doit bouger, par exemple une pièce en L. V-HACD découpe le maillage fermé en 12 enveloppes
+convexes au maximum. Jolt les assemble sur un seul corps. Les creux restent accessibles dans
+la limite de la résolution de la décomposition. La première création prend du temps sur le fil
+de simulation. Les instances qui partagent le même maillage réutilisent le résultat en mémoire.
+Si la décomposition échoue, AGR journalise un avertissement et tente une enveloppe unique.
+Garder `Mesh` pour un décor fixe qui exige des triangles exacts.
+
 - Le modèle est `Collider.model` / `meshIndex` ; vides (-1), ce sont ceux du `MeshRenderer` de la même
   entité : il suffit d'ajouter un `Collider` en *Mesh* à un objet importé.
 - Un corps **dynamique** ne peut pas utiliser de maillage exact (comme dans Godot et Jolt) : il prend

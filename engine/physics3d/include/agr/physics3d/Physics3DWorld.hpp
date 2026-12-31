@@ -47,6 +47,9 @@ struct CollisionMesh {
     std::vector<math::Vec3> positions;
     std::vector<u32> indices;  ///< Triangles.
 };
+/// V-HACD on a closed triangle mesh, in model space. Empty on invalid input or failure.
+std::vector<std::vector<math::Vec3>> decomposeConvex(const CollisionMesh& mesh);
+
 /// Loads collision geometry: (model URI, mesh index) -> mesh, or nullptr (missing file or mesh).
 /// Physics3DPlugin installs one that imports models through the engine's file system (cached).
 using CollisionMeshSource = std::function<std::shared_ptr<const CollisionMesh>(const std::string& model, i32 meshIndex)>;

@@ -762,13 +762,13 @@ Character capsule moved by its velocity: slides along walls, climbs steps and sl
 
 ### Collider
 
-3D collision shape (box, sphere, capsule, model mesh, convex hull). Static if no RigidBody on the entity or its parents.
+3D collision shape (box, sphere, capsule, model mesh, convex hull, convex decomposition). Static if no RigidBody on the entity or its parents.
 
 *Physics 3D*
 
 | Champ | Type | Détails |
 |---|---|---|
-| `shape` | enum | Mesh: exact triangles of a model (static / kinematic). Convex: hull of the model (any body) ; valeurs : `Box`, `Sphere`, `Capsule`, `Mesh`, `Convex` |
+| `shape` | enum | Mesh: exact triangles of a model (static / kinematic). Convex: one hull. Decomposed: split a closed model into convex parts ; valeurs : `Box`, `Sphere`, `Capsule`, `Mesh`, `Convex`, `Decomposed` |
 | `size` | vec3 | Box size (before scale) |
 | `radius` | float | plage 0.001 .. 1000 |
 | `height` | float | Capsule total height ; plage 0.001 .. 1000 |
@@ -779,8 +779,8 @@ Character capsule moved by its velocity: slides along walls, climbs steps and sl
 | `isTrigger` | bool | Detects overlaps without colliding |
 | `layer` | int | Collision layer (0..31) ; plage 0 .. 31 |
 | `collidesWith` | uint | Layers this collides with |
-| `model` | asset | Mesh / Convex: model file; empty = the MeshRenderer's model |
-| `meshIndex` | int | Mesh / Convex: mesh of the model (-1 = the MeshRenderer's) ; plage -1 .. 100000 |
+| `model` | asset | Mesh / Convex / Decomposed: model file, empty = the MeshRenderer's model |
+| `meshIndex` | int | Mesh / Convex / Decomposed: mesh of the model (-1 = the MeshRenderer's) ; plage -1 .. 100000 |
 
 ### Joint3D
 

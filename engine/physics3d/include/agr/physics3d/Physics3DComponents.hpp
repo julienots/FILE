@@ -28,6 +28,7 @@ enum class ColliderShape3D : i32 {
     Sphere = 1,
     Capsule = 2,
     Mesh = 3,    ///< Exact triangles of a model's mesh: static or kinematic bodies (levels, decor).
+    Decomposed = 5, ///< Multiple convex hulls for concave models (any body).
     Convex = 4,  ///< Convex hull of a model's mesh: any body (moving objects). Dynamic Mesh bodies use it too.
 };
 

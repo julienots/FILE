@@ -140,6 +140,13 @@ FetchContent_Declare(JoltPhysics
 FetchContent_MakeAvailable(JoltPhysics)
 set_target_properties(Jolt PROPERTIES FOLDER "ThirdParty" POSITION_INDEPENDENT_CODE ON)
 
+# V-HACD 4.1.0 (BSD-3-Clause). Only the header, no sample meshes or tools.
+FetchContent_Declare(vhacd
+    URL https://raw.githubusercontent.com/kmammou/v-hacd/22ec20a7f8ea221ab600df869369b9c6a258cb10/include/VHACD.h
+    URL_HASH SHA256=02314c575909d656dc67d6e3c38cefc49c4403e8ca1dcb0ab4b05800cee61e1c
+    DOWNLOAD_NO_EXTRACT TRUE)
+FetchContent_MakeAvailable(vhacd)
+
 # --- Navigation: Recast & Detour v1.6.0 (zlib), compiled from the sources (no demo, no tests).
 #     Recast builds navigation meshes from triangles; Detour answers path queries on them.
 FetchContent_Declare(recastnavigation

@@ -12,6 +12,7 @@ third-party components, fetched at configure time at pinned versions
 | [cgltf](https://github.com/jkuhlmann/cgltf) | 1.15 | MIT | `agr::assets` (glTF 2.0 / GLB import) |
 | [ufbx](https://github.com/ufbx/ufbx) | 0.23.1 | MIT or public domain | `agr::assets` (FBX import) |
 | [Box2D](https://github.com/erincatto/box2d) | 3.1.1 | MIT | `agr::physics2d` (2D physics) |
+| [V-HACD](https://github.com/kmammou/v-hacd) | 4.1.0 | BSD-3-Clause | convex decomposition for 3D colliders |
 | [Jolt Physics](https://github.com/jrouwe/JoltPhysics) | 5.6.0 | MIT | `agr::physics3d` (3D physics) |
 | [Lua](https://www.lua.org) | 5.4.9 | MIT | `agr::script` (gameplay scripts) |
 | [Recast & Detour](https://github.com/recastnavigation/recastnavigation) | 1.6.0 | zlib | `agr::navigation` (navigation meshes, path queries) |
@@ -29,3 +30,35 @@ third-party components, fetched at configure time at pinned versions
 
 MIT-licensed components require their copyright notice to be included with
 distributed binaries; the release packaging step (Phase 10) bundles their license texts.
+
+## V-HACD 4.1.0
+
+BSD 3-Clause License
+
+Copyright (c) 2011, Khaled Mamou (kmamou at gmail dot com)
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its
+   contributors may be used to endorse or promote products derived from
+   this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
