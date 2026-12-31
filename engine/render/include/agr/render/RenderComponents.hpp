@@ -493,7 +493,8 @@ struct ParticleEmitter2DComponent {
     /// Simulated on the GPU (see ParticleEmitter3D::gpu): hundreds of thousands of particles for
     /// almost no CPU. Uses rate, maxParticles, lifetime, speed, direction / spread, spawn shape,
     /// gravity, drag, colors, sizes, rotation, texture, additive, emitting, loop / duration, seed;
-    /// particles follow the emitter. Not with curves, flipbook, collisions, attractors, turbulence,
+    /// particles follow the emitter. World collisions with the ground and eight stationary obstacles.
+    /// Not with curves, flipbook, attractors, turbulence,
     /// sub-emitters, bursts, lit, velocity stretch; drawn after the other sprites (no sorting layer).
     bool gpu = false;
 };

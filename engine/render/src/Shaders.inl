@@ -196,9 +196,12 @@ layout(std140) uniform GpuParticles {
     vec4 gp_color0;
     vec4 gp_color1;
     vec4 gp_size;         // start size, end size, angular velocity, first slot of this draw
-    vec4 gp_spawn;        // births allowed from .. to (particle time)
+    vec4 gp_spawn;        // births from .. to, 2D obstacle count, ground enabled
     vec4 gp_right;        // camera right (world)
     vec4 gp_up;           // camera up (world)
+    vec4 gp_contact;      // ground Y, restitution, friction, kill on contact
+    vec4 gp_bounds[8];    // XY center + half extents, or radius and -1
+    vec4 gp_axes[8];      // XY box axes
 };
 layout(location = 0) in vec3 a_corner;  // corner x, y (-1 / 1), slot in the draw
 out vec2 v_uv;
@@ -211,6 +214,66 @@ uint agrHash(uint x) {
 float agrRand(inout uint s) {
     s = agrHash(s);
     return float(s >> 8) * (1.0 / 16777216.0);
+}
+// First intersection of the swept particle center with a disc or oriented box.
+// Return the normal in xy and the fraction along the segment in z.
+vec3 gpHit(int i, vec2 point, vec2 delta) {
+    vec4 b = gp_bounds[i];
+    vec2 p = point - b.xy;
+    vec3 miss = vec3(0.0, 0.0, 2.0);
+    if (b.w < 0.0) {
+        float a = dot(delta, delta), h = dot(p, delta);
+        float disc = h * h - a * (dot(p, p) - b.z * b.z);
+        if (a < 1e-12 || h >= 0.0 || disc < 0.0) return miss;
+        float t = max(0.0, (-h - sqrt(disc)) / a);
+        return vec3(normalize(p + delta * t), t);
+    }
+    vec4 axes = gp_axes[i];
+    vec2 q = vec2(dot(p, axes.xy), dot(p, axes.zw));
+    vec2 d = vec2(dot(delta, axes.xy), dot(delta, axes.zw));
+    if (abs(d.x) < 1e-7 && abs(q.x) > b.z) return miss;
+    if (abs(d.y) < 1e-7 && abs(q.y) > b.w) return miss;
+    vec2 inv = 1.0 / vec2(abs(d.x) < 1e-7 ? 1e-7 : d.x, abs(d.y) < 1e-7 ? 1e-7 : d.y);
+    vec2 t0 = (-b.zw - q) * inv, t1 = (b.zw - q) * inv;
+    vec2 enter = min(t0, t1), leave = max(t0, t1);
+    float t = max(enter.x, enter.y);
+    if (t < 0.0 || t > min(leave.x, leave.y)) return miss;
+    return vec3(enter.x > enter.y ? -sign(d.x) * axes.xy : -sign(d.y) * axes.zw, t);
+}
+
+// Reconstruct the path from birth. Straight segments use a single sweep;
+// gravity and drag use at most 16 segments. Return false to discard all four vertices.
+bool gpSimulate(inout vec2 p, vec2 v, vec2 acc, float age) {
+    float drag = gp_gravity.w;
+    int steps = dot(acc, acc) < 1e-10 && drag < 1e-5 ? 1 : int(clamp(ceil(age * 30.0), 1.0, 16.0));
+    float dt = age / float(steps);
+    float decay = exp(-drag * dt);
+    for (int stepIndex = 0; stepIndex < steps; ++stepIndex) {
+        v = (v + acc * (0.5 * dt)) * decay;
+        float remaining = dt;
+        for (int passIndex = 0; passIndex < 3; ++passIndex) {
+            vec2 delta = v * remaining;
+            vec3 hit = vec3(0.0, 0.0, 2.0);
+            if (gp_spawn.w > 0.0 && delta.y < 0.0 && p.y + delta.y <= gp_contact.x)
+                hit = vec3(0.0, 1.0, max(0.0, (gp_contact.x - p.y) / delta.y));
+            for (int i = 0; i < int(gp_spawn.z); ++i) {
+                vec3 candidate = gpHit(i, p, delta);
+                if (candidate.z < hit.z) hit = candidate;
+            }
+            if (hit.z > 1.0) {
+                p += delta;
+                break;
+            }
+            if (gp_contact.w > 0.0) return false;
+            p += delta * hit.z + hit.xy * 0.0001;
+            if (gp_spawn.w > 0.0) p.y = max(p.y, gp_contact.x);
+            vec2 normal = hit.xy * dot(v, hit.xy);
+            v = (v - normal) * (1.0 - gp_contact.z) - normal * gp_contact.y;
+            remaining *= 1.0 - hit.z;
+        }
+        v += acc * (0.5 * dt);
+    }
+    return true;
 }
 void main() {
     v_uv = vec2(0.0);
@@ -283,6 +346,10 @@ void main() {
     vec4 c = mix(gp_color0, gp_color1, f);
     v_color = vec4(pow(max(c.rgb, vec3(0.0)), vec3(2.2)), c.a);
     vec3 center = (gp_emitter * vec4(p, 1.0)).xyz;
+    if (shape >= 10 && (gp_spawn.z > 0.0 || gp_spawn.w > 0.0)) {
+        center.xy = (gp_emitter * vec4(pos, 1.0)).xy;
+        if (!gpSimulate(center.xy, (mat3(gp_emitter) * v0).xy, (mat3(gp_emitter) * g).xy, age)) return;
+    }
     float cs = cos(rot), sr = sin(rot);
     vec2 q = vec2(a_corner.x * cs - a_corner.y * sr, a_corner.x * sr + a_corner.y * cs) * hs;
     vec3 world = center + gp_right.xyz * q.x + gp_up.xyz * q.y;

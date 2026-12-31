@@ -174,7 +174,7 @@ Emits and simulates 2D particles (fire, smoke, sparks, magic...).
 | `sortingLayer` | int |  |
 | `orderInLayer` | int |  |
 | `seed` | uint | 0 = random, otherwise reproducible |
-| `gpu` | bool | Simulated on the GPU: hundreds of thousands of particles; no curves, collisions, attractors, lit, sorting layer |
+| `gpu` | bool | Simulated on the GPU: 2D collisions with ground and up to 8 stationary obstacles; no curves, attractors, lit, sorting layer |
 
 ### Polygon2D
 

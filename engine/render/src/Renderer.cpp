@@ -54,9 +54,15 @@ float raySegment(Vec2 o, Vec2 dir, Vec2 a, Vec2 b) {
 using detail::srgbToLinear;
 
 constexpr u32 kGpuParticleBatch = 65536;
+struct ParticleObstacles2D {
+    Vec4 bounds[8];  // center and half extents (negative w for circles)
+    Vec4 axes[8];    // unit X and Y in world space
+};
 struct GpuParticleUniforms {
     Mat4 emitter;
     Vec4 time, life, shape, box, gravity, color0, color1, size, spawn, right, up;
+    Vec4 contact;
+    ParticleObstacles2D obstacles;
 };
 } // namespace
 
@@ -934,6 +940,28 @@ void Renderer::renderView(Scene& scene, const RenderView& rv, rhi::RenderTargetH
         }
     };
     // ------------------------------------------------------------ particles
+    // A single snapshot for every GPU emitter in this view. No particle positions
+    // are read back. The collision-free path avoids the collider query entirely.
+    ParticleObstacles2D obstacles{};
+    int obstacleCount = -1;
+    auto collectObstacles = [&] {
+        obstacleCount = 0;
+        reg.view<ParticleColliderComponent, WorldTransformComponent>().each(
+            [&](ecs::Entity id, ParticleColliderComponent& col, WorldTransformComponent& tr) {
+                if (obstacleCount == 8 || !tr.activeInHierarchy || hiddenInEditor(id)) return;
+                const Vec3 center = tr.matrix.translation();
+                const Vec3 x = tr.matrix.transformVector({1, 0, 0}), y = tr.matrix.transformVector({0, 1, 0});
+                if (col.shape == ParticleColliderComponent::Shape::Sphere) {
+                    const float radius = 0.5f * col.size.x * std::max({math::length(x), math::length(y), math::length(tr.matrix.transformVector({0, 0, 1}))});
+                    if (radius > 0) obstacles.bounds[obstacleCount++] = {center.x, center.y, radius, -1.0f};
+                } else {
+                    const float sx = std::hypot(x.x, x.y), sy = std::hypot(y.x, y.y);
+                    if (sx <= 1e-6f || sy <= 1e-6f || col.size.x <= 0 || col.size.y <= 0) return;
+                    obstacles.bounds[obstacleCount] = {center.x, center.y, col.size.x * sx * 0.5f, col.size.y * sy * 0.5f};
+                    obstacles.axes[obstacleCount++] = {x.x / sx, x.y / sx, y.x / sy, y.y / sy};
+                }
+            });
+    };
     reg.view<ParticleEmitter2DComponent, ParticleState2DComponent, WorldTransformComponent>().each(
         [&](ecs::Entity e, ParticleEmitter2DComponent& em, ParticleState2DComponent& st, WorldTransformComponent& w) {
             if (em.gpu && w.activeInHierarchy && !hiddenInEditor(e) && st.started) {  // computed in the vertex shader
@@ -959,6 +987,13 @@ void Renderer::renderView(Scene& scene, const RenderView& rv, rhi::RenderTargetH
                 u.spawn = {static_cast<float>(std::max(st.gpuSpawnStart - shift, -1e30)), static_cast<float>(std::min(end - shift, 1e30)), 0.0f, 0.0f};
                 u.right = {1.0f, 0.0f, 0.0f, 0.0f};  // the 2D plane
                 u.up = {0.0f, 1.0f, 0.0f, 0.0f};
+                if (em.collisions && em.worldSpace) {
+                    if (obstacleCount < 0) collectObstacles();
+                    u.spawn.z = static_cast<float>(obstacleCount);
+                    u.spawn.w = em.groundPlane ? 1.0f : 0.0f;
+                    u.contact = {em.groundHeight, std::clamp(em.bounce, 0.0f, 1.0f), std::clamp(em.collisionFriction, 0.0f, 1.0f), em.dieOnCollision ? 1.0f : 0.0f};
+                    u.obstacles = obstacles;
+                }
                 const rhi::TextureHandle tex = em.texture.empty() ? m_softParticle : textureFor(em.texture, false);
                 for (u32 first = 0; first < slots; first += kGpuParticleBatch) {
                     u.size = {em.startSize, em.endSize, em.angularVelocity, static_cast<float>(first)};

@@ -556,6 +556,56 @@ TEST_CASE("2D GPU particles: direction, spawn shapes and hundreds of thousands d
     CHECK(gpu().device->validationErrorCount() == 0);
 }
 
+TEST_CASE("2D GPU particles: swept impacts on a thin box, a circle and the ground") {
+    Render2DFixture f;
+    f.camera();
+    const auto id = f.scene.createEntity("Emitter");
+    auto& em = f.scene.registry().emplace<ParticleEmitter2DComponent>(id);
+    em.gpu = em.collisions = true;
+    em.groundPlane = false;
+    em.direction = em.spread = 0.0f;
+    em.speedMin = em.speedMax = 2.0f;
+    em.gravity = {0, 0};
+    em.rate = 0.5f;
+    em.lifetimeMin = em.lifetimeMax = 4;
+    em.startSize = em.endSize = 1;
+    em.endColor = em.startColor;
+    em.bounce = 1;
+    const auto wall = f.scene.createEntity("Obstacle");
+    auto& tr = f.scene.registry().get<TransformComponent>(wall);
+    auto& c = f.scene.registry().emplace<ParticleColliderComponent>(wall);
+    tr.position = {1.05f, 0, 0};
+    c.shape = ParticleColliderComponent::Shape::Box;
+    c.size = {0.1f, 3, 1};
+    f.scene.updateTransforms();
+    simulateParticles2D(f.scene, 0);
+    simulateParticles2D(f.scene, 1.5f);
+    CHECK(f.scene.registry().get<ParticleState2DComponent>(id).particles.empty());
+    auto lit = [](u32 x, u32 y) { return pixel(*gpu().device, x, y).r > 110; };
+    f.frame();
+    CHECK(lit(25, 32));  // travels 1 to the wall, then 2 back
+    CHECK_FALSE(lit(51, 32));
+    c.shape = ParticleColliderComponent::Shape::Sphere;
+    c.size = {1, 1, 1};
+    tr.position = {2, 0, 0};
+    f.frame();
+    CHECK(lit(32, 32));
+    em.dieOnCollision = true;
+    f.frame();
+    CHECK_FALSE(lit(32, 32));
+    CHECK_FALSE(lit(51, 32));
+    em.dieOnCollision = false;
+    em.direction = -math::kPi * 0.5f;
+    em.groundPlane = true;
+    em.groundHeight = -1;
+    f.frame();
+    CHECK(lit(32, 25));
+    em.collisions = false;
+    f.frame();
+    CHECK(lit(32, 51));
+    CHECK(gpu().device->validationErrorCount() == 0);
+}
+
 TEST_CASE("particles: lit 2D particles follow the Light2D") {
     Render2DFixture f;
     f.camera();
