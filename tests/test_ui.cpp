@@ -3,6 +3,7 @@
 #include <filesystem>
 
 #include "agr/core/Uuid.hpp"
+#include "agr/runtime/Localization.hpp"
 #include "agr/ui/Bidi.hpp"
 #include "agr/ui/UISystem.hpp"
 
@@ -274,6 +275,29 @@ TEST_CASE("sliders follow the pointer and report changes") {
     slider.wholeNumbers = true;
     f.pointers({{0, {153, 110}, true}});
     CHECK(slider.value == doctest::Approx(2.0f));
+}
+
+TEST_CASE("pseudo-localization expands rendered labels without changing scene content") {
+    Localization table;
+    REQUIRE(table.parse("key,en\nplay,Play\n"));
+    UIFixture f;
+    f.ui.setLocalization(&table);
+    const auto label = f.element("Label", f.canvas, {0, 0}, {1, 1}, {0.5f, 0.5f}, {0, 0}, {0, 0});
+    auto& text = f.scene.registry().emplace<UITextComponent>(label);
+    text.localizationKey = "play";
+    OverlayDrawList list;
+    const auto glyphs = [&](bool enabled) {
+        table.setPseudoEnabled(enabled);
+        list.clear();
+        f.ui.buildOverlay(f.scene, 800, 600, list);
+        return f.ui.stats().quads;
+    };
+    REQUIRE(glyphs(false) == 4);
+    CHECK(glyphs(true) > 4);
+    CHECK(text.text == "Play");
+    CHECK(glyphs(false) == 4);
+    text.localizationKey.clear();
+    CHECK(glyphs(true) == 4);
 }
 
 TEST_CASE("text layout: lines, wrapping, alignment, UTF-8 and overlay geometry") {

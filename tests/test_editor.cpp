@@ -1,5 +1,6 @@
 #include <doctest/doctest.h>
 #include "agr/editor/GridMapEditing.hpp"
+#include "agr/editor/Gettext.hpp"
 #include "agr/scene/DynamicMesh.hpp"
 #include "agr/twod/Paths.hpp"
 #include "agr/twod/Csg.hpp"
@@ -52,6 +53,21 @@ using namespace agr;
 using namespace agr::editor;
 using math::Vec3;
 namespace fs = std::filesystem;
+
+TEST_CASE("gettext catalogs keep contexts, empty translations, placeholders and escaped UTF-8") {
+    Localization l;
+    REQUIRE(l.parse("key,en,fr\nopen,Open,Ouvrir\nstate,Open,\na,\"Quote \"\"hi\"\"\n{1}\\end\",Été\nempty,,\n"));
+    REQUIRE(l.setLanguage("fr"));
+    l.setPseudoEnabled(true);
+    const auto po = gettextCatalog(l, false);
+    CHECK(po.find("\"Language: fr\\n\"") != std::string::npos);
+    CHECK(po.find("msgctxt \"open\"\nmsgid \"Open\"\nmsgstr \"Ouvrir\"") != std::string::npos);
+    CHECK(po.find("msgctxt \"state\"\nmsgid \"Open\"\nmsgstr \"\"") != std::string::npos);
+    CHECK(po.find("msgid \"Quote \\\"hi\\\"\\n{1}\\\\end\"\nmsgstr \"Été\"") != std::string::npos);
+    const auto pot = gettextCatalog(l, true);
+    CHECK(pot.find("Ouvrir") == std::string::npos);
+    CHECK(pot.find("msgctxt \"empty\"\nmsgid \"empty\"\nmsgstr \"\"") != std::string::npos);
+}
 
 namespace {
 

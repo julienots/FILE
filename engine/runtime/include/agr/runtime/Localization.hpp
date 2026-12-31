@@ -48,6 +48,16 @@ public:
     /// else "key.other", else "key". {1} is n, {2}... are `args`.
     std::string plural(std::string_view key, f64 n, const std::vector<std::string>& args = {}) const;
 
+    /// Preview only. Source text, CSV and the selected language remain unchanged.
+    bool pseudoEnabled() const { return m_pseudo; }
+    void setPseudoEnabled(bool enabled) {
+        if (enabled != m_pseudo) {
+            m_pseudo = enabled;
+            ++m_revision;
+        }
+    }
+    static std::string pseudoLocalize(std::string_view text);
+
     // Editing (editor table).
     const std::vector<std::string>& keys() const { return m_keys; }
     const std::string& cell(usize row, usize language) const;
@@ -68,6 +78,7 @@ private:
     std::unordered_map<std::string, usize> m_index;
     std::string m_language;
     usize m_current = 0;
+    bool m_pseudo = false;
     u64 m_revision = 1;
     void reindex();
 };

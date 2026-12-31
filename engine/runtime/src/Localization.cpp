@@ -247,8 +247,36 @@ std::string Localization::plural(std::string_view key, f64 n, const std::vector<
     return format(chosen, all);
 }
 
+std::string Localization::pseudoLocalize(std::string_view text) {
+    if (text.empty()) return {};
+    // Copy UTF-8 bytes intact outside the ASCII substitutions. Keep UI markup and
+    // positional arguments verbatim, including link targets and color values.
+    constexpr std::string_view vowels = "aeiouAEIOU";
+    constexpr const char* accents[] = {"á", "ë", "ï", "ô", "ü", "Á", "Ë", "Ï", "Ô", "Ü"};
+    std::string result = "« ";
+    usize visible = 0;
+    for (usize i = 0; i < text.size(); ++i) {
+        const char ch = text[i];
+        if (ch == '[' || ch == '{') {
+            const usize end = text.find(ch == '[' ? ']' : '}', i + 1);
+            if (end != std::string_view::npos) {
+                result.append(text.substr(i, end - i + 1));
+                i = end;
+                continue;
+            }
+        }
+        const usize index = vowels.find(ch);
+        if (index == std::string_view::npos) result += ch;
+        else result += accents[index];
+        if ((static_cast<unsigned char>(ch) & 0xC0) != 0x80) ++visible;
+    }
+    result.append((visible + 2) / 3, '~');
+    return result + " »";
+}
+
 std::string Localization::format(std::string_view key, const std::vector<std::string>& args) const {
     std::string out = tr(key);
+    if (m_pseudo && has(key)) out = pseudoLocalize(out);
     for (usize i = args.size(); i-- > 0;) {  // {10} before {1}
         const std::string token = "{" + std::to_string(i + 1) + "}";
         for (usize pos = out.find(token); pos != std::string::npos; pos = out.find(token, pos + args[i].size()))

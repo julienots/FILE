@@ -41,6 +41,23 @@ TEST_CASE("CSV: header, quotes, escaped quotes, line breaks, BOM, semicolons") {
         for (usize c = 0; c < l.languages().size(); ++c) CHECK(back.cell(r, c) == l.cell(r, c));
 }
 
+TEST_CASE("pseudo-localization expands labels without modifying CSV, tags, arguments or plurals") {
+    Localization l;
+    REQUIRE(l.parse("key,en,fr\nplay,[url=home]Play {1}[/url],Jouer\ncoins.other,{1} coins,{1} pièces\n"));
+    const auto csv = l.toCsv();
+    const u64 rev = l.revision();
+    l.setPseudoEnabled(true);
+    CHECK(l.revision() > rev);
+    CHECK(l.format("play", {"Alice"}) == "« [url=home]Pláy Alice[/url]~~ »");
+    CHECK(l.plural("coins", 3) == "« 3 côïns~~ »");
+    CHECK(l.format("missing", {}) == "missing");
+    REQUIRE(l.setLanguage("fr"));
+    CHECK(l.plural("coins", 2) == "« 2 pïècës~~~ »");
+    CHECK(l.toCsv() == csv);
+    l.setPseudoEnabled(false);
+    CHECK(l.format("play", {}) == "Jouer");
+}
+
 TEST_CASE("language choice: exact, base language, system order, fallback") {
     Localization l;
     REQUIRE(l.parse("key,en,fr,pt-BR\nhi,Hello,Bonjour,Olá\n"));

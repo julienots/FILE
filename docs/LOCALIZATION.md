@@ -33,6 +33,26 @@ cellules manquantes surlignées, langue d'**aperçu** des textes de la scène. L
 enregistrées en quittant une cellule. Les modèles de projet contiennent une table français / anglais /
 espagnol pour leur HUD.
 
+### Tester la longueur des traductions
+
+Dans *Localisation*, cocher **Pseudo-localisation**. Les libellés traduits s’entourent de guillemets,
+leurs voyelles changent et le moteur ajoute environ un tiers de longueur. Repérer les textes qui
+débordent ou les boutons dont le libellé reste inchangé. Les arguments comme `{1}` et les balises
+comme `[url=home]` restent intacts. Le jeu prend aussi en compte cette option pour `agr.tr`
+et `agr.trn`. Le CSV conserve les textes d’origine. Décocher la case pour quitter cet aperçu.
+
+### Générer des catalogues gettext
+
+Ouvrir **Exporter gettext…** et choisir le modèle `.pot` ou les traductions `.po` de la langue
+sélectionnée. L’éditeur écrit `messages.pot` ou `messages.po` à la racine du projet et ajoute un
+numéro si le nom existe déjà. Les fichiers sont en UTF-8. La première colonne de langue fournit
+le texte source (`msgid`). La clé AGR sert de contexte (`msgctxt`) et remplace aussi le texte
+source quand sa cellule est vide. Une traduction manquante reste vide.
+
+L’export couvre le CSV du projet. Les formes `.one`, `.few` et `.other` restent des entrées
+distinctes. Le moteur lit toujours le CSV en jeu. Le retour des traductions depuis un PO vers le
+CSV se fait dans un outil externe.
+
 ## Pluriels
 
 `agr.trn("coins", n, ...)` choisit la forme selon la langue courante (comme `tr_n` de Godot) : la ligne

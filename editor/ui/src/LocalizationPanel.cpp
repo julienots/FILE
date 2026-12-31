@@ -3,6 +3,7 @@
 #include <imgui.h>
 #include <misc/cpp/imgui_stdlib.h>
 
+#include "agr/editor/Gettext.hpp"
 #include "agr/editor/ui/Panels.hpp"
 #include "agr/runtime/Localization.hpp"
 
@@ -29,6 +30,30 @@ void LocalizationPanel::draw(EditorShared& s) {
     }
     Localization& l = s.ctx.engine().localization();
     ImGui::TextDisabled("assets://localization.csv : une ligne par clé, une colonne par langue (modifiable aussi dans un tableur).");
+
+    bool preview = l.pseudoEnabled();
+    if (ImGui::Checkbox("Pseudo-localisation", &preview)) l.setPseudoEnabled(preview);
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Allonge et accentue les textes traduits pour repérer les débordements.");
+    if (!l.languages().empty() && s.ctx.hasProject()) {
+        ImGui::SameLine();
+        if (ImGui::Button("Exporter gettext...")) ImGui::OpenPopup("##gettext");
+        if (ImGui::BeginPopup("##gettext")) {
+            ImGui::Text("Langue source : %s", l.languages().front().c_str());
+            const bool pot = ImGui::MenuItem("Modèle de traduction (.pot)");
+            const bool po = ImGui::MenuItem(("Traductions en " + l.language() + " (.po)").c_str());
+            if (pot || po) {
+                NativeFileProvider project(s.ctx.project().root().string(), false);
+                const std::string ext = pot ? ".pot" : ".po";
+                std::string file = "messages" + ext;
+                for (usize i = 2; project.exists(file); ++i) file = "messages-" + std::to_string(i) + ext;
+                const auto data = gettextCatalog(l, pot);
+                if (auto result = project.write(file, data.data(), data.size()); !result)
+                    s.notify("Échec de l’export gettext : " + result.error().message);
+                else s.notify("Catalogue enregistré à la racine du projet : " + file);
+            }
+            ImGui::EndPopup();
+        }
+    }
 
     // Toolbar: preview language, new language, new key, filter.
     ImGui::SetNextItemWidth(120);

@@ -5,6 +5,7 @@
 #   agr_editor      : the application.
 add_library(agr_editor_core STATIC
     core/src/Project.cpp
+    core/src/Gettext.cpp
     core/src/Package.cpp
     core/src/ApiReference.cpp
     core/src/AssetRefactor.cpp

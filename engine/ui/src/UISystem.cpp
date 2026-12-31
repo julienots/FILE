@@ -1922,8 +1922,13 @@ void UISystem::buildOverlay(Scene& scene, u32 width, u32 height, OverlayDrawList
                     pt.shadowOffset = t->shadowOffset * pass.scale;
                     pt.shadowColor = t->shadowColor;
                     if (th && isWhite(t->color)) pt.color = Vec4{th->text.x, th->text.y, th->text.z, th->text.w * t->color.w};
-                    const std::string shown = t->richText ? parseRichText(t->text, pt.styles, pt.links) : std::string();
-                    auto lay = m_fonts.layout(fontOf(t->font), t->richText ? shown : t->text, pt.pixelSize, el.rect.z, t->wrap, t->lineSpacing, t->hAlign);
+                    // Render the preview without serializing expanded text into scenes or prefabs.
+                    const bool preview = m_localization && m_localization->pseudoEnabled() && !t->localizationKey.empty() &&
+                                         m_localization->has(t->localizationKey);
+                    std::string shown;
+                    if (preview) shown = Localization::pseudoLocalize(t->text);
+                    if (t->richText) shown = parseRichText(preview ? shown : t->text, pt.styles, pt.links);
+                    auto lay = m_fonts.layout(fontOf(t->font), t->richText || preview ? shown : t->text, pt.pixelSize, el.rect.z, t->wrap, t->lineSpacing, t->hAlign);
                     if (!lay) {
                         if (m_reportedFonts.insert(t->font).second) AGR_LOG_ERROR("UI", "font '{}': {}", t->font, lay.error().message);
                     } else {
