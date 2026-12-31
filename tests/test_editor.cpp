@@ -731,26 +731,27 @@ TEST_CASE("project-wide rename: functions and signals in scripts, editor connect
     CHECK(sg.text.find("emit('unlocked')") != std::string::npos);
     CHECK(sg.lines == std::vector<int>{1, 3});
 
-    // Across a project: scripts, the connections of a saved scene, a button's message.
+    // The sample project also includes Ombreval scripts. Use a fixture-specific function
+    // to count only the script, the connection of a saved scene and the button message.
     EditorFixture fx;
     const auto assets = fx.ctx->project().assetsDirectory();
     writeTextFile(assets / "scripts" / "chest.lua", "local M = { signals = { opened = {} } }\nfunction M:open() self.entity:emit('opened') end\nreturn M\n");
-    writeTextFile(assets / "scripts" / "score.lua", "local M = {}\nfunction M:addGold(n) end\nfunction M:onClick() self:addGold(1) end\nreturn M\n");
+    writeTextFile(assets / "scripts" / "score.lua", "local M = {}\nfunction M:grantTestChestGold(n) end\nfunction M:onClick() self:grantTestChestGold(1) end\nreturn M\n");
     Scene& scene = fx.scene();
     const auto chest = scene.createEntity("Chest");
     const auto score = scene.createEntity("Score");
     scene.registry().emplace<ScriptComponent>(chest).script = "assets://scripts/chest.lua";
     scene.registry().emplace<ScriptComponent>(score).script = "assets://scripts/score.lua";
-    scene.registry().get<ScriptComponent>(chest).connections = formatSignalConnections({{"opened", scene.uuidOf(score), "addGold"}});
+    scene.registry().get<ScriptComponent>(chest).connections = formatSignalConnections({{"opened", scene.uuidOf(score), "grantTestChestGold"}});
     const auto button = fx.ctx->create(CreateKind::UIButton);
     auto& ub = scene.registry().get<UIButtonComponent>(button);
     ub.target = score;
-    ub.message = "addGold";
+    ub.message = "grantTestChestGold";
     REQUIRE(fx.ctx->saveSceneAs("scenes/level"));
 
-    CHECK_FALSE(planSymbolRename(fx.ctx->project().root(), "addGold", "end", SymbolKind::Function));  // keyword
-    CHECK_FALSE(planSymbolRename(fx.ctx->project().root(), "addGold", "addGold", SymbolKind::Function));
-    auto plan = planSymbolRename(fx.ctx->project().root(), "addGold", "earn", SymbolKind::Function);
+    CHECK_FALSE(planSymbolRename(fx.ctx->project().root(), "grantTestChestGold", "end", SymbolKind::Function));  // keyword
+    CHECK_FALSE(planSymbolRename(fx.ctx->project().root(), "grantTestChestGold", "grantTestChestGold", SymbolKind::Function));
+    auto plan = planSymbolRename(fx.ctx->project().root(), "grantTestChestGold", "earn", SymbolKind::Function);
     REQUIRE(plan);
     CHECK(plan.value().files.size() == 2);  // score.lua and the scene
     CHECK(plan.value().total == 4);         // definition + call, the connection, the button

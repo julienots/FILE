@@ -175,8 +175,11 @@ TEST_CASE("HTTP client: content-length, chunked, redirects, POST, errors, timeou
 
     r.url = "http://127.0.0.1:1/";  // nothing listens there
     CHECK_FALSE(httpRequest(r).error.empty());
-    r.url = "http://no-such-host.invalid/";
-    CHECK_FALSE(httpRequest(r).error.empty());
+    // A configured HTTP proxy can answer with its own status instead of a local DNS error.
+    HttpRequest unknown;
+    unknown.url = "http://no-such-host.invalid/";
+    unknown.direct = true;
+    CHECK_FALSE(httpRequest(unknown).error.empty());
 
     HttpRequest slow;
     slow.url = server.url("/slow");
