@@ -184,7 +184,7 @@ void ScriptDebuggerPanel::draw(EditorShared& s) {
     ImGui::End();
 }
 
-void ScriptDebuggerPanel::beginBreak(const ScriptBreak& b) {
+void ScriptDebuggerPanel::beginBreak(const ScriptBreak&) {
     m_frame = 0;
     m_scroll = true;
 }

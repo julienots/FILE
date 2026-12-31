@@ -1942,7 +1942,7 @@ void EditorApp::smokeTest(const FrameTime&) {
             // Command palette: creation and selection commands; the history panel jumps between states.
             const auto commands = buildCommands();
             auto find = [&](const std::string& label) {
-                return std::find_if(commands.begin(), commands.end(), [&](const Command& c) { return c.label == label; });
+                return std::find_if(commands.begin(), commands.end(), [&](const Command& command) { return command.label == label; });
             };
             const usize states = ctx.undoStack().size();
             const auto cube = find("Créer : Cube");

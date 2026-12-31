@@ -651,10 +651,10 @@ struct Physics3DWorld::Impl {
                     for (auto& point : curve->mPoints) point.mY *= k;
                 vs.mWheels.push_back(ws);
             };
-            auto engine = [&](JPH::VehicleEngineSettings& e) {
-                e.mMaxTorque = std::max(v.engineTorque, 0.0f);
-                e.mMaxRPM = std::max(v.maxRpm, 500.0f);
-                e.mMinRPM = std::min(1000.0f, e.mMaxRPM * 0.5f);
+            auto engine = [&](JPH::VehicleEngineSettings& motor) {
+                motor.mMaxTorque = std::max(v.engineTorque, 0.0f);
+                motor.mMaxRPM = std::max(v.maxRpm, 500.0f);
+                motor.mMinRPM = std::min(1000.0f, motor.mMaxRPM * 0.5f);
             };
             JPH::VehicleControllerSettings* controller = nullptr;
             if (v.kind == VehicleKind3D::Motorcycle) {

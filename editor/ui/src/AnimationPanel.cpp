@@ -705,8 +705,7 @@ void AnimationPanel::draw(EditorShared& s, const FrameTime& time) {
             // Interactive: drag a key (time and value), drag the selected key's tangent handles
             // (Bézier; Alt = break them apart), double-click the curve to add a key.
             ImGui::InvisibleButton("##curve", sz);
-            const bool hovered = ImGui::IsItemHovered(), active = ImGui::IsItemActive();
-            const ImVec2 mouse = ImGui::GetIO().MousePos;
+            const bool hovered = ImGui::IsItemHovered(), curveActive = ImGui::IsItemActive();
             const bool selValid = m_key >= 0 && m_key < static_cast<int>(c.keys.size());
             auto slopeOf = [&](usize i, int side) {
                 const Keyframe& k = c.keys[i];
@@ -736,7 +735,7 @@ void AnimationPanel::draw(EditorShared& s, const FrameTime& time) {
                     if (std::fabs(c.keys[i].time - t) < 1e-4f) m_key = static_cast<int>(i);
                 m_dirty = true;
             }
-            if (active && m_curveDrag && m_key >= 0 && m_key < static_cast<int>(c.keys.size())) {
+            if (curveActive && m_curveDrag && m_key >= 0 && m_key < static_cast<int>(c.keys.size())) {
                 Keyframe& k = c.keys[static_cast<usize>(m_key)];
                 if (m_curveDrag == 1) {
                     k.value = view.valueAt(mouse.y);
@@ -756,7 +755,7 @@ void AnimationPanel::draw(EditorShared& s, const FrameTime& time) {
                 }
                 m_dirty = true;
             }
-            if (!active) m_curveDrag = 0;
+            if (!curveActive) m_curveDrag = 0;
             for (usize i = 0; i < c.keys.size(); ++i) {
                 const bool sel = static_cast<int>(i) == m_key;
                 cdl->AddCircleFilled(pt(c.keys[i].time, c.keys[i].value), sel ? 5.0f : 3.5f, sel ? palette::kAmber : palette::kText);

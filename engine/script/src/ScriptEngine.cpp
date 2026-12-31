@@ -852,9 +852,9 @@ std::vector<ScriptEngine::SyntaxError> ScriptEngine::lint(std::string_view code,
     luaL_getmetatable(L, "agr.Entity");
     lua_getfield(L, -1, "__index");
     lua_remove(L, -2);
-    auto entityMethod = [&](const std::string& m) {
+    auto entityMethod = [&](const std::string& method) {
         if (!lua_istable(L, -1)) return true;
-        lua_getfield(L, -1, m.c_str());
+        lua_getfield(L, -1, method.c_str());
         const bool ok = !lua_isnil(L, -1);
         lua_pop(L, 1);
         return ok;
@@ -877,9 +877,9 @@ std::vector<ScriptEngine::SyntaxError> ScriptEngine::lint(std::string_view code,
                     continue;
                 }
             } else if (op == OP_SELF && entityRegs.count(GETARG_B(i)) && TESTARG_k(i)) {
-                const std::string m = kString(p, GETARG_C(i));
-                if (!m.empty() && !entityMethod(m) && reported.insert("entity:" + m + "@" + std::to_string(line)).second)
-                    out.push_back({line, "'" + m + "' n'est pas une méthode d'entité"});
+                const std::string method = kString(p, GETARG_C(i));
+                if (!method.empty() && !entityMethod(method) && reported.insert("entity:" + method + "@" + std::to_string(line)).second)
+                    out.push_back({line, "'" + method + "' n'est pas une méthode d'entité"});
             }
             // Any other write to a register forgets what it held (good enough for straight code).
             if (op != OP_SETFIELD && op != OP_SETTABLE && op != OP_SETI && op != OP_SETTABUP && op != OP_SETUPVAL && op != OP_SETLIST &&
@@ -895,10 +895,10 @@ std::vector<ScriptEngine::SyntaxError> ScriptEngine::lint(std::string_view code,
     {
         const std::string text(code);
         static const std::regex decl(R"((?:\.|\b)signals\s*=\s*\{)");
-        std::smatch m;
-        if (std::regex_search(text, m, decl)) {
+        std::smatch match;
+        if (std::regex_search(text, match, decl)) {
             std::set<std::string> declared;
-            usize i = static_cast<usize>(m.position(0) + m.length(0));
+            usize i = static_cast<usize>(match.position(0) + match.length(0));
             int depth = 1;
             std::string word;
             for (; i < text.size() && depth > 0; ++i) {

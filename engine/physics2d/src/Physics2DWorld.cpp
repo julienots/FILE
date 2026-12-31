@@ -760,8 +760,8 @@ struct Physics2DWorld::Impl {
                         for (usize k = 0; k < poly.size(); ++k) pts[k] = toB2(rel.position + rotate(poly[k], rel.angle));
                         const b2Hull hull = b2ComputeHull(pts, static_cast<int>(poly.size()));
                         if (hull.count >= 3) {
-                            const b2Polygon poly = b2MakePolygon(&hull, 0.0f);
-                            b2CreatePolygonShape(body.id, &sd, &poly);
+                            const b2Polygon slope = b2MakePolygon(&hull, 0.0f);
+                            b2CreatePolygonShape(body.id, &sd, &slope);
                             ++body.shapes;
                         }
                         ++x;
@@ -1216,10 +1216,10 @@ std::vector<ecs::Entity> Physics2DWorld::overlap(const QueryShape2D& shape, Vec2
     } ctx{m.get(), includeTriggers, {}};
     const b2ShapeProxy proxy = queryProxy(shape, position, angle);
     b2World_OverlapShape(m->world, &proxy, queryFilter(layerMask), [](b2ShapeId id, void* c) {
-        auto* ctx = static_cast<Ctx*>(c);
-        if (!ctx->triggers && b2Shape_IsSensor(id)) return true;
-        const ecs::Entity e = ctx->self->entityOf(id);
-        if (!e.isNull()) ctx->out.push_back(e);
+        auto* context = static_cast<Ctx*>(c);
+        if (!context->triggers && b2Shape_IsSensor(id)) return true;
+        const ecs::Entity e = context->self->entityOf(id);
+        if (!e.isNull()) context->out.push_back(e);
         return true;
     }, &ctx);
     std::sort(ctx.out.begin(), ctx.out.end(), [](ecs::Entity a, ecs::Entity b) { return a.packed() < b.packed(); });
@@ -1240,13 +1240,13 @@ std::optional<RaycastHit2D> Physics2DWorld::castShape(const QueryShape2D& shape,
     const b2ShapeProxy proxy = queryProxy(shape, position, angle);
     b2World_CastShape(m->world, &proxy, toB2(direction / len * maxDistance), queryFilter(layerMask),
                       [](b2ShapeId id, b2Vec2 point, b2Vec2 normal, float fraction, void* c) -> float {
-                          auto* ctx = static_cast<Ctx*>(c);
+                          auto* context = static_cast<Ctx*>(c);
                           if (b2Shape_IsSensor(id) || fraction <= 0.0f) return -1.0f;  // triggers, initial overlaps
-                          if (fraction < ctx->fraction) {
-                              ctx->fraction = fraction;
-                              ctx->shape = id;
-                              ctx->point = point;
-                              ctx->normal = normal;
+                          if (fraction < context->fraction) {
+                              context->fraction = fraction;
+                              context->shape = id;
+                              context->point = point;
+                              context->normal = normal;
                           }
                           return fraction;
                       },

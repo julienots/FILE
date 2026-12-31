@@ -927,9 +927,9 @@ void Renderer::renderView(Scene& scene, const RenderView& rv, rhi::RenderTargetH
         uv = {0, 0, 1, 1};
         if (cols > 1 || rows > 1) {
             const i32 c = std::max(cols, 1), r = std::max(rows, 1), frames = c * r;
-            const i32 frame = std::min(static_cast<i32>(t * std::max(cycles, 0.0f) * static_cast<float>(frames)) % frames, frames - 1);
+            const i32 tileFrame = std::min(static_cast<i32>(t * std::max(cycles, 0.0f) * static_cast<float>(frames)) % frames, frames - 1);
             const float fw = 1.0f / static_cast<float>(c), fh = 1.0f / static_cast<float>(r);
-            const float u0 = static_cast<float>(frame % c) * fw, v0 = static_cast<float>(frame / c) * fh;  // row 0 = top of the image
+            const float u0 = static_cast<float>(tileFrame % c) * fw, v0 = static_cast<float>(tileFrame / c) * fh;  // row 0 = top of the image
             uv = {u0, v0, u0 + fw, v0 + fh};
         }
     };
@@ -1149,8 +1149,8 @@ void Renderer::renderView(Scene& scene, const RenderView& rv, rhi::RenderTargetH
                     if (len < 1e-6f) s = i > 0 ? side[i - 1] : Vec3{0.0f};
                     else s = s * (1.0f / len);
                     const float age = std::clamp((st.time - st.points[i].time) / life, 0.0f, 1.0f);
-                    const float width = t.width * (lut && lut->hasSize ? lut->sizeAt(age) : 1.0f - age);
-                    side[i] = len < 1e-6f ? s : s * (width * 0.5f);
+                    const float trailWidth = t.width * (lut && lut->hasSize ? lut->sizeAt(age) : 1.0f - age);
+                    side[i] = len < 1e-6f ? s : s * (trailWidth * 0.5f);
                 }
                 math::Aabb box;
                 for (const TrailPoint& p : st.points) box.expand(p.position);
@@ -1300,7 +1300,7 @@ void Renderer::renderView(Scene& scene, const RenderView& rv, rhi::RenderTargetH
                 std::sort(fogLights.begin(), fogLights.end(), [](const FogLight& a, const FogLight& b) { return a.dist < b.dist; });
                 if (fogLights.size() > 8) fogLights.resize(8);
             }
-            const Mat4 proj = rv.projectionMatrix(aspect, m_glClipSpace);
+            const Mat4 postProj = rv.projectionMatrix(aspect, m_glClipSpace);
             auto add = [&](PostPass::Kind kind, rhi::RenderTargetHandle src, rhi::RenderTargetHandle dst, Vec2 srcSize, Vec2 dstSize) {
                 PostUniforms u;
                 u.texel = Vec4(1.0f / srcSize.x, 1.0f / srcSize.y, 1.0f / dstSize.x, 1.0f / dstSize.y);
@@ -1308,8 +1308,8 @@ void Renderer::renderView(Scene& scene, const RenderView& rv, rhi::RenderTargetH
                 u.grade = Vec4(post.contrast, post.saturation, std::clamp(post.vignette, 0.0f, 1.0f), post.filmicToneMapping ? 1.0f : 0.0f);
                 u.filter = Vec4(post.colorFilter.x, post.colorFilter.y, post.colorFilter.z, postHdr ? 1.0f : 0.0f);
                 u.ao = Vec4(std::clamp(post.aoRadius, 0.05f, 5.0f), std::clamp(post.aoIntensity, 0.0f, 2.0f), ao ? 1.0f : 0.0f, m_glClipSpace ? 1.0f : 0.0f);
-                u.proj = proj;
-                u.invProj = math::inverse(proj);
+                u.proj = postProj;
+                u.invProj = math::inverse(postProj);
                 u.fog = Vec4(post.fogDensity, post.fogHeight, std::max(post.fogFalloff, 0.0f), std::max(post.fogSunScatter, 0.0f));
                 u.fogColor = Vec4(fogLinear, post.heightFog ? 1.0f : 0.0f);
                 u.shafts = Vec4(sunUv.x, sunUv.y, std::max(post.shaftIntensity, 0.0f), std::clamp(post.shaftDecay, 0.5f, 0.999f));

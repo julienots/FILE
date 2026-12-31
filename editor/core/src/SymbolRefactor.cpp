@@ -68,7 +68,7 @@ Result<SymbolRenamePlan> planSymbolRename(const fs::path& root, const std::strin
     plan.to = to;
     plan.kind = kind;
     std::error_code ec;
-    for (const fs::path dir : {root / "assets", root / "scenes"}) {
+    for (const fs::path& dir : {root / "assets", root / "scenes"}) {
         for (auto it = fs::recursive_directory_iterator(dir, ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
             if (!it->is_regular_file(ec)) continue;
             const std::string ext = it->path().extension().string();

@@ -176,11 +176,11 @@ Result<std::shared_ptr<const AnimationClip>> AnimationLibrary::modelClip(const s
                 for (u32 w = 0; w < ch.weightCount; ++w) {
                     AnimationTrack& tr = c->track(target, "MeshRenderer", w < 4 ? "morph" : "morph2", static_cast<i32>(w % 4));
                     for (usize k = 0; k < ch.times.size(); ++k) {
-                        Keyframe key;
-                        key.time = ch.times[k];
-                        key.value = ch.weights[k * ch.weightCount + w];
-                        key.interpolation = ch.step ? Interpolation::Constant : Interpolation::Linear;
-                        tr.curve.keys.push_back(key);
+                        Keyframe morphKey;
+                        morphKey.time = ch.times[k];
+                        morphKey.value = ch.weights[k * ch.weightCount + w];
+                        morphKey.interpolation = ch.step ? Interpolation::Constant : Interpolation::Linear;
+                        tr.curve.keys.push_back(morphKey);
                     }
                 }
                 continue;

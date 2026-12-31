@@ -124,7 +124,7 @@ std::vector<AnimatorState> statesFromJson(const json& arr) {
                 st.motions.push_back(std::move(bm));
             }
             if (st.blendParameterY.empty())
-                std::stable_sort(st.motions.begin(), st.motions.end(), [](const BlendMotion& a, const BlendMotion& b) { return a.threshold < b.threshold; });
+                std::stable_sort(st.motions.begin(), st.motions.end(), [](const BlendMotion& a, const BlendMotion& rhs) { return a.threshold < rhs.threshold; });
         }
         out.push_back(std::move(st));
     }
@@ -153,11 +153,11 @@ bool AnimatorLayer::masks(std::string_view path) const { return maskWeight(path)
 
 float AnimatorLayer::maskWeight(std::string_view path) const {
     if (mask.empty()) return 1.0f;
-    float weight = 0.0f;
+    float maskValue = 0.0f;
     usize bestLength = 0;
     bool found = false;
-    for (const std::string& entry : mask) {
-        std::string_view m = entry;
+    for (const std::string& maskEntry : mask) {
+        std::string_view m = maskEntry;
         float w = 1.0f;
         if (const usize colon = m.rfind(':'); colon != std::string_view::npos) {
             w = std::clamp(std::strtof(std::string(m.substr(colon + 1)).c_str(), nullptr), 0.0f, 1.0f);
@@ -165,12 +165,12 @@ float AnimatorLayer::maskWeight(std::string_view path) const {
         }
         const bool inside = m.empty() || path == m || (path.size() > m.size() && path.substr(0, m.size()) == m && path[m.size()] == '/');
         if (inside && (!found || m.size() >= bestLength)) {  // the most specific entry wins
-            weight = w;
+            maskValue = w;
             bestLength = m.size();
             found = true;
         }
     }
-    return weight;
+    return maskValue;
 }
 
 std::vector<std::string> AnimatorController::validate() const {

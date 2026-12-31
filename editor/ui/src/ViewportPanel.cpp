@@ -506,6 +506,14 @@ void ViewportPanel::drawColliders(EditorShared& s, ImVec2 origin, ImVec2 size, c
         const ImU32 col = c.isTrigger ? kTrigger : kSolid;
         const Vec3 o{c.offset.x, c.offset.y, 0.0f};
         switch (c.shape) {
+            case ColliderShape2D::Polygon:
+            case ColliderShape2D::Chain: {
+                const auto point = [&](usize i) { return o + Vec3{c.points[i].x, c.points[i].y, 0}; };
+                for (usize i = 1; i < c.points.size(); ++i) line(w.matrix, point(i - 1), point(i), col);
+                if (c.points.size() > 2 && (c.shape == ColliderShape2D::Polygon || c.loop))
+                    line(w.matrix, point(c.points.size() - 1), point(0), col);
+                break;
+            }
             case ColliderShape2D::Box: {
                 const float hx = c.size.x * 0.5f, hy = c.size.y * 0.5f;
                 loop(w.matrix, {o + Vec3{-hx, -hy, 0}, o + Vec3{hx, -hy, 0}, o + Vec3{hx, hy, 0}, o + Vec3{-hx, hy, 0}}, col);
@@ -544,6 +552,9 @@ void ViewportPanel::drawColliders(EditorShared& s, ImVec2 origin, ImVec2 size, c
         if (!visible(e)) return;
         const ImU32 col = c.isTrigger ? kTrigger : kSolid;
         switch (c.shape) {
+            case ColliderShape3D::Mesh:
+            case ColliderShape3D::Convex:
+                break;  // Mesh-based shapes have no primitive outline.
             case ColliderShape3D::Box: {
                 const Vec3 h = c.size * 0.5f;
                 Vec3 p[8];
@@ -746,10 +757,10 @@ bool ViewportPanel::handleUIEditing(EditorShared& s, ImVec2 origin, ImVec2 size,
             static const char* tips[] = {"Aligner à gauche", "Centrer horizontalement", "Aligner à droite", "Aligner en haut",
                                          "Centrer verticalement", "Aligner en bas", "Répartir horizontalement (3+)", "Répartir verticalement (3+)"};
             int clicked = -1;
-            for (int b = 0; b < 8; ++b) {
-                if (b) ImGui::SameLine(0, 2);
-                if (ImGui::SmallButton(buttons[b].first)) clicked = b;
-                if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tips[b]);
+            for (int button = 0; button < 8; ++button) {
+                if (button) ImGui::SameLine(0, 2);
+                if (ImGui::SmallButton(buttons[button].first)) clicked = button;
+                if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tips[button]);
             }
             if (clicked >= 0) {
                 std::vector<math::Vec4> rects;

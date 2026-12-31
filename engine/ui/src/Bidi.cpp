@@ -148,8 +148,9 @@ std::vector<u32> visualOrder(const std::vector<u32>& cps, bool rtl, std::vector<
         }
         usize j = i;
         while (j < n && type[j] == N) ++j;
-        const u8 before = i == 0 ? (rtl ? R : L) : dirAt(i - 1);
-        const u8 after = j == n ? (rtl ? R : L) : dirAt(j);
+        const u8 baseDir = rtl ? R : L;
+        const u8 before = i == 0 ? baseDir : dirAt(i - 1);
+        const u8 after = j == n ? baseDir : dirAt(j);
         u8 lv = p;
         if (before == after) lv = before == R ? 1 : (rtl ? 2 : 0);
         // Combining marks follow their letter.

@@ -19,9 +19,7 @@ std::optional<u32> PhysicsLayers::find(std::string_view name) const {
 }
 
 std::string PhysicsLayers::toJson() const {
-    json j;
-    j["layers"] = json::array();
-    for (const std::string& n : names) j["layers"].push_back(n);
+    const json j = {{"layers", names}};
     return j.dump(2);
 }
 

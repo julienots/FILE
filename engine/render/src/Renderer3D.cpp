@@ -518,7 +518,7 @@ void Renderer::collect3D(Scene& scene, const RenderView& rv, const Mat4& view, c
         if (m_spotShadowTarget) {
             const bool flipY = m_device.info().renderTargetsFlipY;
             // Tile t of the atlas: clip space -> its uv bounds (GL stores render targets bottom row first).
-            auto place = [&](u32 t, const Mat4& viewProj, Vec4& rect) {
+            auto place = [&](u32 t, const Mat4& shadowVP, Vec4& rect) {
                 const u32 col = t % 4, row = t / 4;
                 const float u0 = static_cast<float>(col) * 0.25f, v0 = flipY ? static_cast<float>(row) * 0.5f : 1.0f - static_cast<float>(row + 1) * 0.5f;
                 rect = Vec4(u0, v0, u0 + 0.25f, v0 + 0.5f);
@@ -527,23 +527,23 @@ void Renderer::collect3D(Scene& scene, const RenderView& rv, const Mat4& view, c
                 bias.c[1] = {0, flipY ? 0.25f : -0.25f, 0, 0};
                 bias.c[2] = {0, 0, m_glClipSpace ? 0.5f : 1.0f, 0};
                 bias.c[3] = {u0 + 0.125f, v0 + 0.25f, m_glClipSpace ? 0.5f : 0.0f, 1};
-                return bias * viewProj;
+                return bias * shadowVP;
             };
-            auto shadowFrame = [&](const Mat4& viewProj) {
+            auto shadowFrame = [&](const Mat4& shadowVP) {
                 FrameUniforms f = frame;
-                f.viewProj = viewProj;
+                f.viewProj = shadowVP;
                 return pushUniforms(&f, sizeof f);
             };
             for (u32 k = 0; k < spotCount; ++k) {
                 const LocalCaster& c = spots[k];
                 const Vec3 up = std::fabs(c.dir.y) > 0.99f ? Vec3{0, 0, 1} : Vec3{0, 1, 0};
-                const Mat4 viewProj = Mat4::perspective(std::min(2.0f * c.outer + 0.05f, math::radians(175.0f)), 1.0f,
+                const Mat4 shadowVP = Mat4::perspective(std::min(2.0f * c.outer + 0.05f, math::radians(175.0f)), 1.0f,
                                                         std::max(0.05f, c.range * 0.005f), c.range, range) *
                                       Mat4::lookAt(c.p, c.p + c.dir, up);
-                spotFrustum[k] = math::Frustum::fromMatrix(viewProj, range);
-                m_spotShadowMatrix[k] = place(k, viewProj, m_spotShadowRect[k]);
+                spotFrustum[k] = math::Frustum::fromMatrix(shadowVP, range);
+                m_spotShadowMatrix[k] = place(k, shadowVP, m_spotShadowRect[k]);
                 m_spotShadowEntities[k] = c.e;
-                m_spotFrameOffsets[k] = shadowFrame(viewProj);
+                m_spotFrameOffsets[k] = shadowFrame(shadowVP);
                 m_spotShadowCount = k + 1;
             }
             if (point) {
@@ -553,10 +553,10 @@ void Renderer::collect3D(Scene& scene, const RenderView& rv, const Mat4& view, c
                 static const Vec3 ups[6] = {{0, 1, 0}, {0, 1, 0}, {0, 0, 1}, {0, 0, 1}, {0, 1, 0}, {0, 1, 0}};
                 const Mat4 proj = Mat4::perspective(2.0f * std::atan(1.06f), 1.0f, std::max(0.05f, point->range * 0.005f), point->range, range);
                 for (u32 f = 0; f < 6; ++f) {
-                    const Mat4 viewProj = proj * Mat4::lookAt(point->p, point->p + dirs[f], ups[f]);
-                    pointFrustum[f] = math::Frustum::fromMatrix(viewProj, range);
-                    m_pointShadowMatrix[f] = place(2 + f, viewProj, m_pointShadowRect[f]);
-                    m_pointFrameOffsets[f] = shadowFrame(viewProj);
+                    const Mat4 shadowVP = proj * Mat4::lookAt(point->p, point->p + dirs[f], ups[f]);
+                    pointFrustum[f] = math::Frustum::fromMatrix(shadowVP, range);
+                    m_pointShadowMatrix[f] = place(2 + f, shadowVP, m_pointShadowRect[f]);
+                    m_pointFrameOffsets[f] = shadowFrame(shadowVP);
                 }
                 m_pointShadowEntity = point->e;
                 m_pointShadow = true;

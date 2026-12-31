@@ -446,7 +446,7 @@ float cascadeLit(int i, vec3 N, float NoL) {
     if (c.x <= rect.x || c.x >= rect.z || c.y <= rect.y || c.y >= rect.w || c.z >= 1.0) return 1.0;
     float depth = c.z - u_shadowParams.y;
     int radius = int(u_shadowParams2.y);
-    // PCF taps stay inside the cascade's tile.
+)" R"(    // PCF taps stay inside the cascade's tile.
     vec2 lo = rect.xy + vec2(u_shadowParams2.x * 0.5);
     vec2 hi = rect.zw - vec2(u_shadowParams2.x * 0.5);
     float lit = 0.0;

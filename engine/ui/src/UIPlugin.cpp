@@ -74,8 +74,8 @@ void UIPlugin::onUpdate(Engine& engine, const FrameTime& time) {
     m_ui->layout(scene, static_cast<u32>(pixels.x), static_cast<u32>(pixels.y));
 
     // Window coordinates -> UI pixels.
-    const math::Vec2 k{pixels.x / logical.x, pixels.y / logical.y};
-    auto toUI = [&](math::Vec2 p) { return math::Vec2{(p.x - origin.x) * k.x, (p.y - origin.y) * k.y}; };
+    const math::Vec2 pixelScale{pixels.x / logical.x, pixels.y / logical.y};
+    auto toUI = [&](math::Vec2 p) { return math::Vec2{(p.x - origin.x) * pixelScale.x, (p.y - origin.y) * pixelScale.y}; };
     auto inside = [&](math::Vec2 p) { return p.x >= 0.0f && p.y >= 0.0f && p.x < pixels.x && p.y < pixels.y; };
     std::vector<UIPointer> pointers;
     const Input& in = engine.input();

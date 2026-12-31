@@ -730,7 +730,6 @@ Edit drawComponentTools(EditorShared& s, const ComponentInfo& info, void* comp, 
             ImGui::TextDisabled("Fonctions : %s", callbacks.empty() ? "(aucune)" : callbacks.c_str());
 
             // ---- Signals (Godot's Node > Signals dock): this entity's signals -> another script's function.
-            Scene& scene = s.ctx.scene();
             std::vector<SignalConnection> conns = parseSignalConnections(sc.connections);
             ImGui::SeparatorText(si.signals.empty() ? "Signaux" : ("Signaux (" + std::to_string(si.signals.size()) + " déclarés)").c_str());
             int removeAt = -1;
