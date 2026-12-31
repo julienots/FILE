@@ -17,6 +17,7 @@
 #include "agr/editor/ApiReference.hpp"
 #include "agr/assets/ShaderGraph.hpp"
 #include "agr/editor/ui/EditorApp.hpp"
+#include "agr/editor/ui/BlenderImport.hpp"
 #include "agr/platform/SdlPlatform.hpp"
 #include "agr/animation/AnimationPlugin.hpp"
 #include "agr/audio/AudioPlugin.hpp"
@@ -38,6 +39,7 @@ namespace {
 ///   agr_editor --create-project DIR [--template showcase2d|showcase3d|empty2d|empty25d|empty3d|duel|rpg3d|platformer|rpg2d|towerdefense|cards|farm|idle|tycoon|survival|strategy|racing|arena|adventure25d|ombreval] [--name NAME]
 ///   agr_editor --project DIR --export desktop|windows|server|windows-server|android-apk|android-release-apk|android-aab --output DIR
 ///   agr_editor --project DIR --export patch --base OLD.agrpak --output PATCH.agrpak
+///   agr_editor --import-blend FILE.blend --output EXISTING_DIRECTORY
 ///   agr_editor --compile-shader-graph FILE.agrshadergraph   (writes the .agrshader next to it)
 ///   agr_editor --compress-textures FOLDER                   (images -> ETC2 KTX in place, as the Android export)
 ///   agr_editor --api-reference OUT.md                      (components and Lua API, from the engine)
@@ -55,11 +57,16 @@ namespace {
     namespace fs = std::filesystem;
     std::string create, tmplName = "showcase2d", name, projectDir, exportKind, output, basePack, indexFolder, installName, repository, apiOut, graphFile, description, author, compressFolder, packageName, includes, version = "1.0.0", depends, device;
     bool deploy = false, listDevices = false, listPresets = false;
-    std::string presetName;
+    std::string presetName, blendFile;
+    bool importBlender = false;
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
         auto next = [&]() -> std::string { return i + 1 < argc ? argv[++i] : std::string(); };
         if (a == "--create-project") create = next();
+        else if (a == "--import-blend") {
+            importBlender = true;
+            blendFile = next();
+        }
         else if (a == "--template") tmplName = next();
         else if (a == "--name") name = next();
         else if (a == "--project") projectDir = next();
@@ -84,8 +91,21 @@ namespace {
         else if (a == "--version") version = next();
         else if (a == "--depends") depends = next();
     }
-    if (create.empty() && exportKind.empty() && indexFolder.empty() && installName.empty() && packageName.empty() && apiOut.empty() && graphFile.empty() && compressFolder.empty() && !listDevices && presetName.empty() && !listPresets) return -1;
+    if (!importBlender && create.empty() && exportKind.empty() && indexFolder.empty() && installName.empty() && packageName.empty() && apiOut.empty() && graphFile.empty() && compressFolder.empty() && !listDevices && presetName.empty() && !listPresets) return -1;
     Log::addSink(std::make_shared<ConsoleSink>());
+    if (importBlender) {
+        if (blendFile.empty() || output.empty()) {
+            AGR_LOG_ERROR("Editor", "Usage: agr_editor --import-blend FILE.blend --output EXISTING_DIRECTORY");
+            return 1;
+        }
+        auto result = importBlend(blendFile, output);
+        if (!result) {
+            AGR_LOG_ERROR("Editor", "{}", result.error().message);
+            return 1;
+        }
+        AGR_LOG_INFO("Editor", "Blender: {}", result.value().string());
+        return 0;
+    }
     if (!compressFolder.empty()) {
         u64 saved = 0;
         const u32 n = compressTexturesInFolder(compressFolder, "fonts/**", &saved);

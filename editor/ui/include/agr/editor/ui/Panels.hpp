@@ -338,6 +338,11 @@ private:
     float m_atlasPpu = 100.0f;
     bool m_atlasPixelArt = false;
     float m_tileSize = 84.0f;
+    struct BlendJob {
+        std::filesystem::path source, destination;
+    };
+    std::deque<BlendJob> m_blendQueue;
+    std::future<Result<std::filesystem::path>> m_blend;
     std::mutex m_importMutex;
     std::vector<std::string> m_importQueue;  // filled by the native file dialog callback
 };

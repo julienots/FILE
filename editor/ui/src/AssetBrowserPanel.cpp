@@ -1,5 +1,7 @@
 #include <algorithm>
 #include <cctype>
+#include <chrono>
+#include "agr/editor/ui/BlenderImport.hpp"
 #include <filesystem>
 
 #include <SDL3/SDL.h>
@@ -69,6 +71,10 @@ void AssetBrowserPanel::importFiles(EditorShared& s, const std::vector<std::stri
     for (const std::string& p : paths) {
         const fs::path src(p);
         if (!fs::is_regular_file(src, ec)) continue;
+        if (lower(src.extension().string()) == ".blend") {
+            m_blendQueue.push_back({src, dest});
+            continue;
+        }
         fs::path target = dest / src.filename();
         if (fs::exists(target, ec)) target = dest / (src.stem().string() + " (import)" + src.extension().string());
         fs::copy_file(src, target, fs::copy_options::skip_existing, ec);
@@ -142,6 +148,17 @@ void AssetBrowserPanel::drawFolderTree(EditorShared& s, const std::string& folde
 }
 
 void AssetBrowserPanel::draw(EditorShared& s) {
+    // Keep conversion off the render thread, at most one Blender instance at a time.
+    if (m_blend.valid() && m_blend.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+        auto result = m_blend.get();
+        if (result) s.notify("Import Blender terminé : " + result.value().filename().string());
+        else s.notify(result.error().message);
+    }
+    if (!m_blend.valid() && !m_blendQueue.empty()) {
+        const auto job = m_blendQueue.front();
+        m_blendQueue.pop_front();
+        m_blend = std::async(std::launch::async, [job] { return importBlend(job.source, job.destination); });
+    }
     if (!ImGui::Begin("Assets")) {
         ImGui::End();
         return;
@@ -154,6 +171,7 @@ void AssetBrowserPanel::draw(EditorShared& s) {
     std::error_code ec;
     if (!fs::is_directory(absoluteAsset(s, s.assetFolder), ec)) s.assetFolder.clear();
 
+    if (m_blend.valid()) ImGui::TextDisabled("Conversion Blender en cours…");
     // ---- toolbar
     ImGui::BeginDisabled(!kDesktopFileAccess);
     const bool importClicked = ImGui::Button("Importer...");
@@ -167,7 +185,7 @@ void AssetBrowserPanel::draw(EditorShared& s) {
         };
         static Ctx ctx;
         ctx = {&s, this};
-        static const SDL_DialogFileFilter filters[] = {{"Images et modèles 3D", "png;jpg;jpeg;tga;bmp;psd;gif;hdr;gltf;glb;bin;obj;mtl;fbx"},
+        static const SDL_DialogFileFilter filters[] = {{"Images et modèles 3D", "png;jpg;jpeg;tga;bmp;psd;gif;hdr;gltf;glb;bin;obj;mtl;fbx;blend"},
                                                        {"Tous les fichiers", "*"}};
         // SDL may call back from another thread: queue the paths for the main thread.
         SDL_ShowOpenFileDialog(

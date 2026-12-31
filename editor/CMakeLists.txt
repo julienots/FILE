@@ -55,6 +55,7 @@ add_library(agr_editor_ui STATIC
     ui/src/InspectorPanel.cpp
     ui/src/ViewportPanel.cpp
     ui/src/AssetBrowserPanel.cpp
+    ui/src/BlenderImport.cpp
     ui/src/MaterialPreview.cpp
     ui/src/ConsolePanel.cpp
     ui/src/MixerPanel.cpp
@@ -109,6 +110,15 @@ endif()
 
 # End-to-end editor tests (need a display; CI runs them under xvfb-run).
 if(AGR_BUILD_TESTS)
+    if(NOT CMAKE_CROSSCOMPILING)
+        find_program(AGR_TEST_BLENDER blender)
+        if(AGR_TEST_BLENDER)
+            add_test(NAME agr_import_blender
+                     COMMAND ${CMAKE_COMMAND} -DEDITOR=$<TARGET_FILE:agr_editor> -DBLENDER=${AGR_TEST_BLENDER}
+                             -DOUT=${CMAKE_BINARY_DIR}/blender_test -P ${PROJECT_SOURCE_DIR}/cmake/BlenderImportTest.cmake)
+            set_tests_properties(agr_import_blender PROPERTIES TIMEOUT 120)
+        endif()
+    endif()
     # Command-line export of a template project, then the exported game runs in the player.
     set(_export ${CMAKE_BINARY_DIR}/player_test)
     add_test(NAME agr_export_desktop

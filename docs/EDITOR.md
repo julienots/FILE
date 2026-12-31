@@ -143,7 +143,7 @@ agr_editor (app)  ──►  agr_editor_ui   Dear ImGui (docking) + ImGuizmo, re
 - Shaders en GLSL ou en **graphe de nœuds** ([SHADERS.md](SHADERS.md#graphe-de-shader-sans-code)) ; la logique
   visuelle, les effets de particules et les feuilles de sprites ont leurs éditeurs dédiés.
 - Pas de mode « 2.5D » dédié dans la vue : un projet 2.5D utilise la vue 3D.
-- Importeurs : images (PNG, JPEG, TGA, BMP, PSD, GIF, HDR) et modèles (glTF / GLB, OBJ, FBX) ; les
+- Importeurs : images (PNG, JPEG, TGA, BMP, PSD, GIF, HDR) et modèles (glTF / GLB, OBJ, FBX et [Blender sur ordinateur](3D.md#importer-des-modèles)) ; les
   feuilles de sprites et les matériaux sont créés dans l'éditeur ou écrits à la main. Les modifications de
   **matériaux** sont dans l'historique Ctrl+Z (avec la scène, dans l'ordre ; le fichier est remis à
   son état précédent) ; celles de clips d'animation et de machines à états sont enregistrées dans leur
