@@ -1,3 +1,4 @@
+cmake_minimum_required(VERSION 3.24)
 # Optional end-to-end import using Blender's default cube, including a name collision.
 string(RANDOM LENGTH 12 suffix)
 set(work "${OUT}/${suffix}")
@@ -10,8 +11,8 @@ file(WRITE "${stem}.glb" "original")
 execute_process(COMMAND "${CMAKE_COMMAND}" -E env "AGR_BLENDER=${BLENDER}" "${EDITOR}"
     --import-blend "${stem}.blend" --output "${work}" COMMAND_ERROR_IS_FATAL ANY)
 file(READ "${stem}.glb" original)
-file(READ "${stem}_2.glb" magic LIMIT 4)
-if(NOT original STREQUAL "original" OR NOT magic STREQUAL "glTF")
+file(READ "${stem}_2.glb" magic LIMIT 4 HEX)
+if(NOT "${original}" STREQUAL "original" OR NOT "${magic}" STREQUAL "676c5446")
     message(FATAL_ERROR "Existing asset changed or missing GLB header")
 endif()
 file(REMOVE_RECURSE "${work}")

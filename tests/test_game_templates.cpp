@@ -1868,7 +1868,7 @@ TEST_CASE("rewind: a thrown ball goes back in time, then flies on with its veloc
     fs::create_directories(script.parent_path());
     std::ofstream(script) << "local T = {}\nfunction T:onUpdate(dt) TICKS = (TICKS or 0) + 1 end\nreturn T\n";
     reg.emplace<ScriptComponent>(ball).script = "assets://scripts/ticker.lua";
-    const auto ghost = s.createEntity("Ghost");
+    REQUIRE(!s.createEntity("Ghost").isNull());
     s.updateTransforms();
     h.seconds(0.5);
     const math::Vec3 half = h.position("Ball");
