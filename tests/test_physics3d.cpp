@@ -1,6 +1,9 @@
 #include <doctest/doctest.h>
 
+#include <atomic>
+#include <chrono>
 #include <cmath>
+#include <thread>
 #include <cstring>
 
 #include "agr/core/JobSystem.hpp"
@@ -43,6 +46,29 @@ struct World3D {
 }  // namespace
 
 TEST_SUITE("physics3d") {
+
+TEST_CASE("drain queued Jolt references before detaching the shared worker pool") {
+    // Jolt's barrier can execute the step on the caller while AGR still has
+    // callbacks holding references to those same jobs. Keep its only worker busy.
+    std::atomic<bool> entered{false}, release{false};
+    JobSystem jobs(1);
+    jobs.submit([&] {
+        entered.store(true);
+        const auto limit = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+        while (!release.load() && std::chrono::steady_clock::now() < limit)
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    });
+    const auto limit = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+    while (!entered.load() && std::chrono::steady_clock::now() < limit) std::this_thread::yield();
+    REQUIRE(entered.load());
+    World3D w;
+    w.physics.setJobSystem(&jobs);
+    const auto e = w.box("Moving", {0, 3, 0}, {1, 1, 1}, BodyType3D::Dynamic);
+    w.physics.step(w.scene, 1.0f / 60.0f);
+    w.physics.setJobSystem(nullptr);
+    release.store(true);
+    CHECK(w.position(e).y < 3.0f);
+}
 
 TEST_CASE("simulation on the JobSystem matches the single-threaded one exactly (positions and events)") {
     auto build = [](World3D& w) {

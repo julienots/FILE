@@ -198,6 +198,10 @@ public:
     explicit AgrJoltJobSystem(agr::JobSystem& jobs) : JobSystemWithBarrier(JPH::cMaxPhysicsBarriers), m_jobs(jobs) {
         m_pool.Init(JPH::cMaxPhysicsJobs, JPH::cMaxPhysicsJobs);
     }
+    // A barrier may have finished the actual simulation on the calling thread.
+    // The AGR queue still owns job references until each wrapper has released its
+    // slot. Drain just this world's wrappers before freeing their Jolt allocator.
+    void drain() { m_jobs.wait(m_queued); }
     int GetMaxConcurrency() const override { return static_cast<int>(m_jobs.workerCount()) + 1; }
     JobHandle CreateJob(const char* name, JPH::ColorArg color, const JobFunction& fn, JPH::uint32 numDependencies) override {
         JPH::uint32 index;
@@ -218,7 +222,7 @@ protected:
         m_jobs.submit([job] {
             job->Execute();  // no-op when a barrier wait already ran it
             job->Release();
-        });
+        }, &m_queued);
     }
     void QueueJobs(Job** jobs, JPH::uint count) override {
         for (JPH::uint i = 0; i < count; ++i) QueueJob(jobs[i]);
@@ -228,6 +232,7 @@ protected:
 private:
     using Pool = JPH::FixedSizeFreeList<Job>;
     agr::JobSystem& m_jobs;
+    agr::JobCounter m_queued;
     Pool m_pool;
 };
 
@@ -355,6 +360,7 @@ struct Physics3DWorld::Impl {
     std::vector<JointBreak3DEvent> breaks;
     std::unique_ptr<JPH::TempAllocatorImpl> temp;
     std::unique_ptr<JPH::JobSystem> jobs;
+    AgrJoltJobSystem* sharedJobs = nullptr;  // non-owning, points into jobs in parallel mode
     std::unique_ptr<JPH::PhysicsSystem> system;
     Listener listener{layers};
     u64 sceneGeneration = 0;
@@ -367,8 +373,15 @@ struct Physics3DWorld::Impl {
     Physics3DStats stats;
 
     void setJobSystem(JobSystem* js) {
-        if (js && js->workerCount() > 0) jobs = std::make_unique<AgrJoltJobSystem>(*js);
-        else jobs = std::make_unique<JPH::JobSystemSingleThreaded>(JPH::cMaxPhysicsJobs);
+        if (sharedJobs) sharedJobs->drain();
+        if (js && js->workerCount() > 0) {
+            auto pool = std::make_unique<AgrJoltJobSystem>(*js);
+            sharedJobs = pool.get();
+            jobs = std::move(pool);
+        } else {
+            jobs = std::make_unique<JPH::JobSystemSingleThreaded>(JPH::cMaxPhysicsJobs);
+            sharedJobs = nullptr;
+        }
     }
 
     Impl() {
@@ -378,6 +391,7 @@ struct Physics3DWorld::Impl {
         createSystem();
     }
     ~Impl() {
+        if (sharedJobs) sharedJobs->drain();
         destroyAll();
         system.reset();
         jobs.reset();
