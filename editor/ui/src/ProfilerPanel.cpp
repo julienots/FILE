@@ -9,6 +9,7 @@
 #include <imgui.h>
 #include <misc/cpp/imgui_stdlib.h>
 
+#include "RemoteInspector.hpp"
 #include "agr/core/Profiler.hpp"
 #include "agr/editor/ui/Panels.hpp"
 #include "agr/editor/ui/Theme.hpp"
@@ -16,6 +17,8 @@
 namespace agr::editor {
 
 void ProfilerPanel::draw(EditorShared& s) {
+    static RemoteInspector remote;
+    remote.poll();
     Profiler& prof = Profiler::instance();
     if (!m_paused) {
         m_rows = prof.snapshot();
@@ -27,6 +30,7 @@ void ProfilerPanel::draw(EditorShared& s) {
         ImGui::End();
         return;
     }
+    if (remote.draw()) { ImGui::End(); return; }
     bool enabled = prof.enabled();
     if (ImGui::Checkbox("Mesurer", &enabled)) prof.setEnabled(enabled);
     ImGui::SameLine();

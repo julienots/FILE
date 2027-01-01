@@ -14,6 +14,7 @@ if(TARGET SDL3::SDL3-static)
 else()
     target_link_libraries(agr_player PRIVATE SDL3::SDL3)
 endif()
+target_link_libraries(agr_player PRIVATE agr::net nlohmann_json::nlohmann_json)
 set_target_properties(agr_player PROPERTIES FOLDER "Apps")
 if(WIN32)
     # A game window without a console (SDL_main provides WinMain).

@@ -5,6 +5,7 @@
 //           DIR defaults to the "game" folder next to the executable.
 // Android:  built as libmain.so, started by the activity (SDL); the game data is in the
 //           APK's assets/game folder.
+#include "RemoteSession.hpp"
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
@@ -48,6 +49,7 @@ using namespace agr;
 struct Options {
     std::string gameDir;
     std::string screenshot;
+    std::string inspectTicket;
     bool autotest = false;
     u64 screenshotFrame = 60;  ///< Frame at which --screenshot is taken.
 };
@@ -57,6 +59,11 @@ public:
     PlayerApp(GameManifest manifest, Options options) : m_manifest(std::move(manifest)), m_options(std::move(options)) {}
 
     Status onStart(Engine& engine) override {
+        if (!m_options.inspectTicket.empty()) {
+            auto* plugin = engine.service<ScriptPlugin>();
+            if (!plugin || !m_remote.start(plugin->scripts(), m_options.inspectTicket))
+                AGR_LOG_ERROR("Player", "Remote inspector unavailable. Check port 47683 and the session code (16-96 characters).");
+        }
         if (!m_manifest.splashImage.empty() && m_manifest.splashSeconds > 0.0f) {
             showSplash(engine);  // the startup scene follows in onUpdate
             return {};
@@ -104,7 +111,10 @@ public:
         return {};
     }
 
+    void onShutdown(Engine&) override { m_remote.stop(); }
+
     void onUpdate(Engine& engine, const FrameTime& time) override {
+        m_remote.update();
         // Screenshot from frame 60, once models and the sky image have loaded (frame 600 at most).
         if (!m_options.screenshot.empty() && !m_screenshotTaken && time.frameIndex >= m_screenshotFrame)
             if (auto* rp = engine.service<RenderPlugin>()) {
@@ -157,6 +167,7 @@ private:
         AGR_LOG_INFO("Autotest", "{}", m_failures == 0 ? "PLAYER AUTOTEST PASSED" : "PLAYER AUTOTEST FAILED");
     }
 
+    RemoteSession m_remote;
     GameManifest m_manifest;
     Options m_options;
     SubscriptionId m_back{};
@@ -233,6 +244,7 @@ int main(int argc, char** argv) {
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
         if (a == "--game" && i + 1 < argc) options.gameDir = argv[++i];
+        else if (a == "--inspect" && i + 1 < argc) options.inspectTicket = argv[++i];
         else if (a == "--vulkan") config.window.graphics = GraphicsApi::Vulkan;
         else if (a == "--opengl") config.window.graphics = GraphicsApi::OpenGL;
         else if (a == "--gles") config.window.graphics = GraphicsApi::OpenGLES;
@@ -289,7 +301,7 @@ int main(int argc, char** argv) {
 
     Engine engine(config);
     if (!server) engine.plugins().addStatic(std::make_unique<RenderPlugin>());
-    engine.plugins().addStatic(std::make_unique<TwoDPlugin>());
+    if (!server) engine.plugins().addStatic(std::make_unique<TwoDPlugin>());
     engine.plugins().addStatic(std::make_unique<UIPlugin>());
     engine.plugins().addStatic(std::make_unique<ScriptPlugin>());
     engine.plugins().addStatic(std::make_unique<AnimationPlugin>());
