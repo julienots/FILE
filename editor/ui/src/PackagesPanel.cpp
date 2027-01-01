@@ -341,8 +341,18 @@ void PackagesPanel::drawOnline(EditorShared& s) {
                        "(GitHub Pages, serveur web, dossier file://). Les téléchargements sont vérifiés (taille, SHA-256) ; "
                        "les dépendances s'installent d'abord.");
     const bool fetchingNow = m_indexJob.valid();
-    ImGui::BeginDisabled(fetchingNow || s.resourcesDir.empty());
-    if (ImGui::Button("Bibliothèque officielle")) {
+    ImGui::BeginDisabled(fetchingNow);
+    if (ImGui::Button("Catalogue public AGR")) {
+        m_onlineUrl = "agr://official";
+        m_onlineError.clear();
+        m_online.reset();
+        m_indexJob = std::async(std::launch::async, [] { return fetchRepositoryIndex("agr://official"); });
+    }
+    ImGui::EndDisabled();
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Ressources officielles du dépôt public GitHub, téléchargées à la demande");
+    ImGui::SameLine();
+    ImGui::BeginDisabled(m_indexJob.valid() || s.resourcesDir.empty());
+    if (ImGui::Button("Bibliothèque hors ligne")) {
         m_onlineUrl = "file://" + std::filesystem::absolute(s.resourcesDir + "/packages").generic_string() + "/";
         m_onlineError.clear();
         m_indexJob = std::async(std::launch::async, [url = m_onlineUrl] { return fetchRepositoryIndex(url); });
@@ -351,7 +361,6 @@ void PackagesPanel::drawOnline(EditorShared& s) {
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
         ImGui::SetTooltip("Paquets livrés avec l'éditeur : contrôleurs FPS et plateforme, caméra, cycle jour / nuit,\n"
                           "dialogues, inventaire, machine à états, points de vie, shaders en graphe");
-    ImGui::SameLine();
     ImGui::SetNextItemWidth(-140);
     ImGui::InputTextWithHint("##url", "https://exemple.github.io/paquets/", &m_onlineUrl);
     ImGui::SameLine();

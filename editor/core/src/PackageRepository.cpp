@@ -117,7 +117,10 @@ Result<OnlineIndex> writeRepositoryIndex(const fs::path& folder, const std::stri
 }
 
 Result<OnlineIndex> fetchRepositoryIndex(const std::string& url) {
-    std::string indexUrl = url;
+    // Pin the curated public catalog and its packages to the same revision.
+    std::string indexUrl = url == "agr://official"
+        ? "https://raw.githubusercontent.com/julienots/FILE/016f87389c05950017a30903c209d70398364cd1/editor/resources/packages/"
+        : url;
     if (!indexUrl.ends_with(".json")) indexUrl += indexUrl.ends_with("/") ? "index.json" : "/index.json";
     auto text = fetch(indexUrl);
     if (!text) return text.error();

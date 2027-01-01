@@ -27,7 +27,14 @@ Code : `editor/core/include/agr/editor/Package.hpp`. Tests : suite `packages` de
 
 ## Bibliothèque officielle
 
-*En ligne › Bibliothèque officielle* : paquets livrés avec l'éditeur (sources dans `packages/`,
+Cliquez sur **En ligne › Catalogue public AGR** pour charger les paquets du [dépôt public](https://github.com/julienots/FILE/tree/016f87389c05950017a30903c209d70398364cd1/editor/resources/packages).
+La source `agr://official` cible cette révision précise. Les téléchargements sont vérifiés avec la taille et la somme SHA-256 de l’index. Pour installer un paquet dans un projet en ligne de commande, utilisez
+
+```sh
+agr_editor --project MonJeu --install-package inventory --repository agr://official
+```
+
+Le bouton **Bibliothèque hors ligne** utilise les paquets livrés avec l'éditeur (sources dans `packages/`,
 construits par `tools/build_official_packages.sh`), installés dans `assets/kits/...` :
 
 | Paquet | Contenu |
@@ -97,5 +104,5 @@ dans `project.agrproject`, champ `plugins`).
 
 ## Limites actuelles
 
-- Pas de signature des paquets par leur auteur (l'intégrité est vérifiée par rapport à l'index, pas l'identité de l'auteur) ; pas encore de dépôt public officiel.
+- Pas de signature des paquets par leur auteur (l'intégrité est vérifiée par rapport à l'index, pas l'identité de l'auteur).
 - L'éditeur Android ne charge pas de plugins natifs (les bibliothèques d'un APK sont figées à la signature).
