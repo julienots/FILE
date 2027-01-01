@@ -1370,6 +1370,13 @@ TEST_CASE("Android editor APK" * doctest::skip(std::getenv("AGR_EDITOR_APK") == 
     fs::copy_file(resources / "templates" / "assets" / "textures" / "agr_mark.png", assets / "icon.png");  // launcher icon
     project.settings().name = "AGR ENGINE Editor";
     project.settings().exportSettings.packageId = "com.superessence.agrengine.editor";
+    // The test build has its own signing key. Keep the existing editor and its
+    // private project directory intact when installing the 90% preview.
+    if (std::getenv("AGR_EDITOR_PREVIEW_90")) {
+        project.settings().name = "AGR ENGINE Editor 90";
+        project.settings().exportSettings.packageId = "com.superessence.agrengine.editor.preview90";
+        project.settings().exportSettings.version = "1.0.0-preview90";
+    }
     project.settings().exportSettings.network = true;
     project.settings().exportSettings.backQuits = false;
     const AndroidToolchain tools = findAndroidToolchain(".");

@@ -1,0 +1,66 @@
+name: AGR Engine Android Editor
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/android-editor.yml
+
+permissions:
+  contents: read
+
+jobs:
+  editor:
+    name: Android editor 90 (arm64-v8a)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      AGR_EDITOR_PREVIEW_90: "1"
+      CMAKE_BUILD_PARALLEL_LEVEL: "4"
+      APK: dist/AGR-ENGINE-Editor-90.apk
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.14.3"
+      - name: Install host and Android build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev \
+            libxss-dev libxfixes-dev libxtst-dev libgl-dev libegl-dev libgles-dev
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.1" "ndk;28.2.13676358"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
+      - name: Configure the host packager
+        run: |
+          cmake --preset debug -DCMAKE_CXX_FLAGS_DEBUG=-g0 -DCMAKE_C_FLAGS_DEBUG=-g0 \
+            -DAGR_BUILD_BENCHMARKS=OFF -DAGR_BUILD_SANDBOX=OFF -DAGR_ENABLE_VULKAN=OFF
+      - name: Compile the native editor and package the APK
+        run: tools/build_android_editor.sh "$APK"
+      - name: Check signature, alignment, package and editor resources
+        run: |
+          tools="$ANDROID_HOME/build-tools/35.0.1"
+          "$tools/apksigner" verify --verbose --print-certs "$APK"
+          "$tools/zipalign" -c -P 16 4 "$APK"
+          "$tools/aapt" dump badging "$APK" > "$RUNNER_TEMP/editor-manifest.txt"
+          grep -F "package: name='com.superessence.agrengine.editor.preview90'" "$RUNNER_TEMP/editor-manifest.txt"
+          unzip -tq "$APK"
+          unzip -Z1 "$APK" > "$RUNNER_TEMP/editor-files.txt"
+          for file in lib/arm64-v8a/libmain.so lib/arm64-v8a/libSDL3.so \
+              assets/game/assets/editor_resources/files.txt \
+              assets/game/assets/editor_resources/agr_sequence.lua \
+              assets/game/assets/editor_resources/docs/PRODUCTION.md; do
+            grep -Fx "$file" "$RUNNER_TEMP/editor-files.txt"
+          done
+          sha256sum "$APK" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AGR-ENGINE-Editor-90-arm64
+          path: dist/AGR-ENGINE-Editor-90.apk
+          if-no-files-found: error
+          compression-level: 0
