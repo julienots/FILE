@@ -2,7 +2,7 @@
 
 Produite par `agr_editor --api-reference docs/API.md` à partir du moteur lui-même : la liste est toujours celle du code. Guides : [SCRIPTING.md](SCRIPTING.md), [ARCHITECTURE.md](ARCHITECTURE.md).
 
-## Composants (85, 817 champs)
+## Composants (85, 821 champs)
 
 **2D** : [Bone2D](#Bone2D), [ChainIK2D](#ChainIK2D), [Light2D](#Light2D), [LightOccluder2D](#LightOccluder2D), [Line2D](#Line2D), [Parallax](#Parallax), [ParticleEmitter2D](#ParticleEmitter2D), [Polygon2D](#Polygon2D), [Skeleton2D](#Skeleton2D), [Skin2D](#Skin2D), [SpriteAnimator](#SpriteAnimator), [Tilemap](#Tilemap), [TwoBoneIK2D](#TwoBoneIK2D)
 
@@ -1129,6 +1129,10 @@ Image effects: bloom, anti-aliasing (FXAA), tone mapping, color grading, vignett
 | `saturation` | float | plage 0 .. 3 |
 | `colorFilter` | color |  |
 | `vignette` | float | plage 0 .. 1 |
+| `screenSpaceGI` | bool | Screen-space diffuse color bounce (atmosphere profiles) |
+| `giRadius` | float | plage 0.05 .. 50 |
+| `giIntensity` | float | plage 0 .. 4 |
+| `volumetricShadows` | bool | Sun shadows in height fog from screen depth |
 | `ambientOcclusion` | bool | Contact shadows in corners and under objects (SSAO, half resolution; MSAA off, FXAA instead) |
 | `aoRadius` | float | plage 0.05 .. 5 |
 | `aoIntensity` | float | plage 0 .. 2 |

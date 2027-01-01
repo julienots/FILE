@@ -126,6 +126,10 @@ struct PostProcessComponent {
     /// Screen-space ambient occlusion: contact shadows in corners, creases and under objects
     /// (half resolution; turns MSAA off for this camera, FXAA smooths the edges instead).
     bool ambientOcclusion = false;
+    bool screenSpaceGI = false;  ///< Single diffuse bounce from visible surfaces.
+    float giRadius = 2.0f;       ///< World units.
+    float giIntensity = 1.0f;
+    bool volumetricShadows = false;  ///< Ray-march the height fog toward the directional light.
     float aoRadius = 0.5f;          ///< World units around each point.
     float aoIntensity = 1.0f;       ///< 0..2.
     /// Height fog: denser near `fogHeight`, thinning upward (valleys, mornings, swamps), lit by

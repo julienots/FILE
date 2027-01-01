@@ -430,7 +430,9 @@ layout(std140) uniform PostData {
     vec4 u_taa;        // weight of the new frame, 1 = history valid, -, -
     vec4 u_fogLightPos[8];    // lights in the fog: position, range
     vec4 u_fogLightColor[8];  // linear color * intensity
-    vec4 u_fogLightInfo;      // count, scatter
+    vec4 u_fogLightInfo;      // count, scatter, GI radius, GI intensity
+    mat4 u_currentViewProj;
+    vec4 u_volume;            // x: volumetric shadows
 };
 )";
 
@@ -855,6 +857,58 @@ vec3 worldAt(vec2 uv, float d) {
     vec4 p = u_invViewProj * vec4(ndc, z, 1.0);
     return p.xyz / p.w;
 }
+// A short secondary ray from a fog sample toward the sun. Only the part
+// of the shadow caster visible in this camera's depth buffer is available.
+float fogVisibility(vec3 p, vec3 light, float reach) {
+    for (int j = 1; j <= 8; ++j) {
+        vec3 q = p + light * (reach * float(j*j) / 64.0);
+        vec4 clip = u_currentViewProj * vec4(q, 1.0);
+        if (clip.w <= 0.0) break;
+        vec2 st = clip.xy / clip.w * 0.5 + 0.5;
+        if (u_ao.w < 0.5) st.y = 1.0 - st.y;
+        if (any(lessThan(st,vec2(0.0))) || any(greaterThan(st,vec2(1.0)))) break;
+        float z = texture(u_depth, st).r;
+        if (isSky(z)) continue;
+        float gap = length(q-u_camera.xyz) - distance(worldAt(st,z),u_camera.xyz);
+        if (gap > 0.025 && gap < 0.4 + reach*float(j)/28.0) return 0.0;
+    }
+    return 1.0;
+}
+float volumeSun(vec3 ray, float dist, float falloff) {
+    float sum = 0.0, weight = 0.0;
+    float reach = clamp(dist, 2.0, 25.0);
+    float path = min(dist, 8.0 / max(u_fog.x,0.001));
+    for (int i=0; i<12; ++i) {
+        float t = (float(i)+0.5)*path/12.0;
+        vec3 p = u_camera.xyz + ray*t;
+        float w = exp(clamp(-falloff*(p.y-u_fog.y)-t*u_fog.x,-18.0,8.0));
+        sum += w * fogVisibility(p, u_sunDir.xyz, reach);
+        weight += w;
+    }
+    return sum / max(weight,1e-7);
+}
+// Integrate visible diffuse radiance over a spiral of nearby surfaces.
+// The receiver normal and solid-angle falloff suppress coplanar bleeding.
+vec3 diffuseBounce(vec2 uv, vec3 p, vec3 n, float radius) {
+    vec3 light = vec3(0.0);
+    float w = max((u_currentViewProj * vec4(p,1.0)).w,0.001);
+    vec2 scale = 0.5 * abs(vec2(u_proj[0][0],u_proj[1][1])) * radius / w;
+    for (int i=0; i<20; ++i) {
+        float a = float(i) * 2.399963;
+        vec2 st = uv + scale * vec2(cos(a),sin(a)) * ((float(i)+0.5)/20.0);
+        if (any(lessThan(st,vec2(0.0))) || any(greaterThan(st,vec2(1.0)))) continue;
+        float z = texture(u_depth,st).r;
+        if (isSky(z)) continue;
+        vec3 delta = worldAt(st,z)-p;
+        float r = length(delta);
+        float cosine = dot(n,delta)/max(r,0.001);
+        if (cosine <= 0.03 || r >= radius) continue;
+        vec3 mid = worldAt((uv+st)*0.5,texture(u_depth,(uv+st)*0.5).r);
+        if (distance(mid,u_camera.xyz)+0.05 < distance(p+delta*0.5,u_camera.xyz)) continue;
+        light += texture(u_source,st).rgb * cosine * (1.0-r/radius);
+    }
+    return light * (2.0/20.0);
+}
 void main() {
     vec2 uv = gl_FragCoord.xy * u_texel.zw;
     vec3 col = texture(u_source, uv).rgb;
@@ -865,6 +919,14 @@ void main() {
     vec3 dir = normalize(far - cam);
     float dist = sky ? u_camera.w : length(far - cam);
     float toSun = max(dot(dir, u_sunDir.xyz), 0.0);
+    if (u_fogLightInfo.w > 0.0) {
+        vec3 n = cross(dFdx(far),dFdy(far));
+        if (!sky && dot(n,n)>1e-18) {
+            n = normalize(n);
+            if (dot(n,dir)>0.0) n = -n;
+            col += diffuseBounce(uv,far,n,u_fogLightInfo.z) * u_fogLightInfo.w;
+        }
+    }
     if (u_fogColor.w > 0.5) {
         float b = max(u_fog.z, 1e-4);
         float y0 = cam.y - u_fog.y;
@@ -873,6 +935,10 @@ void main() {
         float amount = abs(dy * dist) < 1e-3 ? exp(-b * y0) * dist : exp(-b * y0) * (1.0 - exp(-b * dy * dist)) / (b * dy);
         float f = clamp(1.0 - exp(-u_fog.x * max(amount, 0.0)), 0.0, 1.0);
         vec3 fogCol = u_fogColor.rgb + u_sun.rgb * pow(toSun, 8.0) * u_fog.w;
+        if (u_volume.x > 0.5 && f > 0.001 && u_fog.w > 0.0 && dot(u_sun.rgb,u_sun.rgb)>0.0) {
+            float visibility = volumeSun(dir,dist,b);
+            fogCol = u_fogColor.rgb + u_sun.rgb * (0.25 + 0.75 * pow(toSun,8.0)) * u_fog.w * visibility;
+        }
         col = mix(col, fogCol, f);
         // Point / spot lights scattered by the fog: closed-form integral of 1 / distance^2 along
         // the ray (atan), weighted by the fog density at the light and faded at its range.

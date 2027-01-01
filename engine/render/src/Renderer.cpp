@@ -1254,7 +1254,7 @@ void Renderer::renderView(Scene& scene, const RenderView& rv, rhi::RenderTargetH
         const bool bloom = post.bloom && m_profile.bloom && post.bloomIntensity > 0.0f;
         const bool fxaa = post.fxaa && m_profile.fxaa;
         const bool ao = post.ambientOcclusion && m_profile.ssao && post.aoIntensity > 0.0f;
-        const bool atmos = m_profile.atmosphere && ((post.heightFog && post.fogDensity > 0.0f) || (post.lightShafts && post.shaftIntensity > 0.0f));
+        const bool atmos = m_profile.atmosphere && ((post.screenSpaceGI && post.giIntensity > 0) || (post.heightFog && post.fogDensity > 0.0f) || (post.lightShafts && post.shaftIntensity > 0.0f));
         const bool dof = m_profile.depthOfField && post.depthOfField && post.dofBlur > 0.0f && (post.dofNear || post.dofFar);
         const bool autoExposure = post.autoExposure && postHdr;
         const bool ssr = m_profile.ssr && post.screenSpaceReflections && post.ssrIntensity > 0.0f;
@@ -1273,7 +1273,9 @@ void Renderer::renderView(Scene& scene, const RenderView& rv, rhi::RenderTargetH
                 Vec4 taa;
                 Vec4 fogLightPos[8];    // xyz, range
                 Vec4 fogLightColor[8];  // linear rgb * intensity
-                Vec4 fogLightInfo;      // count, scatter
+                Vec4 fogLightInfo;      // count, scatter, GI radius, GI intensity
+                Mat4 currentViewProj;
+                Vec4 volume;
             };
             // Extra targets of this frame's optional passes (released with the others).
             auto extra = [&](rhi::RenderTargetHandle& t, u32 tw, u32 th, rhi::TextureFormat f, const char* name) {
@@ -1365,7 +1367,10 @@ void Renderer::renderView(Scene& scene, const RenderView& rv, rhi::RenderTargetH
                     u.fogLightPos[i] = i < fogLights.size() ? fogLights[i].pos : Vec4(0.0f, 0.0f, 0.0f, 0.0f);
                     u.fogLightColor[i] = i < fogLights.size() ? fogLights[i].color : Vec4(0.0f, 0.0f, 0.0f, 0.0f);
                 }
-                u.fogLightInfo = Vec4(static_cast<float>(fogLights.size()), std::max(post.fogLightScatter, 0.0f), 0.0f, 0.0f);
+                u.fogLightInfo = Vec4(static_cast<float>(fogLights.size()), std::max(post.fogLightScatter, 0.0f),
+                                      std::clamp(post.giRadius, 0.05f, 50.0f), post.screenSpaceGI ? std::clamp(post.giIntensity, 0.0f, 4.0f) : 0.0f);
+                u.currentViewProj = viewProj;
+                u.volume = Vec4(post.volumetricShadows ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f);
                 u.taa = Vec4(std::clamp(post.taaBlend, 0.02f, 1.0f), m_taaValid ? 1.0f : 0.0f,
                              m_prevViewProjValid ? std::clamp(post.motionBlurIntensity, 0.0f, 1.0f) : 0.0f, 0.06f * static_cast<float>(renderH));
                 m_postPasses.push_back({kind, src, dst, pushUniforms(&u, sizeof u)});

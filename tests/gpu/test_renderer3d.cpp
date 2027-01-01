@@ -724,6 +724,56 @@ TEST_CASE("blob shadows darken the ground under an entity and fade with height; 
     CHECK(gpu().device->validationErrorCount() == 0);
 }
 
+TEST_CASE("SSGI: a red wall bounces diffuse light onto a neutral floor") {
+    Render3DFixture f;
+    f.camera({3, 2, 4}, {0, 0, 0});
+    auto& env = f.darkEnvironment();
+    env.ambientIntensity = 1.0f;
+    env.ambientColor = {1, 1, 1, 1};
+    f.mesh(PrimitiveMesh::Plane, {0, 0, 0}, Vec3{18.0f}, {0.15f,0.15f,0.15f,1});
+    f.mesh(PrimitiveMesh::Cube, {-0.3f, 1.5f, 0}, {0.2f,3,6}, {1,0,0,1});
+    auto& post = f.scene.registry().emplace<PostProcessComponent>(f.scene.findByName("Camera"));
+    post.bloom = post.fxaa = post.filmicToneMapping = false;
+    post.vignette = 0;
+    f.frame();
+    const auto base = f.at({0.12f,0,0});
+    post.screenSpaceGI = true;
+    post.giIntensity = 3;
+    f.frame();
+    const auto lit = f.at({0.12f,0,0});
+    CHECK_MESSAGE(lit.r > base.r + 10, base, " -> ", lit);
+    CHECK(lit.r > lit.g + 10);
+    post.giIntensity = 0;
+    f.frame();
+    CHECK(std::abs(int(f.at({0.12f,0,0}).r) - base.r) < 3);
+    CHECK(gpu().device->validationErrorCount() == 0);
+}
+
+TEST_CASE("volumetric shadows: an occluder blocks sunlight in front of the background") {
+    Render3DFixture f;
+    f.camera({0,0,0}, {0,0,-8});
+    f.darkEnvironment();
+    f.mesh(PrimitiveMesh::Cube, {0,0,-12}, {30,30,1}, {0,0,0,1});
+    const auto block = f.mesh(PrimitiveMesh::Cube, {1,0,-5}, {1.5f,6,0.5f}, {0,0,0,1});
+    const auto sun = f.scene.createEntity("Sun");
+    f.scene.registry().emplace<DirectionalLightComponent>(sun).intensity = 2;
+    f.scene.registry().get<TransformComponent>(sun).rotation = math::Quat::fromEuler({0, math::radians(135.0f), 0});
+    auto& post = f.scene.registry().emplace<PostProcessComponent>(f.scene.findByName("Camera"));
+    post.bloom = post.fxaa = post.filmicToneMapping = false;
+    post.vignette = 0;
+    post.heightFog = post.volumetricShadows = true;
+    post.fogColor = {0,0,0,1};
+    post.fogDensity = 0.1f;
+    post.fogSunScatter = 1;
+    f.frame();
+    const auto shaded = f.at({0,0,-10});
+    f.scene.registry().get<MeshRendererComponent>(block).visible = false;
+    f.frame();
+    const auto clear = f.at({0,0,-10});
+    CHECK_MESSAGE(clear.r > shaded.r + 4, shaded, " -> ", clear);
+    CHECK(gpu().device->validationErrorCount() == 0);
+}
+
 TEST_CASE("atmosphere: point lights glow in the height fog") {
     Render3DFixture f;
     f.camera({0, 1, 0}, {0, 1, -10});

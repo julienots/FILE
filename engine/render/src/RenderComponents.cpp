@@ -325,6 +325,10 @@ void registerRenderComponents() {
         .field("saturation", &PostProcessComponent::saturation, {.rangeMin = 0.0f, .rangeMax = 3.0f, .speed = 0.01f})
         .field("colorFilter", &PostProcessComponent::colorFilter, {.flags = FieldFlag_Color})
         .field("vignette", &PostProcessComponent::vignette, {.rangeMin = 0.0f, .rangeMax = 1.0f, .speed = 0.01f})
+        .field("screenSpaceGI", &PostProcessComponent::screenSpaceGI, {.tooltip = "Screen-space diffuse color bounce (atmosphere profiles)"})
+        .field("giRadius", &PostProcessComponent::giRadius, {.rangeMin = 0.05f, .rangeMax = 50.0f, .speed = 0.05f})
+        .field("giIntensity", &PostProcessComponent::giIntensity, {.rangeMin = 0.0f, .rangeMax = 4.0f, .speed = 0.01f})
+        .field("volumetricShadows", &PostProcessComponent::volumetricShadows, {.tooltip = "Sun shadows in height fog from screen depth"})
         .field("ambientOcclusion", &PostProcessComponent::ambientOcclusion,
                {.tooltip = "Contact shadows in corners and under objects (SSAO, half resolution; MSAA off, FXAA instead)"})
         .field("aoRadius", &PostProcessComponent::aoRadius, {.rangeMin = 0.05f, .rangeMax = 5.0f, .speed = 0.01f})
