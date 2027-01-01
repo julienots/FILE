@@ -5,6 +5,7 @@
 #include <imgui.h>
 #include <misc/cpp/imgui_stdlib.h>
 
+#include "SequenceEditor.hpp"
 #include "agr/editor/CurveView.hpp"
 #include "agr/editor/ui/Panels.hpp"
 #include "agr/scene/Reflection.hpp"
@@ -250,6 +251,12 @@ void AnimationPanel::draw(EditorShared& s, const FrameTime& time) {
     Scene& scene = s.ctx.scene();
     const bool editMode = s.ctx.playState() == PlayState::Edit;
     if (!editMode) endPreview(s);
+    static SequenceEditor sequence;
+    if (editMode && s.ctx.hasProject() && sequence.draw(s)) {
+        endPreview(s);
+        ImGui::End();
+        return;
+    }
     const ecs::Entity root = animatedRoot(scene, scene.findByUuid(s.ctx.selection().primary()));
     if (root.isNull()) {
         endPreview(s);
