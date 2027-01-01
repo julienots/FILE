@@ -16,6 +16,8 @@ pour des jeux commerciaux, et conçu **d'abord pour les smartphones Android**, a
 > L'éditeur de logique visuelle et la phase 9 (modèles, outils, plugins) sont les étapes suivantes.
 > L'avancement détaillé et honnête est dans [docs/ROADMAP.md](docs/ROADMAP.md).
 
+[Guide de production](docs/PRODUCTION.md) · Export Web 2D, cinématiques, éclairage, débogage à distance et mise en relation de deux joueurs.
+
 **Pour commencer** : [tutoriel 2D](docs/TUTORIAL_2D.md) (un jeu de plateforme en 30 minutes) et
 [tutoriel 3D](docs/TUTORIAL_3D.md) (orbes et ennemi qui poursuit) ; leurs scripts sont exécutés par les tests.
 In English: [2D tutorial](docs/TUTORIAL_2D_EN.md), [3D tutorial](docs/TUTORIAL_3D_EN.md) (tested the same way).

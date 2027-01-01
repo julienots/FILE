@@ -214,7 +214,7 @@ tourne au rythme demandé (60 mises à jour à 30 par seconde ≈ 2 s) et son sc
   n'en dispose pas (pas de virtualisation matérielle pour l'émulateur). La compilation, l'assemblage, la
   signature et le contenu des APK / AAB sont vérifiés ; le démarrage, les performances, la mémoire et la
   consommation sur appareil restent à mesurer.
-- Pas d'export iOS, Web ni macOS. L'export Windows est produit et vérifié (format PE, dépendances,
+- L’[export Web 2D](PRODUCTION.md) est limité aux scènes compatibles. Pas d’export iOS ni macOS. L'export Windows est produit et vérifié (format PE, dépendances,
   contenu du dossier) mais **n'a pas encore été lancé sur un vrai Windows** ; pas
   d'installateur (l'icône est intégrée au `.exe`).
 - Textures : ETC2 seulement (pas d'ASTC) ; pas de découpage des assets (Play Asset Delivery).
