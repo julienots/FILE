@@ -1,0 +1,8 @@
+// Static lighting from an AGR lightmap, using the same UVs as the mesh.
+param texture lightAtlas = "assets://lightmap.png" srgb;
+
+void surface(inout Surface s) {
+    s.emissive += s.baseColor * texture(lightAtlas, s.uv).rgb;
+    s.baseColor = vec3(0.0);
+    s.metallic = 1.0;
+}

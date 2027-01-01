@@ -3,6 +3,8 @@
 // Usage: agr_editor [PROJECT_DIR] [--vulkan | --opengl | --gles] [--validation]
 //                   [--smoke-test DIR] [--hub-screenshot FILE.png]
 #include <cstdlib>
+#include <cstdio>
+#include "agr/editor/Production.hpp"
 #include <cstring>
 #include <filesystem>
 #include <string>
@@ -37,7 +39,7 @@ namespace {
 
 /// Command-line tasks without a window (continuous integration, scripts):
 ///   agr_editor --create-project DIR [--template showcase2d|showcase3d|empty2d|empty25d|empty3d|duel|rpg3d|platformer|rpg2d|towerdefense|cards|farm|idle|tycoon|survival|strategy|racing|arena|adventure25d|ombreval] [--name NAME]
-///   agr_editor --project DIR --export desktop|windows|server|windows-server|android-apk|android-release-apk|android-aab --output DIR
+///   agr_editor --project DIR --export web|desktop|windows|server|windows-server|android-apk|android-release-apk|android-aab --output DIR
 ///   agr_editor --project DIR --export patch --base OLD.agrpak --output PATCH.agrpak
 ///   agr_editor --import-blend FILE.blend --output EXISTING_DIRECTORY
 ///   agr_editor --compile-shader-graph FILE.agrshadergraph   (writes the .agrshader next to it)
@@ -58,11 +60,15 @@ namespace {
     std::string create, tmplName = "showcase2d", name, projectDir, exportKind, output, basePack, indexFolder, installName, repository, apiOut, graphFile, description, author, compressFolder, packageName, includes, version = "1.0.0", depends, device;
     bool deploy = false, listDevices = false, listPresets = false;
     std::string presetName, blendFile;
-    bool importBlender = false;
+    bool importBlender = false, bake = false;
+    std::string sourceMesh, sun = "0.5,1,0.3", size = "256";
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
         auto next = [&]() -> std::string { return i + 1 < argc ? argv[++i] : std::string(); };
         if (a == "--create-project") create = next();
+        else if (a == "--bake-lightmap") { bake = true; sourceMesh = next(); }
+        else if (a == "--sun") sun = next();
+        else if (a == "--resolution") size = next();
         else if (a == "--import-blend") {
             importBlender = true;
             blendFile = next();
@@ -91,8 +97,21 @@ namespace {
         else if (a == "--version") version = next();
         else if (a == "--depends") depends = next();
     }
-    if (!importBlender && create.empty() && exportKind.empty() && indexFolder.empty() && installName.empty() && packageName.empty() && apiOut.empty() && graphFile.empty() && compressFolder.empty() && !listDevices && presetName.empty() && !listPresets) return -1;
+    if (!bake && !importBlender && create.empty() && exportKind.empty() && indexFolder.empty() && installName.empty() && packageName.empty() && apiOut.empty() && graphFile.empty() && compressFolder.empty() && !listDevices && presetName.empty() && !listPresets) return -1;
     Log::addSink(std::make_shared<ConsoleSink>());
+    if (bake) {
+        math::Vec3 dir{};
+        char trailing = 0;
+        unsigned resolution = 0;
+        if (sourceMesh.empty() || output.empty() || std::sscanf(sun.c_str(), "%f,%f,%f%c", &dir.x, &dir.y, &dir.z, &trailing) != 3 ||
+            std::sscanf(size.c_str(), "%u%c", &resolution, &trailing) != 1) {
+            AGR_LOG_ERROR("Editor", "Usage: --bake-lightmap FILE.obj --output FILE.png [--resolution 256] [--sun 0.5,1,0.3]");
+            return 1;
+        }
+        auto result = bakeLightmap(sourceMesh, output, resolution, dir);
+        if (!result) AGR_LOG_ERROR("Lightmap", "{}", result.error().message);
+        return result ? 0 : 1;
+    }
     if (importBlender) {
         if (blendFile.empty() || output.empty()) {
             AGR_LOG_ERROR("Editor", "Usage: agr_editor --import-blend FILE.blend --output EXISTING_DIRECTORY");
@@ -283,6 +302,12 @@ namespace {
         for (const ExportPreset& pr : project.value().settings().exportPresets)
             if (pr.name == presetName) project.value().settings().exportSettings = pr.settings;
     if (output.empty()) output = (fs::path(projectDir) / "build" / exportKind).string();
+    if (exportKind == "web") {
+        auto result = exportWeb2D(project.value(), exeDir / "editor_resources" / "web", output);
+        if (!result) AGR_LOG_ERROR("Web", "{}", result.error().message);
+        else AGR_LOG_INFO("Web", "{}", (fs::path(output) / "index.html").string());
+        return result ? 0 : 1;
+    }
     Result<ExportReport> report = makeError(Error::Code::InvalidArgument,
                                             "unknown export '" + exportKind + "' (desktop, windows, server, windows-server, patch, android-apk, android-release-apk, android-aab)");
 #if defined(_WIN32)

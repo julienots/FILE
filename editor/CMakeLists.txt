@@ -6,6 +6,8 @@
 add_library(agr_editor_core STATIC
     core/src/Project.cpp
     core/src/Gettext.cpp
+    core/src/Lightmap.cpp
+    core/src/WebExport.cpp
     core/src/Package.cpp
     core/src/ApiReference.cpp
     core/src/AssetRefactor.cpp
@@ -80,7 +82,7 @@ add_library(agr_editor_ui STATIC
     ui/src/ExportPanel.cpp
     ui/src/EditorApp.cpp)
 target_include_directories(agr_editor_ui PUBLIC ui/include)
-target_link_libraries(agr_editor_ui PUBLIC agr_editor_core agr::platform agr::imgui PRIVATE agr::compiler_options)
+target_link_libraries(agr_editor_ui PUBLIC agr_editor_core agr::platform agr::imgui PRIVATE agr::compiler_options agr::net nlohmann_json::nlohmann_json)
 set_target_properties(agr_editor_ui PROPERTIES FOLDER "Editor")
 
 if(ANDROID)
@@ -101,9 +103,17 @@ endif()
 # Fonts and template assets are shipped next to the executable.
 file(GLOB AGR_DOC_FILES ${PROJECT_SOURCE_DIR}/docs/*.md)
 if(NOT ANDROID)
+# Browser player embeds the pinned Lua VM so exported games also run offline.
+include(FetchContent)
+FetchContent_Declare(agr_fengari
+    URL https://registry.npmjs.org/fengari-web/-/fengari-web-0.1.4.tgz
+    URL_HASH SHA256=ad9dc3038acf2e2ca0d25ceebcb1607aea4e21892b7bf2b529cf54426f205fdb
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+FetchContent_MakeAvailable(agr_fengari)
 add_custom_command(TARGET agr_editor POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR}/resources $<TARGET_FILE_DIR:agr_editor>/editor_resources
     # The engine's guides, shown by the integrated documentation panel.
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${agr_fengari_SOURCE_DIR}/dist/fengari-web.js $<TARGET_FILE_DIR:agr_editor>/editor_resources/web/fengari-web.js
     COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:agr_editor>/editor_resources/docs
     COMMAND ${CMAKE_COMMAND} -E copy_if_different ${AGR_DOC_FILES} $<TARGET_FILE_DIR:agr_editor>/editor_resources/docs)
 endif()

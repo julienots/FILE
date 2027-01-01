@@ -1,5 +1,7 @@
 # Third-party software
 
+The Web 2D exporter bundles [fengari-web 0.1.4](https://github.com/fengari-lua/fengari-web), Fengari and fengari-interop. Their MIT license notices are distributed with [each Web export](editor/resources/web/FENGARI-LICENSE.txt).
+
 AGR ENGINE is proprietary software of Superessence Studio. It uses the following
 third-party components, fetched at configure time at pinned versions
 (see `cmake/AGRDependencies.cmake`). Their licenses permit commercial, closed-source use.

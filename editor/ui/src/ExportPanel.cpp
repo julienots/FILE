@@ -8,6 +8,7 @@
 #include <misc/cpp/imgui_stdlib.h>
 
 #include "agr/editor/AndroidExport.hpp"
+#include "agr/editor/Production.hpp"
 #include "agr/editor/ui/Panels.hpp"
 
 namespace agr::editor {
@@ -16,12 +17,18 @@ namespace fs = std::filesystem;
 
 namespace {
 constexpr const char* kTargets[] = {"PC (dossier)", "Android : APK de test (debug)", "Android : APK signé (release)", "Android : App Bundle (Google Play)",
-                                    "Windows x64 (dossier, .exe)", "Serveur dédié (sans écran ni son)"};
+                                    "Windows x64 (dossier, .exe)", "Serveur dédié (sans écran ni son)", "Web 2D (HTML et Lua)"};
 // Preset target names, in the order of kTargets.
-constexpr const char* kTargetNames[] = {"desktop", "android-apk", "android-release-apk", "android-aab", "windows", "server"};
-constexpr const char* kTargetDirs[] = {"desktop", "android", "android", "android", "windows", "server"};
+constexpr const char* kTargetNames[] = {"desktop", "android-apk", "android-release-apk", "android-aab", "windows", "server", "web"};
+constexpr const char* kTargetDirs[] = {"desktop", "android", "android", "android", "windows", "server", "web"};
 constexpr int kWindowsTarget = 4;
 constexpr int kServerTarget = 5;
+constexpr int kWebTarget = 6;
+#if defined(AGR_PLATFORM_ANDROID)
+constexpr int kTargetCount = kWebTarget;  // Web runtime is packaged with desktop editors only.
+#else
+constexpr int kTargetCount = IM_ARRAYSIZE(kTargets);
+#endif
 }
 
 ExportPanel::~ExportPanel() {
@@ -79,6 +86,14 @@ void ExportPanel::start(EditorShared& s, const std::string& editorDirectory) {
         Result<ExportReport> report = makeError(Error::Code::Unknown, "not run");
         if (target == -1) {
             report = exportPatch(project, patchBase, output);
+        } else if (target == kWebTarget) {
+            if (auto result = exportWeb2D(project, exeDir / "editor_resources" / "web", output); !result) {
+                report = result.error();
+            } else {
+                ExportReport web;
+                web.output = output;
+                report = std::move(web);
+            }
         } else if (target == kServerTarget) {
 #if defined(_WIN32)
             report = exportDedicatedServer(project, output, exeDir / "agr_player.exe");
@@ -160,7 +175,7 @@ void ExportPanel::draw(EditorShared& s, const std::string& editorDirectory) {
                     m_preset = i;
                     const ExportPreset& pr = presets[static_cast<usize>(i)];  // load it
                     x = pr.settings;
-                    for (int t = 0; t < 6; ++t)
+                    for (int t = 0; t < kTargetCount; ++t)
                         if (pr.target == kTargetNames[t]) m_target = t;
                     m_output = pr.output.empty() ? std::string() : (project.root() / pr.output).string();
                     changed = true;
@@ -199,7 +214,10 @@ void ExportPanel::draw(EditorShared& s, const std::string& editorDirectory) {
             }
         }
     }
-    ImGui::Combo("Cible", &m_target, kTargets, 6);
+    ImGui::Combo("Cible", &m_target, kTargets, kTargetCount);
+    if (m_target == kWebTarget)
+        ImGui::TextWrapped("Choisissez un dossier vide. Seule la scène initiale est exportée avec ses sprites simples, "
+                           "sa caméra orthographique et les scripts Lua compatibles Web. Les sources sont lisibles.");
     if (m_target == kServerTarget) {
         int tick = static_cast<int>(x.serverTickRate);
         ImGui::SetNextItemWidth(120);
@@ -339,6 +357,8 @@ void ExportPanel::draw(EditorShared& s, const std::string& editorDirectory) {
 
     // Checks.
     std::vector<std::string> problems;
+    if (m_target == kWebTarget && ps.mode != ProjectMode::Mode2D)
+        problems.push_back("La cible Web demande un projet 2D.");
     if (android) {
         const AndroidToolchain tools = findAndroidToolchain(editorDirectory);
         problems = checkAndroidExport(project, tools);
