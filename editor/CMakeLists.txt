@@ -135,6 +135,11 @@ if(AGR_BUILD_TESTS)
              COMMAND ${CMAKE_COMMAND} -DEDITOR=$<TARGET_FILE:agr_editor> -DOUT=${_export}
                      -P ${PROJECT_SOURCE_DIR}/cmake/ExportTest.cmake)
     set_tests_properties(agr_export_desktop PROPERTIES FIXTURES_SETUP agr_exported_game TIMEOUT 120)
+    # Exercise the actual exported executable even on Windows runners without a GPU.
+    add_test(NAME agr_exported_headless
+             COMMAND ${_export}/out/Showcase/Showcase${CMAKE_EXECUTABLE_SUFFIX} --server --frames 10
+                     --user ${_export}/user_headless)
+    set_tests_properties(agr_exported_headless PROPERTIES FIXTURES_REQUIRED agr_exported_game TIMEOUT 60)
     set(_apis opengl gles)
     if(AGR_ENABLE_VULKAN)
         list(APPEND _apis vulkan)

@@ -811,9 +811,9 @@ struct Physics3DWorld::Impl {
                 const std::string& name = s.nameOf(child);
                 for (u32 w = 0; w < v.wheelNames.size(); ++w)
                     if (name == v.wheelNames[w]) {
-                        const JPH::RMat44 m = v.c->GetWheelWorldTransform(w, JPH::Vec3::sAxisX(), JPH::Vec3::sAxisY());
-                        const JPH::RVec3 p = m.GetTranslation();
-                        const Quat q = fromJ(m.GetQuaternion());
+                        const JPH::RMat44 wheelTransform = v.c->GetWheelWorldTransform(w, JPH::Vec3::sAxisX(), JPH::Vec3::sAxisY());
+                        const JPH::RVec3 p = wheelTransform.GetTranslation();
+                        const Quat q = fromJ(wheelTransform.GetQuaternion());
                         const Pose current = poseOf(s.worldMatrix(child));
                         s.setWorldMatrix(child, Mat4::trs(Vec3{static_cast<float>(p.GetX()), static_cast<float>(p.GetY()), static_cast<float>(p.GetZ())}, q,
                                                           current.scale));
@@ -1007,19 +1007,19 @@ struct Physics3DWorld::Impl {
                     case ColliderShape3D::Decomposed:
                     case ColliderShape3D::Convex: {
                         if (!p.mesh) continue;  // reported by loadMesh
-                        const CollisionMesh& m = *p.mesh;
+                        const CollisionMesh& collisionMesh = *p.mesh;
                         // Jolt simulates triangle meshes only on static / kinematic bodies: a dynamic
                         // body uses the convex hull of the same mesh (as Godot does).
                         const bool dynamic = rb && rb->type == BodyType3D::Dynamic;
                         if (c.shape == ColliderShape3D::Mesh && !dynamic) {
                             JPH::TriangleList triangles;
-                            triangles.reserve(m.indices.size() / 3);
+                            triangles.reserve(collisionMesh.indices.size() / 3);
                             auto at = [&](u32 i) {
-                                const Vec3 v = i < m.positions.size() ? m.positions[i] : Vec3{0.0f};
+                                const Vec3 v = i < collisionMesh.positions.size() ? collisionMesh.positions[i] : Vec3{0.0f};
                                 return JPH::Float3(v.x * sc.x, v.y * sc.y, v.z * sc.z);
                             };
-                            for (usize i = 0; i + 2 < m.indices.size(); i += 3)
-                                triangles.push_back(JPH::Triangle(at(m.indices[i]), at(m.indices[i + 1]), at(m.indices[i + 2])));
+                            for (usize i = 0; i + 2 < collisionMesh.indices.size(); i += 3)
+                                triangles.push_back(JPH::Triangle(at(collisionMesh.indices[i]), at(collisionMesh.indices[i + 1]), at(collisionMesh.indices[i + 2])));
                             settings = new JPH::MeshShapeSettings(triangles);
                         } else {
                             auto makeHull = [&](const std::vector<Vec3>& vertices) {
@@ -1043,7 +1043,7 @@ struct Physics3DWorld::Impl {
                                 }
                                 AGR_LOG_WARN("Physics3D", "'{}': decomposition failed, using a single convex hull", s.nameOf(o));
                             }
-                            settings = makeHull(m.positions);
+                            settings = makeHull(collisionMesh.positions);
                         }
                         break;
                     }

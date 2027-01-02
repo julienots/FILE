@@ -5,6 +5,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "agr/scene/PhysicsLayers.hpp"
 #include "agr/scene/Reflection.hpp"
 #include "agr/scene/Scene.hpp"
 #include "agr/scene/SceneSerializer.hpp"
@@ -320,4 +321,17 @@ TEST_CASE("updateTransforms caches activeInHierarchy") {
     CHECK_FALSE(s.registry().get<WorldTransformComponent>(child).activeInHierarchy);
     CHECK_FALSE(s.registry().get<WorldTransformComponent>(grandChild).activeInHierarchy);
     CHECK(s.isActiveInHierarchy(grandChild) == s.registry().get<WorldTransformComponent>(grandChild).activeInHierarchy);
+}
+
+TEST_CASE("physics layer names: malformed input leaves the last valid table intact") {
+    PhysicsLayers layers;
+    REQUIRE(layers.fromJson(R"({"layers":["Ground","Hero"]})"));
+    const auto previous = layers.names;
+    for (const char* invalid : {"{", "{}", R"({"layers":null})", R"({"layers":{}})", R"({"layers":["Changed",2]})"}) {
+        CHECK_FALSE(layers.fromJson(invalid));
+        CHECK(layers.names == previous);
+    }
+    REQUIRE(layers.fromJson(R"({"layers":[]})"));
+    CHECK(layers.displayName(0) == "Default");
+    CHECK_FALSE(layers.find("Hero").has_value());
 }

@@ -131,6 +131,9 @@ foreach(_opt USE_AVX USE_AVX2 USE_AVX512 USE_LZCNT USE_TZCNT USE_F16C USE_FMADD 
         TARGET_UNIT_TESTS TARGET_HELLO_WORLD TARGET_PERFORMANCE_TEST TARGET_SAMPLES TARGET_VIEWER GENERATE_DEBUG_SYMBOLS)
     set(${_opt} OFF CACHE BOOL "" FORCE)
 endforeach()
+# Do not let Jolt switch to /MT when the player, editor and plugins use /MD.
+# When disabled Jolt inherits the parent CMAKE_MSVC_RUNTIME_LIBRARY, including custom toolchains.
+set(USE_STATIC_MSVC_RUNTIME_LIBRARY OFF CACHE BOOL "" FORCE)
 set(CPP_RTTI_ENABLED ON CACHE BOOL "" FORCE)
 FetchContent_Declare(JoltPhysics
     GIT_REPOSITORY https://github.com/jrouwe/JoltPhysics.git

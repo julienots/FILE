@@ -26,12 +26,12 @@ std::string PhysicsLayers::toJson() const {
 Status PhysicsLayers::fromJson(std::string_view text) {
     const json j = json::parse(text, nullptr, false);
     if (j.is_discarded() || !j.is_object()) return makeError(Error::Code::ParseError, "physics layers: invalid JSON");
-    const auto it = j.find("layers");
-    if (it == j.end() || !it->is_array()) return makeError(Error::Code::ParseError, "physics layers: \"layers\" must be an array of names");
+    const auto* layers = j.contains("layers") ? j.at("layers").get_ptr<const json::array_t*>() : nullptr;
+    if (!layers) return makeError(Error::Code::ParseError, "physics layers: \"layers\" must be an array of names");
     std::array<std::string, kCount> read{};
-    for (u32 i = 0; i < kCount && i < it->size(); ++i) {
-        if (!(*it)[i].is_string()) return makeError(Error::Code::ParseError, "physics layers: layer " + std::to_string(i) + " is not a string");
-        read[i] = (*it)[i].get<std::string>();
+    for (u32 i = 0; i < kCount && i < layers->size(); ++i) {
+        if (!(*layers)[i].is_string()) return makeError(Error::Code::ParseError, "physics layers: layer " + std::to_string(i) + " is not a string");
+        read[i] = (*layers)[i].get<std::string>();
     }
     names = std::move(read);
     return {};
