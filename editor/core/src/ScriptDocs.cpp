@@ -53,16 +53,21 @@ std::vector<ScriptSymbol> scriptSymbols(const std::string& code) {
         }
         if (name.empty() || !std::all_of(name.begin(), name.end(), [](char c) { return identChar(c) || c == '.' || c == ':'; })) continue;
         // Documentation: the comment lines just above (blank-free block).
-        std::vector<std::string> doc;
-        for (usize k = i; k-- > 0;) {
-            const std::string c = trim(ls[k]);
-            if (c.rfind("--", 0) != 0) break;
-            std::string text = c.substr(2);
-            while (!text.empty() && text.front() == '-') text.erase(0, 1);  // ---
-            doc.insert(doc.begin(), trim(text));
+        usize first = i;
+        while (first > 0) {
+            const auto& line = ls[first - 1];
+            const auto start = line.find_first_not_of(" \t\r\n\f\v");
+            if (start == std::string::npos || line.compare(start, 2, "--") != 0) break;
+            --first;
         }
+        // Append in source order. Prepending each line would move the entire block every time.
         std::string docText;
-        for (const auto& d : doc) docText += (docText.empty() ? "" : "\n") + d;
+        for (usize k = first; k < i; ++k) {
+            const auto& line = ls[k];
+            const auto text = line.find_first_not_of('-', line.find('-'));
+            if (!docText.empty()) docText += '\n';
+            if (text != std::string::npos) docText += trim(line.substr(text));
+        }
         out.push_back({name, name + "(" + trim(params) + ")", docText, static_cast<int>(i + 1)});
     }
     return out;

@@ -3,9 +3,19 @@
 #include <doctest/doctest.h>
 
 #include <memory>
+#include <ostream>
 
 #include "agr/platform/SdlPlatform.hpp"
 #include "agr/rhi/Rhi.hpp"
+
+// Legacy Win32 memory-model macros can be pulled in by the platform and test headers.
+// Keep the color predicate and the tests' distance variables usable in this suite.
+#ifdef near
+#undef near
+#endif
+#ifdef far
+#undef far
+#endif
 
 namespace agr::test {
 
@@ -37,8 +47,9 @@ inline bool near(Rgba p, u8 r, u8 g, u8 b, int tolerance = 3) {
     return close(p.r, r) && close(p.g, g) && close(p.b, b);
 }
 
-} // namespace agr::test
-
-inline std::ostream& operator<<(std::ostream& os, const agr::test::Rgba& p) {
+// Keep the formatter next to Rgba so doctest finds it by argument-dependent lookup.
+inline std::ostream& operator<<(std::ostream& os, const Rgba& p) {
     return os << "rgba(" << int(p.r) << "," << int(p.g) << "," << int(p.b) << "," << int(p.a) << ")";
 }
+
+} // namespace agr::test

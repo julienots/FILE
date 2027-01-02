@@ -2603,6 +2603,19 @@ TEST_CASE("export presets: saved in the project with their own settings, reloade
     CHECK(again.value().settings().exportSettings.versionCode != 42);  // the project's own settings are untouched
 }
 
+TEST_CASE("script docs: retain source order, paragraph breaks and the boundary of a long comment") {
+    std::string code = "-- unrelated\n\n   --- Summary\n  --\n";
+    std::string expected = "Summary\n";
+    for (int i = 0; i < 128; ++i) {
+        const auto text = "line " + std::to_string(i);
+        code += "\t-- " + text + "  \r\n";
+        expected += "\n" + text;
+    }
+    const auto symbols = scriptSymbols(code + "local function example() end\n");
+    REQUIRE(symbols.size() == 1);
+    CHECK(symbols.front().doc == expected);
+}
+
 TEST_CASE("script docs: functions with signature and comment docs; references outside comments and strings") {
     const std::string player = R"(local Player = { properties = { speed = 4 } }
 
