@@ -45,6 +45,7 @@ jobs:
           sudo apt-get install -y lua5.4
           lua5.4 tests/community_kits.lua
           AGR_EDITOR=build/debug/bin/agr_editor xvfb-run -a python3 tests/test_community.py
+          AGR_BIN=build/debug/bin python3 tests/test_agr_project.py
       - name: Play five exported games in headless Chrome and verify save recovery
         if: matrix.compiler == 'gcc' && matrix.preset == 'debug'
         run: |
