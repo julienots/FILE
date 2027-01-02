@@ -87,15 +87,30 @@ jobs:
   windows:
     name: Windows MSVC
     runs-on: windows-2022
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: ilammy/msvc-dev-cmd@v1
       - name: Configure
         run: cmake --preset release
       - name: Build
         run: cmake --build --preset release
-      - name: Unit tests (GPU tests skip without a desktop session)
-        run: ctest --preset release
+      - name: Unit, editor and player tests (Mesa OpenGL, GLES and Vulkan)
+        shell: pwsh
+        run: |
+          ./tools/test_windows_mesa.ps1
+      - name: Collect editor and exported player screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-msvc-screenshots
+          if-no-files-found: warn
+          path: |
+            build/release/editor_smoke/*/editor.png
+            build/release/player_test/user_*/player.png
 
   android:
     name: Android (export templates, debug APK of the 2D showcase)

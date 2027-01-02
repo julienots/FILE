@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <stdexcept>
 #include <string>
 #include <thread>
 #include <chrono>
@@ -88,7 +89,13 @@ struct GameHarness {
 
     Scene& scene() { return engine->scene(); }
     Input& input() { return engine->input(); }
-    ScriptEngine& scripts() { return *engine->service<ScriptPlugin>()->scripts(); }
+    ScriptEngine& scripts() {
+        auto* plugin = engine->service<ScriptPlugin>();
+        if (!plugin) throw std::runtime_error("Template engine has no ScriptPlugin");
+        auto* runtime = plugin->scripts();
+        if (!runtime) throw std::runtime_error("Template ScriptPlugin has no Lua runtime");
+        return *runtime;
+    }
     ecs::Entity find(std::string_view name) {
         const ecs::Entity e = scene().findByName(name);
         REQUIRE_MESSAGE(!e.isNull(), "no entity named " << name);
