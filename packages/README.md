@@ -1,5 +1,7 @@
 # Paquets officiels AGR ENGINE
 
+[Catalogue de 28 paquets, index et exemple Éclats](../community/README.md) · [Proposer un paquet](../CONTRIBUTING.md)
+
 Sources des paquets livrés avec l'éditeur (*Plugins et paquets › En ligne › Bibliothèque officielle*).
 Chaque dossier : `package.json` (nom, version, description, dépendances) et `assets/` (installé tel quel
 dans les assets du projet). `tools/build_official_packages.sh` construit les `.agrpkg` et leur

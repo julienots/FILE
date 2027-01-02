@@ -2,6 +2,8 @@
 
 # AGR ENGINE
 
+[Communauté et 28 paquets](community/README.md) · [Créer un jeu avec un assistant](community/ASSISTANTS.md) · [Contribuer](CONTRIBUTING.md)
+
 **Build Beyond Limits.** — un moteur de jeu propriétaire de **Superessence Studio**.
 
 AGR ENGINE vise la place entre Godot et Unity : plus simple à prendre en main qu'Unity, assez puissant

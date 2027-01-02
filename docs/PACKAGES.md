@@ -1,5 +1,7 @@
 # Paquets d'assets et plugins de projet
 
+[Catalogue de 28 paquets, index et exemple Éclats](../community/README.md) · [Proposer un paquet](../CONTRIBUTING.md)
+
 Fenêtre **Affichage › Plugins et paquets** (aide : Aide › Guides › Paquets).
 
 ## Paquets (`.agrpkg`)
