@@ -74,6 +74,57 @@ def test_godot(binary, base):
     print("Godot native: persistent counter 1 -> 2, nested array and boolean OK")
 
 
+def test_scenes(editor, base):
+    """Follow a cycle through scripts, without shipping drafts or invalid scenes."""
+    project = base / "Levels"
+    run(editor, "--create-project", project, "--template", "empty2d")
+    scenes = project / "scenes"
+    scene = json.loads((scenes / "main.agrscene").read_text())
+    actor = scene["entities"][1]["components"]
+    # Deliberately reuse entity IDs, as when duplicating a scene in the editor.
+    for current, target in (("main", "one"), ("one", "two"), ("two", "main")):
+        actor["Name"]["name"] = current
+        actor["Script"] = {"script": f"assets://scripts/{current}.lua", "properties": "{}", "enabled": True}
+        destination = f'"game://scenes/{target}.agrscene"'
+        if current == "main":
+            actor["Script"]["properties"] = json.dumps({"scenes": "game://scenes/one.agrscene;"})
+            destination = 'self.scenes:match("[^;]+")'
+        (scenes / f"{current}.agrscene").write_text(json.dumps(scene))
+        (project / "assets/scripts" / f"{current}.lua").write_text(f"""
+local Level = {{properties = {{scenes = ""}}}}
+function Level:onStart()
+    assert(agr.find("{current}"))
+    assert(not agr.find("changed"))
+    assert(not pcall(agr.loadScene, "game://scenes/" .. "absent.agrscene"))
+    agr.file.write("user://active", "{current}")
+end
+function Level:onUpdate()
+    if agr.input.keyPressed("Space") then
+        agr.loadScene({destination})
+        agr.find("{current}"):setName("changed")
+    end
+end
+function Level:onDestroy()
+    agr.save.set("exits", agr.save.get("exits", 0) + 1)
+end
+return Level
+""")
+    (scenes / "draft.agrscene").write_text("never include this")
+    command = [editor, "--project", project, "--export", "web-zip", "--output"]
+    archive = base / "Levels.zip"
+    run(*command, archive)
+    with zipfile.ZipFile(archive) as z:
+        assert b"never include this" not in z.read("web/game.js")
+        z.extractall(base / "unpacked/Levels")
+    actor["TilemapCollider2D"] = {}
+    (scenes / "two.agrscene").write_text(json.dumps(scene))
+    (project / "private.agrscene").write_bytes((scenes / "main.agrscene").read_bytes())
+    for path in ("game://scenes/two.agrscene", "game://scenes/../private.agrscene", "game://scenes/lost.agrscene"):
+        (project / "assets/scripts/one.lua").write_text(f'agr.loadScene("{path}")')
+        bad = base / "invalid-level.zip"
+        assert subprocess.run([*command, bad], timeout=30).returncode != 0 and not bad.exists()
+
+
 def test_game(editor, base, template, name):
     project = base / name
     run(editor, "--create-project", project, "--template", template, "--name", name)
@@ -127,6 +178,7 @@ if __name__ == "__main__":
         root = Path(work)
         if args.godot:
             test_godot(args.godot, root)
+        test_scenes(args.editor.resolve(), root)
         for template, name in (("empty2d", "Probe"), ("cards", "Cards"), ("idle", "Idle"),
                                ("farm", "Farm"), ("tycoon", "Tycoon"), ("towerdefense", "Towers")):
             test_game(args.editor.resolve(), root, template, name)

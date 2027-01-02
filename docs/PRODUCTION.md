@@ -5,7 +5,7 @@ Les commandes supposent que le dossier contenant `agr_editor` et `agr_player` se
 ## Exporter un jeu Web 2D depuis un ordinateur ou Android
 
 1. Créez un projet avec **Duel de cartes**, cristaux, ferme, gestion de boutiques ou défense de tours. Enregistrez les modifications des scènes et des scripts.
-2. En mode édition, choisissez **Fichier → Exporter Web 2D (.zip)**. Le paquet utilise la scène initiale du projet.
+2. En mode édition, choisissez **Fichier → Exporter Web 2D (.zip)**. Le paquet démarre sur la scène initiale et inclut les scènes 2D liées.
 3. Choisissez un fichier avec l’extension `.zip` dans le sélecteur système. Sur Android le sélecteur peut demander de saisir le nom complet.
 4. Décompressez l’archive et ouvrez `web/index.html` sur ordinateur, ou placez le contenu du dossier `web` sur un hébergement statique. Le jeu inclut le lecteur Lua et ses ressources. Conservez les fichiers de licence. Toute personne recevant le jeu peut lire les scripts Lua.
 
@@ -30,7 +30,21 @@ agr_editor --project Duel --export web-zip --output Duel.zip
 - `agr.save` pour les données JSON, y compris les booléens, tableaux denses et tables à clés texte. Les fichiers texte `user://` et les sauvegardes sont stockés dans `localStorage` par origine, chemin de page et nom de jeu. Un déplacement du site ou la suppression des données du navigateur peut rendre ces données indisponibles. Si le stockage est bloqué ou saturé, les changements restent en mémoire et `flush()` renvoie faux. Servez le jeu depuis une adresse stable pour tester la persistance.
 - Modules Lua par `require("assets://games/scripts/common.lua")`. Les URI des ressources référencées dans le code doivent apparaître sous forme de chaînes littérales. Une séquence d’images numérotées comme `"assets://images/stage_" .. n .. ".png"` est incluse si la première image porte le numéro 0 ou 1. Vérifiez le contenu du ZIP avant diffusion.
 
-Le lecteur fournit un sous-ensemble des API natives. La physique, les changements de scène, la 3D, les tuiles automatiques ou animées, le multijoueur natif, les shaders personnalisés, les effets de mixage avancés et les plugins natifs exigent encore le lecteur de bureau ou Android. Les fonctions Lua non prises en charge peuvent échouer au lancement. Les images à neuf tranches, les transformations de rectangles complexes et la typographie avancée peuvent différer.
+### Passer du menu à un niveau
+
+Créez deux scènes 2D avec une caméra orthographique principale dans chacune. Enregistrez-les dans `scenes`. Depuis un script du menu, demandez la scène suivante à la fin de l’image.
+
+```lua
+function Menu:jouer()
+    agr.loadScene("game://scenes/niveau1.agrscene")
+end
+```
+
+Pour revenir, appelez `agr.loadScene("game://scenes/main.agrscene")` en adaptant le nom de la scène de départ. Sur ordinateur, Échap revient aussi à la scène de départ. Les scripts qui ont démarré reçoivent `onDestroy` avant la bascule. Les entités, les effets et l’interface sont recréés à chaque visite. Les sauvegardes, la langue et les réglages des bus audio restent partagés entre les scènes d’un même jeu. Utilisez des clés de sauvegarde distinctes pour chaque mini-jeu.
+
+Indiquez les URI complètes entre guillemets dans les scripts ou dans les propriétés texte des composants Script. La propriété `scenes` du lanceur accepte plusieurs URI séparées par un point-virgule. Les chemins construits à la volée doivent aussi être déclarés sous cette forme. L’exporteur suit ces liens et vérifie chaque scène une seule fois. Une scène manquante ou incompatible bloque la création de l’archive. Une URI absente du paquet provoque une erreur Lua sans quitter la scène courante. Le navigateur précharge les ressources de toutes ces scènes. Limitez leur poids sur mobile.
+
+Le lecteur fournit un sous-ensemble des API natives. La physique, le chargement asynchrone de scènes, la 3D, les tuiles automatiques ou animées, le multijoueur natif, les shaders personnalisés, les effets de mixage avancés et les plugins natifs exigent encore le lecteur de bureau ou Android. Les fonctions Lua non prises en charge peuvent échouer au lancement. Les images à neuf tranches, les transformations de rectangles complexes et la typographie avancée peuvent différer.
 
 ### Vérification des modèles et de la sauvegarde
 

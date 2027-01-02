@@ -105,6 +105,9 @@ local agr={input=input,screen={size=function() return api.width,api.height end},
     fx={popup=function(x,y,z,text,opts) api:popup(x,y,tostring(text),encode(opts or {})) end}
 }
 function agr.find(name) return objects[name] end
+function agr.loadScene(uri)
+    assert(type(uri)=="string" and api:requestScene(uri),"Scene absent from Web export: "..tostring(uri))
+end
 function agr.tr(key,...)
     local params={...}
     return (api:tr(key):gsub("{(%d+)}",function(n)
@@ -267,7 +270,8 @@ function agr.clone(o,parent)
     for i=0,copies.length-1 do attach(copies[i]) end
     return byId[copies[0].id]
 end
-return function(action)
+-- Fengari passes the JavaScript receiver first, then the explicit arguments.
+return function(_,action)
     if action=="close" then
         for _,item in ipairs(scripts) do
             if item.started and item.script.onDestroy then item.script:onDestroy() end

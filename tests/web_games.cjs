@@ -11,7 +11,7 @@ async function test() {
         page.on("pageerror",err=>errors.push(err.message));
         await page.route("**/*",route=>{
             const url=new URL(route.request().url());
-            if (url.origin!=="http://agr.test" || !/^\/(Cards|Idle|Probe|Farm|Tycoon|Towers)\/web\/[\w-]+\.[\w]+$/.test(url.pathname))
+            if (url.origin!=="http://agr.test" || !/^\/(Cards|Idle|Probe|Farm|Tycoon|Towers|Levels)\/web\/[\w-]+\.[\w]+$/.test(url.pathname))
                 return route.abort();
             return route.fulfill({path:path.resolve(process.argv[2],url.pathname.slice(1))});
         });
@@ -34,6 +34,17 @@ async function test() {
             await page.waitForFunction(()=>!agrWeb.events.length || document.querySelector("pre").textContent);
             await clean();
         }
+        await open("Levels");
+        let exits=0;
+        for (const level of ["one","two","main","one","main"]) {
+            await page.keyboard.press(exits===4?"Escape":"Space");
+            await page.waitForFunction(name=>agrWeb.read("files","active")===name ||
+                document.querySelector("pre").textContent, level);
+            await clean();
+            assert.equal(await page.evaluate(()=>agrWeb.read("save","exits")),++exits);
+            assert.equal(await page.evaluate(()=>agrWeb.entities.length),2);
+        }
+        console.log("AGR Chromium: three scenes, five transitions, fresh instances, teardown and Escape OK");
         for (const n of [1,2]) {
             await open("Probe");
             assert.equal(await page.evaluate(()=>agrWeb.read("files","proof.txt")),String(n));

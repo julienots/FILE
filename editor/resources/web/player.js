@@ -140,13 +140,18 @@ function connectAudio(io,game) {
         return id;
     };
     // Browsers require a real gesture before autoplay. Start only once, on that gesture.
-    const unlock=()=>{
-        if (unlocked) return;
-        unlocked=true;
+    io.startAudio=()=>{
+        if (!unlocked) return;
         for (const e of io.entities) {
             const c=e.components.AudioSource;
             if (e.visible && c?.playOnStart) io.play(c.clip,c);
         }
+    };
+    io.stopAudio=()=>{ for (const id of playing.keys()) io.stop(id); };
+    const unlock=()=>{
+        if (unlocked) return;
+        unlocked=true;
+        io.startAudio();
     };
     addEventListener("pointerdown",unlock,{once:true});
     addEventListener("keydown",unlock,{once:true});
@@ -241,7 +246,7 @@ function rgb(c) {return "rgb("+c.slice(0,3).map(v=>Math.round(255*v)).join(",")+
     const canvas=document.querySelector("canvas");
     const ctx=canvas.getContext("2d");
     const game=window.agrGame;
-    const {name,entities,images,scripts}=game;
+    const {name,scenes,images,scripts}=game;
     document.title=name;
     const loaded=new Map(), byId=new Map(), fonts=new Map(), tinted=new Map();
     await Promise.all(Object.entries(images).map(async ([uri,path])=>{
@@ -273,27 +278,13 @@ function rgb(c) {return "rgb("+c.slice(0,3).map(v=>Math.round(255*v)).join(",")+
         tinted.set(key,tmp);
         return tmp;
     }
-    for (const entity of entities) {
-        const c=entity.components;
-        if (!c.Transform || byId.has(entity.id)) throw Error("Invalid entity "+entity.id);
-        byId.set(entity.id,entity);
-        entity.children=[];
-        const q=c.Transform.rotation;
-        entity.angle=Math.atan2(2*(q[3]*q[2]+q[0]*q[1]),1-2*(q[1]*q[1]+q[2]*q[2]));
-        entity.active=c.State?.active!==false;
-        entity.name=c.Name?.name || "";
-        entity.props=JSON.parse(c.Script?.properties || "{}");
-        entity.source=c.Script?.enabled===false?"":scripts[c.Script?.script];
-    }
-    for (const e of entities) byId.get(e.parent)?.children.push(e);
-    const camera=entities.find(e=>e.components.Camera && e.components.Camera.primary!==false);
-    const settings=camera.components.Camera;
+    let entities, camera, settings, sprites, overlay, drawEffects, update;
+    let pendingScene=null;
     const drawOrder=(a,b)=>{
         const x=a.components.SpriteRenderer||a.components.Tilemap;
         const y=b.components.SpriteRenderer||b.components.Tilemap;
         return x.sortingLayer-y.sortingLayer || x.orderInLayer-y.orderInLayer;
     };
-    const sprites=entities.filter(e=>e.components.SpriteRenderer || e.components.Tilemap).sort(drawOrder);
     function updateWorld(entity) {
         let w=new DOMMatrix(), active=true;
         const chain=[];
@@ -312,7 +303,7 @@ function rgb(c) {return "rgb("+c.slice(0,3).map(v=>Math.round(255*v)).join(",")+
         entity.visible=active;
     }
     const dict=()=>Object.create(null);
-    const io=window.agrWeb={entities,down:dict(),pressed:dict(),released:dict(),events:[],mouse:false,x:0,y:0,touch:false,total:0};
+    const io=window.agrWeb={down:dict(),pressed:dict(),released:dict(),events:[],mouse:false,x:0,y:0,touch:false,total:0};
     let cloneNumber=0, needsSweep=false;
     io.clone=(id,parent)=>{
         const source=byId.get(id);
@@ -392,12 +383,18 @@ function rgb(c) {return "rgb("+c.slice(0,3).map(v=>Math.round(255*v)).join(",")+
     };
     connectStorage(io,game);
     connectAudio(io,game);
-    const overlay=createOverlay(io,ctx,texture,fonts);
-    const drawEffects=effects(io,ctx,loaded);
+    io.requestScene=uri=>{
+        if (!Object.hasOwn(scenes,uri)) return false;
+        pendingScene=uri;
+        return true;
+    };
     function key(e) {
         const name=({Enter:"Return",ShiftLeft:"LeftShift",ControlLeft:"LeftCtrl"})[e.code]||e.code.replace(/^(Key|Digit|Arrow)/,"");
         if (e.type==="keydown") {
-            if (!io.down[name]) io.pressed[name]=true;
+            if (!io.down[name]) {
+                io.pressed[name]=true;
+                if (name==="Escape" && io.scene!==game.startup) io.requestScene(game.startup);
+            }
             io.down[name]=true;
         } else {io.released[name]=true;io.down[name]=false;}
         if (e.code.startsWith("Arrow") || name==="Space") e.preventDefault();
@@ -430,7 +427,45 @@ function rgb(c) {return "rgb("+c.slice(0,3).map(v=>Math.round(255*v)).join(",")+
     let flash=null,shake=null;
     io.flash=(r,g,b,a,d)=>{flash={color:rgb([r,g,b]),a,d,t:d};};
     io.shake=(power,d)=>{shake={power,d,t:d};};
-    const update=fengari.load(game.api)();
+    // All assets and browser event listeners are shared. Recreate mutable scene
+    // state, script environments and UI captures even when replaying the same map.
+    function enterScene(uri) {
+        if (update) {
+            update("close");
+            io.stopAudio();
+        }
+        pendingScene=null;
+        byId.clear();
+        needsSweep=false;
+        flash=shake=null;
+        io.events.length=0;
+        io.pressed=dict();io.released=dict();
+        io.clicked=io.mouse=io.touch=io.overUI=false;
+        io.scene=uri;
+        entities=io.entities=structuredClone(scenes[uri]);
+        for (const entity of entities) {
+            const c=entity.components;
+            if (!c.Transform || byId.has(entity.id)) throw Error("Invalid entity "+entity.id);
+            byId.set(entity.id,entity);
+            entity.children=[];
+            const q=c.Transform.rotation;
+            entity.angle=Math.atan2(2*(q[3]*q[2]+q[0]*q[1]),1-2*(q[1]*q[1]+q[2]*q[2]));
+            entity.active=c.State?.active!==false;
+            entity.name=c.Name?.name || "";
+            entity.props=JSON.parse(c.Script?.properties || "{}");
+            entity.source=c.Script?.enabled===false?"":scripts[c.Script?.script];
+        }
+        for (const e of entities) byId.get(e.parent)?.children.push(e);
+        camera=entities.find(e=>e.components.Camera && e.components.Camera.primary!==false);
+        settings=camera.components.Camera;
+        sprites=entities.filter(e=>e.components.SpriteRenderer || e.components.Tilemap).sort(drawOrder);
+        entities.forEach(updateWorld);
+        overlay=createOverlay(io,ctx,texture,fonts);
+        drawEffects=effects(io,ctx,loaded);
+        update=fengari.load(game.api)();
+        io.startAudio();
+    }
+    enterScene(game.startup);
     addEventListener("pagehide",e=>{if(!e.persisted) update("close");io.flush();});
     let last=performance.now();
     function draw(time) {
@@ -479,6 +514,7 @@ function rgb(c) {return "rgb("+c.slice(0,3).map(v=>Math.round(255*v)).join(",")+
                 ctx.fillRect(0,0,io.width,io.height);ctx.globalAlpha=1;
             }
             overlay.draw();
+            if (pendingScene!==null) enterScene(pendingScene);
             requestAnimationFrame(draw);
         } catch (error) {reportErrorToPlayer(error);}
     }

@@ -1401,10 +1401,10 @@ TEST_CASE("Android editor APK" * doctest::skip(std::getenv("AGR_EDITOR_APK") == 
     // The test build has its own signing key. Keep the existing editor and its
     // private project directory intact when installing a preview.
     if (std::getenv("AGR_EDITOR_PREVIEW_WEB")) {
-        project.settings().name = "AGR ENGINE Editor Web";
-        project.settings().exportSettings.packageId = "com.superessence.agrengine.editor.previewweb";
-        project.settings().exportSettings.version = "1.0.0-web.2";
-        project.settings().exportSettings.versionCode = 2;
+        project.settings().name = "AGR ENGINE Editor Web 3";
+        project.settings().exportSettings.packageId = "com.superessence.agrengine.editor.previewweb3";
+        project.settings().exportSettings.version = "1.0.0-web.3";
+        project.settings().exportSettings.versionCode = 3;
     } else if (std::getenv("AGR_EDITOR_PREVIEW_90")) {
         project.settings().name = "AGR ENGINE Editor 90";
         project.settings().exportSettings.packageId = "com.superessence.agrengine.editor.preview90";
