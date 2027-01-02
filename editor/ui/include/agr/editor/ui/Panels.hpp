@@ -1,6 +1,6 @@
 #pragma once
+#include <array>
 #include <future>
-#include <optional>
 #include <atomic>
 #include <optional>
 #include <filesystem>
@@ -527,7 +527,7 @@ public:
 private:
     bool m_traceWanted = false;  // a capture is running: write it when it ends
     std::vector<Profiler::ScopeStats> m_rows;
-    std::vector<float> m_history = std::vector<float>(240, 0.0f);
+    std::array<float, 240> m_history{};
     usize m_head = 0;
     bool m_paused = false;
     std::string m_filter;

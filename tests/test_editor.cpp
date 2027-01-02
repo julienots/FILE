@@ -1764,7 +1764,8 @@ TEST_CASE("Create > Vehicle: a dynamic body with Vehicle3D and the four named wh
 TEST_CASE("zipFolder: a stored ZIP of the export folder") {
     const fs::path root = fs::temp_directory_path() / ("agr_zip_" + Uuid::generate().toString());
     fs::create_directories(root / "Game" / "game");
-    { std::ofstream(root / "Game" / "Game") << "player"; }
+    // "Game" and the "game" subdirectory alias each other on a case-insensitive filesystem.
+    { std::ofstream(root / "Game" / "Player.exe") << "player"; }
     { std::ofstream(root / "Game" / "game" / "game.json") << "{}"; }
     { std::ofstream(root / "Game" / ".agr-export") << "marker"; }
     REQUIRE(zipFolder(root / "Game", root / "Game.zip"));
@@ -1774,6 +1775,7 @@ TEST_CASE("zipFolder: a stored ZIP of the export folder") {
     const usize end = zip.size() - 22;  // end of central directory: entry count at +10
     CHECK(zip.compare(end, 4, "PK\x05\x06") == 0);
     CHECK((static_cast<unsigned char>(zip[end + 10]) | (static_cast<unsigned char>(zip[end + 11]) << 8)) == 2);  // the marker is left out
+    CHECK(zip.find("Game/Player.exe") != std::string::npos);
     CHECK(zip.find("Game/game/game.json") != std::string::npos);
     std::error_code ec;
     fs::remove_all(root, ec);
@@ -1928,10 +1930,15 @@ TEST_CASE("package repository: index, dependency order, checked downloads, insta
 }
 
 TEST_CASE("Windows export: the game's icon replaces the player's placeholder icon resource") {
-    // Needs the cross-compiled player (preset windows-x64); skipped without it.
+    // Use the native CI build on Windows, or the windows-x64 cross-compiled template.
     fs::path player;
-    for (const fs::path& p : {fs::path(AGR_SOURCE_DIR) / "build" / "windows-x64" / "bin" / "agr_player.exe"})
-        if (fs::exists(p)) player = p;
+    for (const auto& preset : {"windows-x64", "release", "debug"}) {
+        const auto candidate = fs::path(AGR_SOURCE_DIR) / "build" / preset / "bin" / "agr_player.exe";
+        if (fs::exists(candidate)) {
+            player = candidate;
+            break;
+        }
+    }
     if (player.empty()) {
         WARN_MESSAGE(false, "no Windows player built: icon test skipped");
         return;
@@ -2061,8 +2068,13 @@ TEST_CASE("API reference: every component and field, the Lua modules; docs/API.m
     CHECK(md.find("**`agr.http`**") != std::string::npos);
     CHECK(md.find("`agr.loadPack`") != std::string::npos);
     // The committed reference lists every registered component (regenerate it after adding one).
-    std::ifstream in(fs::path(AGR_SOURCE_DIR) / "docs" / "API.md", std::ios::binary);
-    const std::string committed = agr::readStreamText(in);
+    std::ifstream in(fs::path(AGR_SOURCE_DIR) / "docs" / "API.md");
+    REQUIRE(in);
+    std::string committed;
+    for (std::string line; std::getline(in, line);) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        committed += line + '\n';
+    }
     for (const ComponentInfo* c : ComponentRegistry::instance().all())
         if (c->serializable) CHECK_MESSAGE(committed.find("### " + c->name + "\n") != std::string::npos, "docs/API.md lacks ", c->name, ": run agr_editor --api-reference docs/API.md");
 }

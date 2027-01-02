@@ -703,12 +703,14 @@ TEST_SUITE("physics2d") {
 TEST_CASE("character controller 2D: two characters block each other; one dropped on the other slides off") {
     World2D w;
     w.box("Ground", {0, -0.5f}, {40, 1}, BodyType2D::Static, false);
-    const auto a = w.scene.createEntity("A");
-    w.scene.registry().get<TransformComponent>(a).position = {-3, 0.8f, 0};
+    auto a = w.scene.createEntity("A");
+    auto b = w.scene.createEntity("B");
     w.scene.registry().emplace<CharacterController2DComponent>(a);
-    const auto b = w.scene.createEntity("B");
-    w.scene.registry().get<TransformComponent>(b).position = {3, 0.8f, 0};
     w.scene.registry().emplace<CharacterController2DComponent>(b);
+    SUBCASE("first character falls") {}
+    SUBCASE("second character falls") { std::swap(a, b); }
+    w.scene.registry().get<TransformComponent>(a).position = {-3, 0.8f, 0};
+    w.scene.registry().get<TransformComponent>(b).position = {3, 0.8f, 0};
     auto& reg = w.scene.registry();
     for (int i = 0; i < 120; ++i) {
         reg.get<CharacterController2DComponent>(a).velocity.x = 4.0f;

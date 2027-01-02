@@ -435,6 +435,7 @@ Status EditorContext::restoreRecovery(const Recovery& r) {
     std::ifstream in(r.autosave, std::ios::binary);
     if (!in) return makeError(Error::Code::NotFound, "autosave copy missing: " + r.autosave.string());
     const std::string text = agr::readStreamText(in);
+    in.close();  // Windows cannot remove the recovered file while the stream holds it open.
     auto s = std::make_unique<Scene>("Untitled");
     if (Status st = SceneSerializer::fromString(*s, text); !st) return st;
     if (!r.scenePath.empty()) {

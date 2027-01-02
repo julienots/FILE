@@ -905,7 +905,17 @@ struct Physics2DWorld::Impl {
             u64 h = mix(mix(static_cast<u64>(c.layer & 31), c.collidesWith), e.packed());
             for (float f : {c.size.x, c.size.y, c.offset.x, c.offset.y, pose.scale.x, pose.scale.y}) h = mixf(h, f);
             Character& ch = characters[e.packed()];
-            if (ch.hash == h && b2Body_IsValid(ch.id)) return;
+            if (ch.hash == h && b2Body_IsValid(ch.id)) {
+                // Commit teleports before any mover queries its neighbours. Otherwise another
+                // character can collide with the old capsule or inherit its teleport velocity.
+                if (math::length(pose.position - ch.position) > 1e-5f) {
+                    ch.position = pose.position;
+                    ch.platform = b2_nullBodyId;
+                    c.onFloor = c.onCeiling = c.onWall = false;
+                    b2Body_SetTransform(ch.id, toB2(ch.position), b2Rot_identity);
+                }
+                return;
+            }
             if (b2Body_IsValid(ch.id)) b2DestroyBody(ch.id);
             ch.entity = ch.storage = e;
             ch.hash = h;
@@ -950,7 +960,6 @@ struct Physics2DWorld::Impl {
             auto* c = reg.tryGet<CharacterController2DComponent>(ch.entity);
             if (!c || !b2Body_IsValid(ch.id)) continue;
             const Pose2D pose = poseOf(s.worldMatrix(ch.entity));
-            if (math::length(pose.position - ch.position) > 1e-5f) ch.position = pose.position;  // moved by gameplay: teleport
             MoverQuery q{this, ch.id, c->velocity, {}, false, false, false, {0.0f, 1.0f}, b2_nullBodyId, std::cos(std::clamp(c->maxSlope, 0.0f, 1.55f)), {0.0f, 1.0f},
                          c->pushForce > 0.0f};
             b2QueryFilter filter{1ull << static_cast<u32>(std::clamp(c->layer, 0, 31)), c->collidesWith};

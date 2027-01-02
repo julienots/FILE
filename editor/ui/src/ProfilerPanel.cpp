@@ -39,6 +39,8 @@ void ProfilerPanel::draw(EditorShared& s) {
     if (ImGui::Button("Réinitialiser")) {
         prof.reset();
         m_rows.clear();
+        m_history.fill(0.0f);
+        m_head = 0;
     }
     ImGui::SameLine();
     ImGui::BeginDisabled(!s.ctx.hasProject());
@@ -71,15 +73,13 @@ void ProfilerPanel::draw(EditorShared& s) {
     ImGui::SetNextItemWidth(-FLT_MIN);
     ImGui::InputTextWithHint("##profFilter", "Filtrer (script, plugin...)", &m_filter);
 
-    std::vector<float> ordered(m_history.size());
-    float worst = 1.0f;
-    for (usize i = 0; i < ordered.size(); ++i) {
-        ordered[i] = m_history[(m_head + i) % m_history.size()];
-        worst = std::max(worst, ordered[i]);
-    }
+    // ImGui accepts a circular offset. m_head is the oldest sample and the next write slot.
+    const float worst = *std::max_element(m_history.begin(), m_history.end());
+    const float latest = m_history[m_head == 0 ? m_history.size() - 1 : m_head - 1];
     char overlay[64];
-    std::snprintf(overlay, sizeof overlay, "image %.2f ms (pire %.1f)", ordered.back(), worst);
-    ImGui::PlotHistogram("##hist", ordered.data(), static_cast<int>(ordered.size()), 0, overlay, 0.0f, std::max(33.4f, worst), {-FLT_MIN, 70});
+    std::snprintf(overlay, sizeof overlay, "image %.2f ms (pire %.1f)", latest, worst);
+    ImGui::PlotHistogram("##hist", m_history.data(), static_cast<int>(m_history.size()), static_cast<int>(m_head),
+                         overlay, 0.0f, std::max(33.4f, worst), {-FLT_MIN, 70});
     ImGui::TextDisabled("Repères : 16,7 ms = 60 images/s, 33,3 ms = 30 images/s. Temps CPU du fil principal.");
 
     f64 frame = 0.0;
