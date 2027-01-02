@@ -1,3 +1,4 @@
+#include "agr/core/StreamText.hpp"
 #include <doctest/doctest.h>
 #include "agr/editor/GridMapEditing.hpp"
 #include "agr/editor/Gettext.hpp"
@@ -1418,7 +1419,7 @@ TEST_CASE("packages: create, preview, install, conflicts, integrity, dependencie
     };
     auto read = [](const fs::path& p) {
         std::ifstream in(p, std::ios::binary);
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        return agr::readStreamText(in);
     };
     write(src / "trees" / "pine" / "pine.agrmat", "{\"color\": [0, 1, 0, 1]}");
     write(src / "trees" / "oak.png", std::string("\x89PNG\r\n\x1a\nfake", 12));
@@ -2039,7 +2040,7 @@ TEST_CASE("API reference: every component and field, the Lua modules; docs/API.m
     CHECK(md.find("`agr.loadPack`") != std::string::npos);
     // The committed reference lists every registered component (regenerate it after adding one).
     std::ifstream in(fs::path(AGR_SOURCE_DIR) / "docs" / "API.md", std::ios::binary);
-    const std::string committed((std::istreambuf_iterator<char>(in)), {});
+    const std::string committed = agr::readStreamText(in);
     for (const ComponentInfo* c : ComponentRegistry::instance().all())
         if (c->serializable) CHECK_MESSAGE(committed.find("### " + c->name + "\n") != std::string::npos, "docs/API.md lacks ", c->name, ": run agr_editor --api-reference docs/API.md");
 }
@@ -2053,7 +2054,7 @@ TEST_CASE("official packages: scripts pass the static checks, all install, the m
     for (const auto& e : fs::recursive_directory_iterator(src)) {
         if (e.path().extension() != ".lua") continue;
         std::ifstream in(e.path(), std::ios::binary);
-        const std::string code((std::istreambuf_iterator<char>(in)), {});
+        const std::string code = agr::readStreamText(in);
         INFO(e.path().string());
         CHECK_FALSE(linter.checkSyntax(code, e.path().filename().string()));
         for (const auto& w : linter.lint(code, e.path().filename().string())) CHECK_MESSAGE(false, "line ", w.line, ": ", w.message);
@@ -2293,7 +2294,7 @@ TEST_CASE("Android one-click deploy: adb devices parsed, APK installed then star
     auto setList = [&](const std::string& text) { std::ofstream(list) << "List of devices attached\n" << text; };
     auto readCalls = [&] {
         std::ifstream in(calls);
-        return std::string((std::istreambuf_iterator<char>(in)), {});
+        return agr::readStreamText(in);
     };
 
     setList("emulator-5554\tdevice product:x model:Pixel_7 transport_id:2\n");
@@ -2389,7 +2390,7 @@ TEST_CASE("asset refactoring: renaming or moving an asset rewrites every referen
     CHECK(r.value().updatedFiles.size() == 2);
     auto read = [](const fs::path& p) {
         std::ifstream in(p);
-        return std::string((std::istreambuf_iterator<char>(in)), {});
+        return agr::readStreamText(in);
     };
     CHECK(read(assets / "hero.agrmat").find("assets://characters/hero_v2.png") != std::string::npos);
     REQUIRE(fx.ctx->loadScene("scenes/level.agrscene"));
@@ -2478,7 +2479,7 @@ TEST_CASE("Android device log: logcat lines parsed, each poll returns only the n
     REQUIRE(lines.size() == 1);
     CHECK(lines[0] == "E AGR: [Script] boom");
     std::ifstream in(calls);
-    const std::string c((std::istreambuf_iterator<char>(in)), {});
+    const std::string c = agr::readStreamText(in);
     CHECK(c.find("-s emulator-5554 logcat -d -v epoch -T 101.000") != std::string::npos);
     fs::remove_all(dir);
 }
@@ -2528,7 +2529,7 @@ return S
     CHECK(sounds == 0);
     CHECK(scripts >= 1);
     std::ifstream manifestIn(dir / "game" / "game.json");
-    const std::string manifest((std::istreambuf_iterator<char>(manifestIn)), {});
+    const std::string manifest = agr::readStreamText(manifestIn);
     CHECK(manifest.find("\"dedicatedServer\": true") != std::string::npos);
     CHECK(manifest.find("\"serverTickRate\": 30") != std::string::npos);
 #if defined(__linux__)
@@ -2543,7 +2544,7 @@ return S
         const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
         CHECK_MESSAGE(seconds > 1.5, seconds);  // paced at the tick rate, not as fast as possible
         std::ifstream in(user / "server.txt");
-        const std::string said((std::istreambuf_iterator<char>(in)), {});
+        const std::string said = agr::readStreamText(in);
         CHECK_MESSAGE(said.rfind("hosting ", 0) == 0, said);
     }
 #endif

@@ -138,11 +138,34 @@ function requireModule(uri)
     return value
 end
 
+function agr.fx.burst(x,y,z,opts) api:burst(x,y,encode(opts or {})) end
+function agr.fx.shake(power,duration) api:shake(power,duration or 0.3) end
+function agr.fx.flash(r,g,b,a,duration) api:flash(r,g,b,a or 1,duration or 0.3) end
+local ids=setmetatable({},{__mode="k"})
 local function bind(e)
     local t=e.components.Transform
     local o={}
     objects[e.name]=objects[e.name] or o
     byId[e.id]=o
+    ids[o]=e.id
+    function o:isValid() return not e.destroyed end
+    function o:setName(name)
+        if objects[e.name]==o then objects[e.name]=nil end
+        e.name=name
+        e.components.Name.name=name
+        objects[name]=objects[name] or o
+    end
+    function o:worldPosition()
+        local p=api:world(e.id)
+        return p.x,p.y,t.position[2]
+    end
+    function o:destroy()
+        if e.destroyed then return end
+        api:destroy(e.id)
+        for _,child in ipairs(self:children()) do child:destroy() end
+        if objects[e.name]==o then objects[e.name]=nil end
+        byId[e.id]=nil
+    end
     function o:name() return e.name end
     function o:position() return t.position[0],t.position[1],t.position[2] end
     function o:setPosition(x,y,z) t.position[0],t.position[1],t.position[2]=x,y,z or t.position[2] end
@@ -176,8 +199,7 @@ local function bind(e)
 end
 for i=0,api.entities.length-1 do bind(api.entities[i]) end
 local scripts={}
-for i=0,api.entities.length-1 do
-    local e=api.entities[i]
+local function attach(e)
     if e.source and e.source~="" then
         local instance=assert(runScript(e.components.Script.script),"Expected a Lua component")
         instance.entity=byId[e.id]
@@ -192,6 +214,15 @@ for i=0,api.entities.length-1 do
         instances[e.id]=instance
         scripts[#scripts+1]={entity=e,script=instance}
     end
+end
+for i=0,api.entities.length-1 do attach(api.entities[i]) end
+function agr.clone(o,parent)
+    assert(o and o:isValid(),"Invalid prototype")
+    if parent then parent=assert(ids[parent],"Invalid parent") end
+    local copies=api:clone(ids[o],parent)
+    for i=0,copies.length-1 do bind(copies[i]) end
+    for i=0,copies.length-1 do attach(copies[i]) end
+    return byId[copies[0].id]
 end
 return function(action)
     if action=="close" then
@@ -211,7 +242,17 @@ return function(action)
         local target=instances[evt.target]
         if target and type(target[evt.message])=="function" then target[evt.message](target,byId[evt.sender]) end
     end
-    for _,item in ipairs(scripts) do
-        if item.entity.visible and item.script.onUpdate then item.script:onUpdate(api.dt) end
+    -- Spawned instances begin on the next frame, after their script properties are set.
+    for i=1,#scripts do
+        local item=scripts[i]
+        if item.started and item.entity.visible and item.script.onUpdate then item.script:onUpdate(api.dt) end
+    end
+    for i=#scripts,1,-1 do
+        local item=scripts[i]
+        if item.entity.destroyed then
+            if item.started and item.script.onDestroy then item.script:onDestroy() end
+            instances[item.entity.id]=nil
+            table.remove(scripts,i)
+        end
     end
 end

@@ -1,3 +1,4 @@
+#include "agr/core/StreamText.hpp"
 #include "agr/twod/Csg.hpp"
 #include <cstring>
 // 3D rendering on every backend: shadows, point / spot lights, automatic
@@ -2004,7 +2005,7 @@ TEST_CASE("shader graphs: every node compiles on the GPU, a graph colors the mes
     // The official shader pack (surface shaders) compiles too.
     for (const char* name : {"dissolve", "hologram", "water"}) {
         std::ifstream in(std::filesystem::path(AGR_SOURCE_DIR) / "packages" / "shader-pack" / "assets" / "kits" / "shaders" / (std::string(name) + ".agrshader"));
-        const std::string code((std::istreambuf_iterator<char>(in)), {});
+        const std::string code = agr::readStreamText(in);
         REQUIRE_FALSE(code.empty());
         f.shaders.preview("assets://fx/graph.agrshader", code);
         f.frame();

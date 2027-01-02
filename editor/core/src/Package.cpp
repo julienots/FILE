@@ -1,3 +1,4 @@
+#include "agr/core/StreamText.hpp"
 #include "agr/editor/Package.hpp"
 
 #include <algorithm>
@@ -23,7 +24,7 @@ constexpr const char* kRegistry = "packages.json";
 Result<std::string> readFile(const fs::path& p) {
     std::ifstream in(p, std::ios::binary);
     if (!in) return makeError(Error::Code::IOError, "lecture impossible : " + p.string());
-    std::string data((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    std::string data = agr::readStreamText(in);
     return data;
 }
 

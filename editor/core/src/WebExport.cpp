@@ -8,6 +8,7 @@
 #include <nlohmann/json.hpp>
 #include "agr/core/Uuid.hpp"
 #include "agr/runtime/Localization.hpp"
+#include "agr/render/SpriteSheet.hpp"
 
 namespace agr::editor {
 namespace fs = std::filesystem;
@@ -25,9 +26,15 @@ fs::path projectFile(const fs::path& base, const std::string& path) {
     return file;
 }
 std::string readWebFile(const fs::path& file) {
-    std::ifstream in(file, std::ios::binary);
+    std::ifstream in(file, std::ios::binary | std::ios::ate);
     if (!in) throw std::runtime_error("Cannot open " + file.string());
-    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    const auto length = static_cast<std::streamoff>(in.tellg());
+    if (length < 0 || static_cast<u64>(length) > std::string().max_size())
+        throw std::runtime_error("Invalid file length " + file.string());
+    std::string contents(static_cast<usize>(length), '\0');
+    in.seekg(0);
+    if (!in.read(contents.data(),length)) throw std::runtime_error("Cannot read " + file.string());
+    return contents;
 }
 } // namespace
 
@@ -39,7 +46,7 @@ Status exportWeb2D(const Project& project, const fs::path& runtime, const fs::pa
     auto scene = WebJson::parse(readWebFile(projectFile(project.root(),project.settings().startupScene)));
     if (scene.at("format") != "agr.scene" || !scene.at("entities").is_array()) return unsupported("invalid startup scene");
     WebJson data = {{"name",project.settings().name},{"scripts",WebJson::object()},{"images",WebJson::object()},
-                    {"sounds",WebJson::object()},{"fonts",WebJson::object()},{"languages",WebJson::array()},
+                    {"sheets",WebJson::object()},{"sounds",WebJson::object()},{"fonts",WebJson::object()},{"languages",WebJson::array()},
                     {"translations",WebJson::object()},{"api",readWebFile(runtime / "api.lua")}};
     const auto assets = project.assetsDirectory();
     if (fs::exists(assets / "localization.csv")) {
@@ -66,7 +73,7 @@ Status exportWeb2D(const Project& project, const fs::path& runtime, const fs::pa
         for (auto it=components.begin(); it!=components.end(); ++it) {
             static const std::set<std::string> known{
                 "Name", "State", "Transform", "Camera", "SpriteRenderer", "Script", "AudioSource",
-                "UICanvas", "UIRect", "UIText", "UIImage", "UIButton", "ParticleEmitter2D", "Parallax"};
+                "UICanvas", "UIRect", "UIText", "UIImage", "UIButton", "ParticleEmitter2D", "Parallax", "Tilemap"};
             if (!known.contains(it.key())) return unsupported("unsupported component " + it.key());
         }
         if (components.contains("Camera") && components.at("Camera").value("primary", true)) {
@@ -75,9 +82,17 @@ Status exportWeb2D(const Project& project, const fs::path& runtime, const fs::pa
         }
         if (components.contains("SpriteRenderer")) {
             const auto& c = components.at("SpriteRenderer");
-            if (!c.value("sheet","").empty() || c.value("lit",false) || !c.value("shader","").empty())
-                return unsupported("lit sprites, shaders and sprite sheets are not supported");
-            collect(c, "texture", "images");
+            if (c.value("lit",false) || !c.value("shader","").empty())
+                return unsupported("lit sprites and shaders are not supported");
+            if (c.value("sheet","").empty()) collect(c, "texture", "images");
+            else collect(c, "sheet", "sheets");
+        }
+        if (components.contains("Tilemap")) {
+            const auto& c = components.at("Tilemap");
+            if (c.value("lit",false) || !c.value("animatedTiles","").empty() || !c.value("autotile","").empty())
+                return unsupported("requires unlit, static tilemaps");
+            if (c.value("tileset","").empty()) return unsupported("tilemap requires a sprite sheet");
+            collect(c,"tileset","sheets");
         }
         if (components.contains("Script")) collect(components.at("Script"), "script", "scripts");
         if (components.contains("AudioSource")) {
@@ -106,19 +121,58 @@ Status exportWeb2D(const Project& project, const fs::path& runtime, const fs::pa
         else if (ext == ".wav" || ext == ".mp3" || ext == ".ogg") kind = "sounds";
         else if (ext == ".ttf" || ext == ".otf" || ext == ".woff2") kind = "fonts";
         else if (ext == ".lua") kind = "scripts";
+        else if (ext == ".agrsheet") kind = "sheets";
         if (kind.empty() || (!expected.empty() && expected != kind)) return unsupported("unsupported asset " + uri);
         if (data[kind].contains(uri)) continue;
         const auto file = projectFile(assets, uri.substr(9));
         if (file.empty()) return unsupported("invalid asset path " + uri);
-        if (kind == "scripts") {
+        if (kind == "sheets") {
+            const auto parsed = SpriteSheet::parse(readWebFile(file));
+            if (!parsed) return parsed.error();
+            const auto& sheet = parsed.value();
+            WebJson frames = WebJson::array();
+            for (const auto& frame : sheet.frames) {
+                frames.push_back({{"rect",{frame.x,frame.y,frame.w,frame.h}},{"pivot",{frame.pivot.x,frame.pivot.y}}});
+            }
+            data[kind][uri] = {{"texture",sheet.texture},{"pixelArt",sheet.pixelArt},{"frames",std::move(frames)}};
+            pending.emplace_back(sheet.texture, "images");
+        } else if (kind == "scripts") {
             const auto source = readWebFile(file);
+            if (source.find("agr.net.") != std::string::npos)
+                return unsupported("network transport in " + uri);
             data[kind][uri] = source;
             for (usize pos = 0; (pos = source.find("assets://",pos)) != std::string::npos; pos += 9) {
                 if (pos == 0 || (source[pos-1] != '"' && source[pos-1] != '\'')) continue;
                 const auto end = source.find_first_of(std::string(1,source[pos-1]) + "\r\n", pos);
                 if (end == std::string::npos || source[end] != source[pos-1]) continue;
                 const auto path = source.substr(pos,end-pos);
-                if (fs::path(path).has_extension()) pending.emplace_back(path, "");
+                if (fs::path(path).has_extension()) {
+                    pending.emplace_back(path, "");
+                } else if (path.ends_with('_')) {
+                    // A numbered texture sequence such as "assets://images/stage_" .. n .. ".png".
+                    // Only collect numbered siblings of the first frame, never a whole directory.
+                    const auto suffix = source.find_first_not_of(" \t",end+1);
+                    if (suffix == std::string::npos || source.compare(suffix,2,"..") != 0) continue;
+                    const auto last = source.find_first_of("\r\n",suffix);
+                    const auto line = source.substr(suffix,last-suffix);
+                    for (const char* extension : {".png",".jpg",".jpeg",".webp"}) {
+                        if (line.find(extension) == std::string::npos) continue;
+                        const auto stem = fs::path(path.substr(9));
+                        const auto first = stem.string() + "0" + extension;
+                        const auto second = stem.string() + "1" + extension;
+                        const auto initial = fs::exists(assets / first) ? first : second;
+                        const auto firstFile = projectFile(assets,initial);
+                        if (firstFile.empty()) return unsupported("invalid image sequence " + path);
+                        const auto prefix = stem.filename().string();
+                        for (const auto& entry : fs::directory_iterator(firstFile.parent_path())) {
+                            const auto basename = entry.path().stem().string();
+                            if (entry.path().extension() != extension || !basename.starts_with(prefix)) continue;
+                            const auto number = basename.substr(prefix.size());
+                            if (!number.empty() && number.find_first_not_of("0123456789") == std::string::npos)
+                                pending.emplace_back(path + number + extension, "images");
+                        }
+                    }
+                }
             }
         } else {
             const auto name = kind + "-" + std::to_string(files.size()) + ext;

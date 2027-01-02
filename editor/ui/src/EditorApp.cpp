@@ -1979,8 +1979,7 @@ void EditorApp::smokeTest(const FrameTime&) {
                 const fs::path templates = fs::path(m_options.resourcesDir) / "templates" / "assets";
                 for (auto it = fs::recursive_directory_iterator(templates, lintEc); !lintEc && it != fs::recursive_directory_iterator(); it.increment(lintEc)) {
                     if (it->path().extension() != ".lua") continue;
-                    std::ifstream in(it->path());
-                    const std::string code((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+                    const std::string code = readText(it->path());
                     ++scripts;
                     for (const auto& w : sp->scripts()->lint(code, it->path().filename().string())) {
                         ++warnings;

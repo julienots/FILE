@@ -1,3 +1,4 @@
+#include "agr/core/StreamText.hpp"
 #include <doctest/doctest.h>
 
 #include <filesystem>
@@ -69,7 +70,7 @@ TEST_CASE("packs: plain and encrypted round trip, wrong key, listing, overlays f
 
     // Encrypted: the bytes on disk do not contain the plain text; a key is required.
     std::ifstream raw(dir / "enc.agrpak", std::ios::binary);
-    const std::string disk((std::istreambuf_iterator<char>(raw)), {});
+    const std::string disk = agr::readStreamText(raw);
     CHECK(disk.find("print('v1')") == std::string::npos);
     CHECK(disk.find("hero.png") == std::string::npos);  // the index is encrypted too
     CHECK_FALSE(PackFileProvider::openFile(dir / "enc.agrpak"));

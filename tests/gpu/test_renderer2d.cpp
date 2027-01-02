@@ -1,3 +1,4 @@
+#include "agr/core/StreamText.hpp"
 #include "agr/render/Shapes2D.hpp"
 // 2D rendering: lit sprites (Light2D), tilemaps, sprite sheet frames, particles,
 // parallax and camera scale modes, on every graphics backend.
@@ -727,7 +728,7 @@ TEST_CASE("sprite shader graphs: every node usable in sprites compiles on the GP
     CHECK(checked >= 30);
     for (const char* name : {"sprite_flash", "sprite_pulse"}) {
         std::ifstream in(std::filesystem::path(AGR_SOURCE_DIR) / "packages" / "shader-pack" / "assets" / "kits" / "shaders" / (std::string(name) + ".agrshader"));
-        const std::string code((std::istreambuf_iterator<char>(in)), {});
+        const std::string code = agr::readStreamText(in);
         REQUIRE_FALSE(code.empty());
         check(code, name);
     }

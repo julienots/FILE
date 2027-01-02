@@ -106,6 +106,7 @@ if __name__ == "__main__":
         root = Path(work)
         if args.godot:
             test_godot(args.godot, root)
-        for template, name in (("empty2d", "Probe"), ("cards", "Cards"), ("idle", "Idle")):
+        for template, name in (("empty2d", "Probe"), ("cards", "Cards"), ("idle", "Idle"),
+                               ("farm", "Farm"), ("tycoon", "Tycoon"), ("towerdefense", "Towers")):
             test_game(args.editor.resolve(), root, template, name)
         run("node", Path(__file__).with_suffix(".cjs"), root / "unpacked")

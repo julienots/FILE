@@ -11,7 +11,7 @@ async function test() {
         page.on("pageerror",err=>errors.push(err.message));
         await page.route("**/*",route=>{
             const url=new URL(route.request().url());
-            if (url.origin!=="http://agr.test" || !/^\/(Cards|Idle|Probe)\/web\/[\w-]+\.[\w]+$/.test(url.pathname))
+            if (url.origin!=="http://agr.test" || !/^\/(Cards|Idle|Probe|Farm|Tycoon|Towers)\/web\/[\w-]+\.[\w]+$/.test(url.pathname))
                 return route.abort();
             return route.fulfill({path:path.resolve(process.argv[2],url.pathname.slice(1))});
         });
@@ -72,6 +72,44 @@ async function test() {
         assert.equal(await page.evaluate(()=>agrWeb.read("save","campaign")),undefined);
         await clean();
         console.log("Idle: world touch, particles, 16 taps, purchase, restored miner and isolated saves OK");
+        async function touchWorld(x,y) {
+            await page.touchscreen.tap(x,y);
+            await page.waitForFunction(()=>!agrWeb.clicked || document.querySelector("pre").textContent);
+            await clean();
+        }
+        async function spawned(name) {
+            await page.waitForFunction(n=>agrWeb.entities.some(e=>e.visible && e.name===n)
+                || document.querySelector("pre").textContent,name,{timeout:15000});
+            await clean();
+        }
+        await open("Farm");
+        await touchWorld(285,210);
+        assert.equal(await label("CoinsText"),"Pièces : 18");
+        await spawned("Crop");
+        await tap("ToolWater");
+        await touchWorld(285,210);
+        assert.ok(await page.evaluate(()=>agrWeb.entities.some(e=>e.components.SpriteRenderer?.frame===10)));
+        assert.ok(await page.evaluate(()=>[0,1,2,3].every(n=>agrGame.images["assets://games/crop_"+n+".png"])));
+        console.log("Farm: tiled terrain, seed purchase, crop and watered plot OK");
+        await open("Tycoon");
+        await touchWorld(210,240);
+        assert.equal(await label("MoneyText"),"Argent : 150");
+        await spawned("Customer");
+        await page.waitForFunction(()=>agrWeb.entities.some(e=>e.name==="Customer" && e.world?.e>-11));
+        await clean();
+        console.log("Tycoon: shop, customer spawn and movement OK");
+        await open("Towers");
+        await touchWorld(178,215);
+        assert.match(await label("GoldText"),/50$/);
+        await touchWorld(178,215);
+        assert.match(await label("GoldText"),/10$/);
+        await tap("NextWave");
+        await spawned("Creep");
+        await spawned("Bullet");
+        await page.waitForFunction(()=>agrWeb.entities.some(e=>e.name==="GoldText" &&
+            e.components.UIText.text!=="Or : 10") || document.querySelector("pre").textContent);
+        await clean();
+        console.log("Tower defense: build, upgrade, wave, projectile and kill reward OK");
     } finally {await browser.close();}
 }
 test().catch(error=>{console.error(error);process.exitCode=1;});

@@ -1,3 +1,4 @@
+#include "agr/core/StreamText.hpp"
 #include "agr/editor/PackageRepository.hpp"
 
 #include <algorithm>
@@ -20,7 +21,7 @@ namespace {
 std::optional<std::string> readFile(const fs::path& p) {
     std::ifstream in(p, std::ios::binary);
     if (!in) return std::nullopt;
-    return std::string((std::istreambuf_iterator<char>(in)), {});
+    return agr::readStreamText(in);
 }
 bool isHttp(const std::string& url) { return url.starts_with("http://") || url.starts_with("https://"); }
 fs::path filePath(const std::string& url) { return fs::path(url.starts_with("file://") ? url.substr(7) : url); }

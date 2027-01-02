@@ -1,6 +1,7 @@
 // Integrated documentation: the engine's guides (docs/*.md, shipped in editor_resources/docs)
 // rendered with a small Markdown renderer (headings, paragraphs, lists, quotes, code blocks,
 // tables, bold, inline code, links between guides), full-text search, contextual opening.
+#include "agr/core/StreamText.hpp"
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
@@ -41,7 +42,7 @@ void DocsPanel::scan(const std::string& docsDir) {
         std::ifstream in(entry.path(), std::ios::binary);
         Doc d;
         d.file = entry.path().filename().string();
-        d.text.assign((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        d.text = agr::readStreamText(in);
         d.lower = lowerAscii(d.text);
         std::istringstream lines(d.text);
         for (std::string line; std::getline(lines, line);)

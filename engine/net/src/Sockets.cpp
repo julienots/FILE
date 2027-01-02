@@ -413,6 +413,7 @@ void WebSocketServer::poll() {
     }
     for (u32 id : gone) {
         auto it = m_clients.find(id);
+        if (it == m_clients.end()) continue;
         if (it->second.open) m_events.push_back({Event::Type::Disconnected, id, {}, false});
         it->second.tcp->poll();
         m_clients.erase(it);

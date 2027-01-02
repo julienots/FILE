@@ -1,3 +1,4 @@
+#include "agr/core/StreamText.hpp"
 #include "agr/render/Skin2D.hpp"
 #include "agr/editor/EditorContext.hpp"
 #include "agr/scene/Prefab.hpp"
@@ -429,7 +430,7 @@ std::vector<EditorContext::Recovery> EditorContext::pendingRecoveries() const {
 Status EditorContext::restoreRecovery(const Recovery& r) {
     std::ifstream in(r.autosave, std::ios::binary);
     if (!in) return makeError(Error::Code::NotFound, "autosave copy missing: " + r.autosave.string());
-    const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    const std::string text = agr::readStreamText(in);
     auto s = std::make_unique<Scene>("Untitled");
     if (Status st = SceneSerializer::fromString(*s, text); !st) return st;
     if (!r.scenePath.empty()) {

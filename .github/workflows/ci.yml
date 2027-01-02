@@ -39,6 +39,13 @@ jobs:
         env:
           AGR_REQUIRE_GPU_TESTS: "1"
         run: xvfb-run -a ctest --preset ${{ matrix.preset }}
+      - name: Play five exported games in headless Chrome and verify save recovery
+        if: matrix.compiler == 'gcc' && matrix.preset == 'debug'
+        run: |
+          npm install --prefix "$RUNNER_TEMP/agr-browser" --ignore-scripts --no-fund --no-audit playwright-core@1.51.1
+          export NODE_PATH="$RUNNER_TEMP/agr-browser/node_modules"
+          export AGR_CHROMIUM="$(command -v google-chrome)"
+          xvfb-run -a python3 tests/web_games.py build/debug/bin/agr_editor
       - name: Sandbox smoke test (headless)
         working-directory: build/${{ matrix.preset }}
         run: ./bin/agr_sandbox --headless --frames 120

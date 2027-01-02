@@ -4,7 +4,7 @@ Les commandes supposent que le dossier contenant `agr_editor` et `agr_player` se
 
 ## Exporter un jeu Web 2D depuis un ordinateur ou Android
 
-1. Créez un projet avec **Duel de cartes** ou le modèle de jeu de cristaux (idle). Enregistrez les modifications des scènes et des scripts.
+1. Créez un projet avec **Duel de cartes**, cristaux, ferme, gestion de boutiques ou défense de tours. Enregistrez les modifications des scènes et des scripts.
 2. En mode édition, choisissez **Fichier → Exporter Web 2D (.zip)**. Le paquet utilise la scène initiale du projet.
 3. Choisissez un fichier avec l’extension `.zip` dans le sélecteur système. Sur Android le sélecteur peut demander de saisir le nom complet.
 4. Décompressez l’archive et ouvrez `web/index.html` sur ordinateur, ou placez le contenu du dossier `web` sur un hébergement statique. Le jeu inclut le lecteur Lua et ses ressources. Conservez les fichiers de licence. Toute personne recevant le jeu peut lire les scripts Lua.
@@ -21,14 +21,15 @@ agr_editor --project Duel --export web-zip --output Duel.zip
 
 ### Fonctions disponibles dans le navigateur
 
-- Rendu 2D par Canvas, caméra orthographique, hiérarchie, sprites simples avec teinte, parallaxe et particules CPU simples émises depuis un point.
+- Rendu 2D par Canvas, caméra orthographique, hiérarchie, sprites teintés et découpés dans une feuille, parallaxe et particules CPU simples émises depuis un point. Les cartes de tuiles statiques acceptent les tableaux et les suites compressées du moteur. Seules les cellules dans le champ de la caméra sont dessinées.
+- Création d’entités par `agr.clone`, renommage, destruction, lecture de la position dans le monde, apparitions de particules, secousses et flashs. Un nouvel exemplaire lance son script à l’image suivante.
 - Interface avec canevas, rectangles ancrés, images, texte, polices, boutons et messages Lua. Le pointeur principal fonctionne à la souris ou au toucher. Le clavier conserve les touches et les axes horizontaux et verticaux.
 - Traductions du projet lues depuis `assets/localization.csv`, remplacement des arguments, langue du navigateur et changement par `agr.locale.set`.
 - Clips audio 2D, volume, hauteur, boucles et réglages de bus. Les sons automatiques attendent la première interaction. Utilisez des formats pris en charge par le navigateur.
 - `agr.save` pour les données JSON, y compris les booléens, tableaux denses et tables à clés texte. Les fichiers texte `user://` et les sauvegardes sont stockés dans `localStorage` par origine, chemin de page et nom de jeu. Un déplacement du site ou la suppression des données du navigateur peut rendre ces données indisponibles. Si le stockage est bloqué ou saturé, les changements restent en mémoire et `flush()` renvoie faux. Servez le jeu depuis une adresse stable pour tester la persistance.
-- Modules Lua par `require("assets://games/scripts/common.lua")`. Les URI des ressources référencées dans le code doivent apparaître sous forme de chaînes littérales. Vérifiez le contenu du ZIP avant diffusion.
+- Modules Lua par `require("assets://games/scripts/common.lua")`. Les URI des ressources référencées dans le code doivent apparaître sous forme de chaînes littérales. Une séquence d’images numérotées comme `"assets://images/stage_" .. n .. ".png"` est incluse si la première image porte le numéro 0 ou 1. Vérifiez le contenu du ZIP avant diffusion.
 
-Le lecteur fournit un sous-ensemble des API natives. La physique, les changements de scène, la 3D, les cartes de tuiles, les feuilles de sprites, les shaders personnalisés, les effets de mixage avancés et les plugins natifs exigent encore le lecteur de bureau ou Android. Les fonctions Lua non prises en charge peuvent échouer au lancement. Les images à neuf tranches, les transformations de rectangles complexes et la typographie avancée peuvent différer.
+Le lecteur fournit un sous-ensemble des API natives. La physique, les changements de scène, la 3D, les tuiles automatiques ou animées, le multijoueur natif, les shaders personnalisés, les effets de mixage avancés et les plugins natifs exigent encore le lecteur de bureau ou Android. Les fonctions Lua non prises en charge peuvent échouer au lancement. Les images à neuf tranches, les transformations de rectangles complexes et la typographie avancée peuvent différer.
 
 ### Vérification des modèles et de la sauvegarde
 
@@ -38,7 +39,7 @@ Depuis le dépôt, avec Node, `playwright-core`, `AGR_CHROMIUM` pointant vers un
 python3 tests/web_games.py build/debug/bin/agr_editor
 ```
 
-Le test ouvre les archives décompressées, joue une carte, termine les tours, relance la partie et achète un mineur. Il vérifie la persistance après rechargement. Le contrôle complémentaire Godot compare la reprise d’un compteur et d’un inventaire, sans mesurer la vitesse de rendu.
+Le test ouvre les archives décompressées, joue une carte, termine les tours, relance la partie, achète un mineur, sème et arrose, ouvre une boutique et construit une tour avant une vague. Il vérifie la persistance après rechargement. Le contrôle complémentaire Godot compare la reprise d’un compteur et d’un inventaire, sans mesurer la vitesse de rendu.
 
 ## Activer le rendu indirect et les ombres dans le brouillard
 

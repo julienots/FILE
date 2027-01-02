@@ -1,3 +1,4 @@
+#include "agr/core/StreamText.hpp"
 #include <fstream>
 #include <thread>
 #include <doctest/doctest.h>
@@ -1670,7 +1671,7 @@ TEST_CASE("lint: every shipped template script passes the static checks") {
     for (const auto& e : std::filesystem::recursive_directory_iterator(std::filesystem::path(AGR_SOURCE_DIR) / "editor/resources/templates")) {
         if (e.path().extension() != ".lua") continue;
         std::ifstream in(e.path(), std::ios::binary);
-        const std::string code((std::istreambuf_iterator<char>(in)), {});
+        const std::string code = agr::readStreamText(in);
         INFO(e.path().string());
         for (const auto& w : f.scripts.lint(code, e.path().filename().string())) CHECK_MESSAGE(false, "line ", w.line, ": ", w.message);
         ++scripts;

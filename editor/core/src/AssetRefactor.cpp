@@ -1,3 +1,4 @@
+#include "agr/core/StreamText.hpp"
 #include "agr/editor/AssetRefactor.hpp"
 
 #include <algorithm>
@@ -73,7 +74,7 @@ void forEachProjectTextFile(const fs::path& projectRoot, Fn&& fn) {
         }
         if (!textExtensions().count(p.extension().string()) || it->file_size(ec) > 32u * 1024 * 1024) continue;
         std::ifstream in(p, std::ios::binary);
-        std::string text((std::istreambuf_iterator<char>(in)), {});
+        std::string text = agr::readStreamText(in);
         fn(p, text);
     }
 }
@@ -132,7 +133,7 @@ Result<AssetMoveReport> moveAsset(const fs::path& projectRoot, const fs::path& a
         std::string text;
         {
             std::ifstream in(p, std::ios::binary);
-            text.assign(std::istreambuf_iterator<char>(in), {});
+            text = agr::readStreamText(in);
         }
         const usize n = rewriteAssetReferences(text, fromUri, toUri, folder);
         if (n == 0) continue;

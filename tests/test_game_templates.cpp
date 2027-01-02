@@ -1,5 +1,6 @@
 // Game templates are played headless through the real engine (every plugin, the project's
 // copied assets, the startup scene saved and reloaded) with simulated keys, clicks and taps.
+#include "agr/core/StreamText.hpp"
 #include <doctest/doctest.h>
 
 #include <cmath>
@@ -1471,7 +1472,7 @@ namespace {
 /// The ```lua blocks of a tutorial whose first line is "-- assets/<path>": path -> code.
 std::vector<std::pair<std::string, std::string>> tutorialScripts(const std::string& doc) {
     std::ifstream in(fs::path(AGR_SOURCE_DIR) / "docs" / doc);
-    const std::string text((std::istreambuf_iterator<char>(in)), {});
+    const std::string text = agr::readStreamText(in);
     std::vector<std::pair<std::string, std::string>> out;
     for (usize at = text.find("```lua\n"); at != std::string::npos; at = text.find("```lua\n", at + 1)) {
         const usize start = at + 7, end = text.find("```", start);

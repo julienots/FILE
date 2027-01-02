@@ -1,4 +1,5 @@
 #pragma once
+#include "agr/core/StreamText.hpp"
 #include <algorithm>
 #include <array>
 #include <filesystem>
@@ -64,7 +65,7 @@ class SequenceEditor {
         }
         const std::string script="assets://scripts/agr_sequence.lua";
         std::ifstream in(std::filesystem::path(s.resourcesDir)/"agr_sequence.lua",std::ios::binary);
-        const std::string code((std::istreambuf_iterator<char>(in)), {});
+        const std::string code = agr::readStreamText(in);
         if (code.empty()) { s.notify("Lecteur de cinématiques introuvable."); return; }
         if (!fs.exists(script)) {
             if (auto result=fs.writeText(script,code); !result) { s.notify(result.error().message); return; }

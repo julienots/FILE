@@ -110,6 +110,9 @@ FetchContent_Declare(agr_fengari
     URL_HASH SHA256=ad9dc3038acf2e2ca0d25ceebcb1607aea4e21892b7bf2b529cf54426f205fdb
     DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
 FetchContent_MakeAvailable(agr_fengari)
+# Refresh the embedded player after a JS/Lua-only change in incremental Ninja builds.
+file(GLOB _web_sources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/resources/web/*")
+set_property(TARGET agr_editor APPEND PROPERTY LINK_DEPENDS ${_web_sources})
 add_custom_command(TARGET agr_editor POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR}/resources $<TARGET_FILE_DIR:agr_editor>/editor_resources
     # The engine's guides, shown by the integrated documentation panel.

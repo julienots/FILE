@@ -2,6 +2,7 @@
 //
 // Usage: agr_editor [PROJECT_DIR] [--vulkan | --opengl | --gles] [--validation]
 //                   [--smoke-test DIR] [--hub-screenshot FILE.png]
+#include "agr/core/StreamText.hpp"
 #include <cstdlib>
 #include <cstdio>
 #include "agr/editor/Production.hpp"
@@ -133,7 +134,7 @@ namespace {
     }
     if (!graphFile.empty()) {
         std::ifstream in(graphFile, std::ios::binary);
-        const std::string text((std::istreambuf_iterator<char>(in)), {});
+        const std::string text = agr::readStreamText(in);
         auto graph = ShaderGraph::fromJson(text);
         if (!graph) {
             AGR_LOG_ERROR("Editor", "{}: {}", graphFile, graph.error().message);

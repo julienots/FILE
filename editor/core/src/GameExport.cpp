@@ -335,6 +335,19 @@ Result<ExportReport> exportDedicatedServer(const Project& project, const fs::pat
     return report;
 }
 
+namespace {
+std::optional<std::string> readAll(const fs::path& p) {
+    std::ifstream in(p, std::ios::binary | std::ios::ate);
+    if (!in) return std::nullopt;
+    const auto length = static_cast<std::streamoff>(in.tellg());
+    if (length < 0 || static_cast<u64>(length) > std::string().max_size()) return std::nullopt;
+    std::string contents(static_cast<usize>(length), '\0');
+    in.seekg(0);
+    if (!in.read(contents.data(), length)) return std::nullopt;
+    return contents;
+}
+} // namespace
+
 Status zipFolder(const fs::path& dir, const fs::path& zipPath) {
     static const auto crcTable = [] {
         std::array<u32, 256> t{};
@@ -357,11 +370,13 @@ Status zipFolder(const fs::path& dir, const fs::path& zipPath) {
     std::vector<fs::path> files;
     for (auto it = fs::recursive_directory_iterator(dir, ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec))
         if (it->is_regular_file(ec) && it->path().filename() != ".agr-export") files.push_back(it->path());  // not the export marker
+    if (ec) return makeError(Error::Code::IOError, "zip: " + ec.message());
     std::sort(files.begin(), files.end());
     u32 count = 0;
     for (const fs::path& f : files) {
-        std::ifstream in(f, std::ios::binary);
-        const std::string data((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        const auto contents = readAll(f);
+        if (!contents) return makeError(Error::Code::IOError, "cannot read " + f.string());
+        const auto& data = *contents;
         const std::string name = fs::relative(f, dir.parent_path(), ec).generic_string();
         if (data.size() > 0xFFFFFFFEu) return makeError(Error::Code::Unsupported, "zip: file larger than 4 GB: " + name);
         const u32 crc = crc32(data), offset = static_cast<u32>(out.size());
@@ -416,11 +431,6 @@ std::string keySlotMarker() {
     std::string m = "BHSQBDLLFZTMPU12";  // "AGRPACKKEYSLOT01" shifted by one
     for (char& c : m) c = static_cast<char>(c - 1);
     return m;
-}
-std::optional<std::string> readAll(const fs::path& p) {
-    std::ifstream in(p, std::ios::binary);
-    if (!in) return std::nullopt;
-    return std::string((std::istreambuf_iterator<char>(in)), {});
 }
 }  // namespace
 

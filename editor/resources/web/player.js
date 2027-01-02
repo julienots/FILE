@@ -1,5 +1,44 @@
 "use strict";
 
+// Decode the editor's row-major runs once. Only draw cells in the camera's local bounds.
+function drawTiles(ctx,e,transform,texture) {
+    const tm=e.components.Tilemap;
+    const sheet=window.agrGame.sheets[tm.tileset];
+    if (!sheet) return;
+    if (!e.cells) {
+        const stride=tm.dataWidth||tm.width;
+        const count=stride*tm.height;
+        if (!Number.isSafeInteger(count) || count<0 || count>67108864) throw Error("Invalid tilemap dimensions");
+        e.cells=new Int32Array(count).fill(-1);
+        if (Array.isArray(tm.tiles)) e.cells.set(tm.tiles.slice(0,count));
+        else {
+            const run=tm.tiles.rle;
+            let at=0;
+            for (let i=0;i<run.length;i+=2) {
+                const end=at+run[i+1];
+                if (!Number.isSafeInteger(end) || end<at || end>count) throw Error("Invalid tilemap run");
+                e.cells.fill(run[i],at,end);
+                at=end;
+            }
+        }
+    }
+    const [cw,ch]=tm.cellSize;
+    if (cw<=0||ch<=0) return;
+    const img=texture(sheet.texture,tm.color), inv=transform.inverse();
+    const w=ctx.canvas.width,h=ctx.canvas.height;
+    const corners=[[0,0],[0,h],[w,0],[w,h]].map(([x,y])=>inv.transformPoint({x,y}));
+    const xs=corners.map(v=>v.x/cw), ys=corners.map(v=>v.y/ch);
+    const x0=Math.max(0,Math.floor(Math.min(...xs))), x1=Math.min(tm.width,Math.ceil(Math.max(...xs)));
+    const y0=Math.max(0,Math.floor(Math.min(...ys))), y1=Math.min(tm.height,Math.ceil(Math.max(...ys)));
+    ctx.save();ctx.setTransform(transform);ctx.scale(1,-1);
+    ctx.imageSmoothingEnabled=!sheet.pixelArt;ctx.globalAlpha=tm.color[3];
+    for (let y=y0;y<y1;++y) for (let x=x0;x<x1;++x) {
+        const frame=sheet.frames[e.cells[y*(tm.dataWidth||tm.width)+x]];
+        if (frame) ctx.drawImage(img,...frame.rect,x*cw,-(y+1)*ch,cw,ch);
+    }
+    ctx.restore();
+}
+
 function connectStorage(io,game) {
     const prefix="agr.web.1:"+JSON.stringify([location.pathname,game.name]);
     let data, dirty=false;
@@ -115,7 +154,20 @@ function effects(io,ctx,loaded) {
         popups.push({x,y,text,opts,age:0});
         if(popups.length>128) popups.shift();
     };
-    const emitters=io.entities.filter(e=>e.components.ParticleEmitter2D);
+    io.burst=(x,y,options)=>{
+        const c={startColor:[1,1,1,1],endColor:[1,1,1,0],drag:1,gravity:[0,-2],
+                startSize:options.size||0.15,endSize:0,additive:true};
+        if (options.color) {
+            c.startColor=[...options.color.slice(0,3),options.color[3]??1];
+            c.endColor=[...options.color.slice(0,3),0];
+        }
+        const count=Math.min(options.count||12,8192-particles.length);
+        const e={live:count};
+        for(let i=0;i<count;++i) {
+            const angle=Math.random()*2*Math.PI,speed=(options.speed||3)*Math.random();
+            particles.push({e,c,x,y,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,age:0,life:options.life||0.5});
+        }
+    };
     function emit(e,c,dt) {
         if (!e.visible || !c.emitting) {e.elapsed=0;return;}
         const fresh=!e.elapsed;
@@ -139,7 +191,7 @@ function effects(io,ctx,loaded) {
     }
     return view=>{
         const dt=io.dt;
-        for (const e of emitters) emit(e,e.components.ParticleEmitter2D,dt);
+        for (const e of io.entities) if(e.components.ParticleEmitter2D) emit(e,e.components.ParticleEmitter2D,dt);
         ctx.save();
         ctx.setTransform(view);
         for (let i=particles.length-1;i>=0;--i) {
@@ -226,11 +278,12 @@ function rgb(c) {return "rgb("+c.slice(0,3).map(v=>Math.round(255*v)).join(",")+
     for (const e of entities) byId.get(e.parent)?.children.push(e);
     const camera=entities.find(e=>e.components.Camera && e.components.Camera.primary!==false);
     const settings=camera.components.Camera;
-    const sprites=entities.filter(e=>e.components.SpriteRenderer);
-    sprites.sort((a,b)=>{
-        const x=a.components.SpriteRenderer,y=b.components.SpriteRenderer;
+    const drawOrder=(a,b)=>{
+        const x=a.components.SpriteRenderer||a.components.Tilemap;
+        const y=b.components.SpriteRenderer||b.components.Tilemap;
         return x.sortingLayer-y.sortingLayer || x.orderInLayer-y.orderInLayer;
-    });
+    };
+    const sprites=entities.filter(e=>e.components.SpriteRenderer || e.components.Tilemap).sort(drawOrder);
     function updateWorld(entity) {
         let w=new DOMMatrix(), active=true;
         const chain=[];
@@ -250,6 +303,55 @@ function rgb(c) {return "rgb("+c.slice(0,3).map(v=>Math.round(255*v)).join(",")+
     }
     const dict=()=>Object.create(null);
     const io=window.agrWeb={entities,down:dict(),pressed:dict(),released:dict(),events:[],mouse:false,x:0,y:0,touch:false,total:0};
+    let cloneNumber=0, needsSweep=false;
+    io.clone=(id,parent)=>{
+        const source=byId.get(id);
+        if (!source || source.destroyed) throw Error("Invalid clone source");
+        const copies=[], ids=new Map();
+        function copy(e,p) {
+            const item={id:"clone-"+(++cloneNumber),parent:p,components:structuredClone(e.components),
+                name:e.name,angle:e.angle,active:e===source||e.active,children:[],
+                props:structuredClone(e.props),source:e.source};
+            copies.push(item);
+            ids.set(e.id,item.id);
+            for (const child of e.children) if (!child.destroyed) copy(child,item.id);
+        }
+        copy(source,parent===false?null:parent??source.parent);
+        for (const e of copies) {
+            const b=e.components.UIButton;
+            if (b && ids.has(b.target)) b.target=ids.get(b.target);
+            byId.set(e.id,e);
+            entities.push(e);
+            byId.get(e.parent)?.children.push(e);
+            if (e.components.SpriteRenderer || e.components.Tilemap) sprites.push(e);
+            updateWorld(e);
+        }
+        sprites.sort(drawOrder);
+        return copies;
+    };
+    io.destroy=id=>{
+        const e=byId.get(id);
+        if (e) {e.destroyed=true;e.active=e.visible=false;needsSweep=true;}
+    };
+    const compact=items=>{
+        let next=0;
+        for (const item of items) if (!item.destroyed) items[next++]=item;
+        items.length=next;
+    };
+    function sweep() {
+        if (!needsSweep) return;
+        for (const e of entities) {
+            if (e.destroyed) byId.delete(e.id);
+            if (e.children.length) compact(e.children);
+        }
+        compact(entities);compact(sprites);
+        needsSweep=false;
+    }
+    io.world=id=>{
+        const e=byId.get(id);
+        updateWorld(e);
+        return {x:e.world.e,y:e.world.f};
+    };
     io.container=array=>array?[]:dict();
     io.keys=Object.keys;
     io.isArray=Array.isArray;
@@ -305,6 +407,9 @@ function rgb(c) {return "rgb("+c.slice(0,3).map(v=>Math.round(255*v)).join(",")+
         return new DOMMatrix().translate(w/2,h/2).scale(h/(2*half),-h/(2*half)).multiply(camera.world.inverse());
     }
     io.worldPoint=(x,y)=>projection().inverse().transformPoint({x,y});
+    let flash=null,shake=null;
+    io.flash=(r,g,b,a,d)=>{flash={color:rgb([r,g,b]),a,d,t:d};};
+    io.shake=(power,d)=>{shake={power,d,t:d};};
     const update=fengari.load(game.api)();
     addEventListener("pagehide",e=>{if(!e.persisted) update("close");io.flush();});
     let last=performance.now();
@@ -315,30 +420,44 @@ function rgb(c) {return "rgb("+c.slice(0,3).map(v=>Math.round(255*v)).join(",")+
             entities.forEach(updateWorld);
             overlay.rebuild();
             update();
+            sweep();
             io.pressed=dict();io.released=dict();io.clicked=false;io.events.length=0;
             entities.forEach(updateWorld);
             ctx.resetTransform();
             ctx.fillStyle=rgb(settings.clearColor);ctx.fillRect(0,0,canvas.width,canvas.height);
             const view=projection();
+            if (shake && (shake.t-=io.dt)>0) {
+                const size=shake.power*shake.t/shake.d;
+                view.translateSelf(size*(2*Math.random()-1),size*(2*Math.random()-1));
+            }
             for (const e of sprites) {
                 const s=e.components.SpriteRenderer;
-                if (!e.visible || !s.visible) continue;
+                if (!e.visible) continue;
                 const f=e.factor;
                 const base=f?view.translate(camera.world.e*(1-f[0]),camera.world.f*(1-f[1])):view;
-                ctx.setTransform(base.multiply(e.world));
+                const transform=base.multiply(e.world);
+                if (e.components.Tilemap) drawTiles(ctx,e,transform,texture);
+                if (!s?.visible) continue;
+                ctx.setTransform(transform);
                 ctx.globalAlpha=s.color[3];
-                const [sx,sy]=s.size,[px,py]=s.pivot,[u,v,du,dv]=s.uvRect;
+                const sheet=game.sheets[s.sheet], frame=sheet?.frames[s.frame];
+                const [sx,sy]=s.size,[px,py]=frame?.pivot||s.pivot,[u,v,u1,v1]=s.uvRect;
                 ctx.translate(-px*sx,(1-py)*sy);
                 ctx.scale(sx,-sy);
                 ctx.translate(s.flipX?1:0,s.flipY?1:0);ctx.scale(s.flipX?-1:1,s.flipY?-1:1);
-                const image=texture(s.texture,s.color);
+                const image=texture(sheet?.texture||s.texture,s.color);
                 if (image) {
-                    ctx.imageSmoothingEnabled=!s.pixelArt;
-                    ctx.drawImage(image,u*image.width,v*image.height,du*image.width,dv*image.height,0,0,1,1);
+                    ctx.imageSmoothingEnabled=!(s.pixelArt || sheet?.pixelArt);
+                    const rect=frame?.rect||[u*image.width,v*image.height,(u1-u)*image.width,(v1-v)*image.height];
+                    ctx.drawImage(image,...rect,0,0,1,1);
                 } else {ctx.fillStyle=rgb(s.color);ctx.fillRect(0,0,1,1);}
                 ctx.globalAlpha=1;
             }
             drawEffects(view);
+            if (flash && (flash.t-=io.dt)>0) {
+                ctx.resetTransform();ctx.fillStyle=flash.color;ctx.globalAlpha=flash.a*flash.t/flash.d;
+                ctx.fillRect(0,0,io.width,io.height);ctx.globalAlpha=1;
+            }
             overlay.draw();
             requestAnimationFrame(draw);
         } catch (error) {reportErrorToPlayer(error);}
