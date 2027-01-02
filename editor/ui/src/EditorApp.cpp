@@ -28,6 +28,7 @@
 #include "agr/script/ScriptPlugin.hpp"
 #include "agr/render/Skin2D.hpp"
 #include "agr/editor/ParticlePresets.hpp"
+#include "agr/editor/Production.hpp"
 #include "agr/assets/Image.hpp"
 #include "agr/render/SpriteSheet.hpp"
 #include "agr/script/ScriptComponent.hpp"
@@ -569,7 +570,7 @@ void EditorApp::drawHub() {
     ImGui::Checkbox("Windows / Linux", &w.desktop);
     ImGui::SameLine();
     ImGui::Checkbox("Android", &w.android);
-    if (w.android) ImGui::TextColored(palette::toVec4(palette::kWarning), "Export APK / AAB : Fichier > Exporter le jeu (éditeur sur ordinateur).");
+    if (w.android) ImGui::TextColored(palette::toVec4(palette::kWarning), "Web 2D : Fichier > Exporter Web 2D (.zip). APK / AAB sur ordinateur.");
     ImGui::Spacing();
     if (!w.error.empty()) ImGui::TextColored(palette::toVec4(palette::kError), "%s", w.error.c_str());
     ImGui::PushStyleColor(ImGuiCol_Button, palette::toVec4(palette::kAmber));
@@ -776,7 +777,53 @@ void EditorApp::saveOrSaveAs() {
     else m_shared->notify("Scène enregistrée : " + m_ctx->scenePath());
 }
 
+// Only the promise crosses the native dialog boundary. Its callback may execute
+// after a project has closed or on a different thread (notably on Android).
+namespace {
+void SDLCALL webDestination(void* userdata, const char* const* paths, int) {
+    std::unique_ptr<std::promise<std::string>> reply(static_cast<std::promise<std::string>*>(userdata));
+    if (!paths) reply->set_exception(std::make_exception_ptr(std::runtime_error(SDL_GetError())));
+    else reply->set_value(paths[0] ? paths[0] : "");
+}
+} // namespace
+
+void EditorApp::pollWebExport() try {
+    using namespace std::chrono_literals;
+    if (m_webPackage.valid() && m_webPackage.wait_for(0s) == std::future_status::ready) {
+        auto packaged = m_webPackage.get();
+        if (!packaged) {
+            m_shared->notify("Export Web impossible. " + packaged.error().message);
+            return;
+        }
+        m_webBytes = std::move(packaged).value();
+        auto reply = std::make_unique<std::promise<std::string>>();
+        m_webDestination = reply->get_future();
+        static constexpr SDL_DialogFileFilter filter{"Archive ZIP", "zip"};
+        m_shared->notify("Choisissez où enregistrer le jeu avec l’extension .zip");
+        SDL_ShowSaveFileDialog(webDestination, reply.release(), m_platform->window(), &filter, 1, "jeu.zip");
+    }
+    if (m_webDestination.valid() && m_webDestination.wait_for(0s) == std::future_status::ready) {
+        auto path = m_webDestination.get();
+        if (path.empty()) {
+            m_webBytes = {};
+            m_shared->notify("Export Web annulé");
+            return;
+        }
+        // SDL handles both filesystem paths and Android content URIs.
+        m_webResult = std::async(std::launch::async, [path, bytes = std::move(m_webBytes)]() -> std::string {
+            if (!SDL_SaveFile(path.c_str(), bytes.data(), bytes.size())) return std::string("Échec du ZIP. ") + SDL_GetError();
+            return "Jeu Web enregistré. Décompressez le ZIP puis ouvrez web/index.html";
+        });
+    }
+    if (m_webResult.valid() && m_webResult.wait_for(0s) == std::future_status::ready)
+        m_shared->notify(m_webResult.get());
+} catch (const std::exception& e) {
+    m_webBytes = {};
+    m_shared->notify(std::string("Export Web impossible. ") + e.what());
+}
+
 void EditorApp::drawMenuBar() {
+    pollWebExport();
     if (!ImGui::BeginMainMenuBar()) return;
     EditorContext& ctx = *m_ctx;
     if (ImGui::BeginMenu("Fichier")) {
@@ -797,6 +844,18 @@ void EditorApp::drawMenuBar() {
             m_shared->openSaveAsPopup = true;
         }
         ImGui::Separator();
+        const bool exporting = m_webPackage.valid() || m_webDestination.valid() || m_webResult.valid();
+        if (ImGui::MenuItem(exporting ? "Export Web en cours..." : "Exporter Web 2D (.zip)...", nullptr, false,
+                            !exporting && ctx.playState() == PlayState::Edit && ctx.project().settings().mode == ProjectMode::Mode2D)) {
+            if (m_shared->anyTabDirty()) {
+                m_shared->notify("Enregistrez les scènes modifiées avant l’export Web");
+            } else {
+                m_shared->notify("Préparation du jeu Web...");
+                m_webPackage = std::async(std::launch::async, [project = ctx.project(), path = m_options.resourcesDir] {
+                    return packageWeb2D(project, std::filesystem::path(path) / "web");
+                });
+            }
+        }
         if (ImGui::MenuItem("Exporter le jeu...", nullptr, false, ctx.playState() == PlayState::Edit && kDesktopFileAccess)) m_export.open = true;
         if (!kDesktopFileAccess && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
             ImGui::SetTooltip("L'export (PC, APK, AAB) se fait avec l'éditeur sur ordinateur (SDK Android, JDK, Gradle)");

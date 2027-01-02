@@ -39,7 +39,7 @@ namespace {
 
 /// Command-line tasks without a window (continuous integration, scripts):
 ///   agr_editor --create-project DIR [--template showcase2d|showcase3d|empty2d|empty25d|empty3d|duel|rpg3d|platformer|rpg2d|towerdefense|cards|farm|idle|tycoon|survival|strategy|racing|arena|adventure25d|ombreval] [--name NAME]
-///   agr_editor --project DIR --export web|desktop|windows|server|windows-server|android-apk|android-release-apk|android-aab --output DIR
+///   agr_editor --project DIR --export web|web-zip|desktop|windows|server|windows-server|android-apk|android-release-apk|android-aab --output DIR
 ///   agr_editor --project DIR --export patch --base OLD.agrpak --output PATCH.agrpak
 ///   agr_editor --import-blend FILE.blend --output EXISTING_DIRECTORY
 ///   agr_editor --compile-shader-graph FILE.agrshadergraph   (writes the .agrshader next to it)
@@ -301,6 +301,29 @@ namespace {
     if (!presetName.empty())  // the preset's own settings for this export (the project file is not changed)
         for (const ExportPreset& pr : project.value().settings().exportPresets)
             if (pr.name == presetName) project.value().settings().exportSettings = pr.settings;
+    if (exportKind == "web-zip") {
+        const auto dest = output.empty() ? fs::path(projectDir) / "build" / "web.zip" : fs::path(output);
+        if (fs::exists(dest)) {
+            AGR_LOG_ERROR("Web", "Select a new Web ZIP filename");
+            return 1;
+        }
+        auto zip = packageWeb2D(project.value(), exeDir / "editor_resources" / "web");
+        if (!zip) {
+            AGR_LOG_ERROR("Web", "{}", zip.error().message);
+            return 1;
+        }
+        std::error_code ec;
+        if (dest.has_parent_path()) fs::create_directories(dest.parent_path(), ec);
+        std::ofstream out(dest, std::ios::binary);
+        out.write(zip.value().data(), static_cast<std::streamsize>(zip.value().size()));
+        out.close();
+        if (!out) {
+            AGR_LOG_ERROR("Web", "Cannot write {}", dest.string());
+            return 1;
+        }
+        AGR_LOG_INFO("Web", "{}", dest.string());
+        return 0;
+    }
     if (output.empty()) output = (fs::path(projectDir) / "build" / exportKind).string();
     if (exportKind == "web") {
         auto result = exportWeb2D(project.value(), exeDir / "editor_resources" / "web", output);
@@ -309,7 +332,7 @@ namespace {
         return result ? 0 : 1;
     }
     Result<ExportReport> report = makeError(Error::Code::InvalidArgument,
-                                            "unknown export '" + exportKind + "' (desktop, windows, server, windows-server, patch, android-apk, android-release-apk, android-aab)");
+                                            "unknown export '" + exportKind + "' (web, web-zip, desktop, windows, server, windows-server, patch, android-apk, android-release-apk, android-aab)");
 #if defined(_WIN32)
     const fs::path player = exeDir / "agr_player.exe";
 #else

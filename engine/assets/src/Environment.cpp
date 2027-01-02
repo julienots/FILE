@@ -277,10 +277,12 @@ Result<ImageF> cubeToEquirect(const CubeFaces& faces, u32 width) {
         if (f.width != s || f.height != s || f.rgb.size() != static_cast<usize>(s) * s * 3 || s == 0)
             return makeError(Error::Code::InvalidArgument, "cube map faces must be square and the same size");
     width = std::max(8u, width & ~1u);
-    ImageF out;
-    out.width = width;
-    out.height = width / 2;
-    out.rgb.resize(static_cast<usize>(out.width) * out.height * 3);
+    const usize height = width / 2;
+    // Check dimensions before multiplying even on 32-bit targets. Construct the final
+    // buffer directly instead of growing an empty vector through the resize path.
+    if (width > std::vector<float>().max_size() / 3 / height)
+        return makeError(Error::Code::InvalidArgument, "cube map output dimensions are too large");
+    ImageF out{width, width / 2, std::vector<float>(static_cast<usize>(width) * height * 3)};
     auto sample = [&](const ImageF& f, float u, float v, float* rgb) {  // bilinear, clamped
         const float fx = std::clamp(u * s - 0.5f, 0.0f, s - 1.0f), fy = std::clamp(v * s - 0.5f, 0.0f, s - 1.0f);
         const u32 x0 = static_cast<u32>(fx), y0 = static_cast<u32>(fy), x1 = std::min(x0 + 1, s - 1), y1 = std::min(y0 + 1, s - 1);

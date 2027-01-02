@@ -64,7 +64,7 @@ std::vector<EditorApp::Command> EditorApp::buildCommands() {
              {"Grille", &m_viewport.showGrid}})
         add(std::string(*flag ? "Masquer : " : "Afficher : ") + label, [flag] { *flag = !*flag; });
     for (const auto& [label, kind] : createMenuItems())
-        if (label) add(std::string("Créer : ") + label, [&ctx, kind = kind] { ctx.create(kind); });
+        if (label) add(std::string("Créer : ") + label, [&ctx, kind] { ctx.create(kind); });
     for (const std::string& scene : ctx.project().listScenes())
         add("Ouvrir la scène : " + scene, [this, scene] { m_shared->openSceneTab(scene); });
     for (usize i = 0; i < ctx.tabCount(); ++i)

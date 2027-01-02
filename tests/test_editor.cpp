@@ -1357,6 +1357,12 @@ TEST_CASE("Android editor APK" * doctest::skip(std::getenv("AGR_EDITOR_APK") == 
         index += rel + "\n";
         for (char c : rel + std::to_string(entry.file_size())) hash = (hash ^ static_cast<u8>(c)) * 1099511628211ull;
     }
+    // The Web exporter works offline and needs no SDK or Gradle on the phone.
+    const std::string vmName = "web/fengari-web.js";
+    REQUIRE(fs::is_regular_file(AGR_TEST_WEB_VM));
+    fs::copy_file(AGR_TEST_WEB_VM, packed / vmName);
+    index += vmName + "\n";
+    for (char c : vmName + std::to_string(fs::file_size(AGR_TEST_WEB_VM))) hash = (hash ^ static_cast<u8>(c)) * 1099511628211ull;
     // The integrated documentation: the engine's guides (docs/*.md).
     for (const auto& entry : fs::directory_iterator(resources.parent_path().parent_path() / "docs")) {
         if (!entry.is_regular_file() || entry.path().extension() != ".md") continue;
@@ -1372,7 +1378,11 @@ TEST_CASE("Android editor APK" * doctest::skip(std::getenv("AGR_EDITOR_APK") == 
     project.settings().exportSettings.packageId = "com.superessence.agrengine.editor";
     // The test build has its own signing key. Keep the existing editor and its
     // private project directory intact when installing the 90% preview.
-    if (std::getenv("AGR_EDITOR_PREVIEW_90")) {
+    if (std::getenv("AGR_EDITOR_PREVIEW_WEB")) {
+        project.settings().name = "AGR ENGINE Editor Web";
+        project.settings().exportSettings.packageId = "com.superessence.agrengine.editor.previewweb";
+        project.settings().exportSettings.version = "1.0.0-web.1";
+    } else if (std::getenv("AGR_EDITOR_PREVIEW_90")) {
         project.settings().name = "AGR ENGINE Editor 90";
         project.settings().exportSettings.packageId = "com.superessence.agrengine.editor.preview90";
         project.settings().exportSettings.version = "1.0.0-preview90";

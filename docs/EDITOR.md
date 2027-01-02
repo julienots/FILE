@@ -165,8 +165,8 @@ L'éditeur tourne aussi sur téléphone et tablette Android (`tools/build_androi
   trois doigts déplacent en 3D ; un geste à plusieurs doigts ne sélectionne rien ;
 - économie : la vue est rendue à 70 % de la résolution de l'écran, et l'éditeur passe à
   15 images / s après 1,5 s sans toucher l'écran (60 dès qu'on le touche ou en mode Jeu) ;
-- non disponible sur Android (grisé, avec une explication) : export, sélecteur de fichiers natif,
-  ouverture dans le gestionnaire de fichiers.
+- **Fichier → Exporter Web 2D (.zip)** prépare le [jeu pour le navigateur](PRODUCTION.md) et ouvre le sélecteur Android. Enregistrez les scènes puis choisissez une destination et un nom en .zip.
+- Les exports PC, APK et AAB, l’import par sélecteur de bureau et l’ouverture dans le gestionnaire de fichiers restent réservés au bureau.
 
 Test automatique : `agr_editor --mobile-test DIR` (disposition, défilement au doigt, appui long,
 pincement). `--screenshot FICHIER.png` capture la fenêtre puis quitte.

@@ -43,6 +43,11 @@ set_tests_properties(agr_tests PROPERTIES ENVIRONMENT "LSAN_OPTIONS=suppressions
 
 if(AGR_BUILD_EDITOR)
     target_sources(agr_tests PRIVATE test_editor.cpp test_game_templates.cpp)
+    # Include the same pinned JavaScript runtime as the desktop editor in Android editor APKs.
+    include(FetchContent)
+    FetchContent_GetProperties(agr_fengari SOURCE_DIR _fengari)
+    set_property(SOURCE test_editor.cpp APPEND PROPERTY COMPILE_DEFINITIONS
+                 AGR_TEST_WEB_VM="${_fengari}/dist/fengari-web.js")
     target_link_libraries(agr_tests PRIVATE agr::editor_core)
     target_compile_definitions(agr_tests PRIVATE AGR_TEST_TEMPLATE_ASSETS="${PROJECT_SOURCE_DIR}/editor/resources/templates/assets")
 endif()

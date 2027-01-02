@@ -11,13 +11,13 @@ permissions:
 
 jobs:
   editor:
-    name: Android editor 90 (arm64-v8a)
+    name: Android editor Web (arm64-v8a)
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     env:
-      AGR_EDITOR_PREVIEW_90: "1"
+      AGR_EDITOR_PREVIEW_WEB: "1"
       CMAKE_BUILD_PARALLEL_LEVEL: "4"
-      APK: dist/AGR-ENGINE-Editor-90.apk
+      APK: dist/AGR-ENGINE-Editor-Web.apk
     steps:
       - uses: actions/checkout@v4
         with:
@@ -48,11 +48,15 @@ jobs:
           "$tools/apksigner" verify --verbose --print-certs "$APK"
           "$tools/zipalign" -c -P 16 4 "$APK"
           "$tools/aapt" dump badging "$APK" > "$RUNNER_TEMP/editor-manifest.txt"
-          grep -F "package: name='com.superessence.agrengine.editor.preview90'" "$RUNNER_TEMP/editor-manifest.txt"
+          grep -F "package: name='com.superessence.agrengine.editor.previewweb'" "$RUNNER_TEMP/editor-manifest.txt"
           unzip -tq "$APK"
           unzip -Z1 "$APK" > "$RUNNER_TEMP/editor-files.txt"
           for file in lib/arm64-v8a/libmain.so lib/arm64-v8a/libSDL3.so \
               assets/game/assets/editor_resources/files.txt \
+              assets/game/assets/editor_resources/web/fengari-web.js \
+              assets/game/assets/editor_resources/web/api.lua \
+              assets/game/assets/editor_resources/web/ui.js \
+              assets/game/assets/editor_resources/web/player.js \
               assets/game/assets/editor_resources/agr_sequence.lua \
               assets/game/assets/editor_resources/docs/PRODUCTION.md; do
             grep -Fx "$file" "$RUNNER_TEMP/editor-files.txt"
@@ -60,7 +64,7 @@ jobs:
           sha256sum "$APK" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
-          name: AGR-ENGINE-Editor-90-arm64
-          path: dist/AGR-ENGINE-Editor-90.apk
+          name: AGR-ENGINE-Editor-Web-arm64
+          path: dist/AGR-ENGINE-Editor-Web.apk
           if-no-files-found: error
           compression-level: 0

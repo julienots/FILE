@@ -5,6 +5,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "agr/scene/Components.hpp"
 #include "agr/scene/PhysicsLayers.hpp"
 #include "agr/scene/Reflection.hpp"
 #include "agr/scene/Scene.hpp"
@@ -49,6 +50,7 @@ std::vector<std::string> names(const Scene& s, const std::vector<Entity>& es) {
 TEST_SUITE("scene") {
 
 TEST_CASE("reflection describes fields") {
+    registerSceneComponents();  // This case also runs alone, before any Scene constructor.
     registerTestComponents();
     const ComponentInfo* info = ComponentRegistry::instance().find("TestFollow");
     REQUIRE(info);

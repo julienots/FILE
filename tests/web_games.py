@@ -1,0 +1,111 @@
+"""Exercise unmodified AGR templates in a browser and compare a two-boot save with Godot 4."""
+import argparse
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import zipfile
+
+
+SAVE = """local Probe = {}
+function Probe:onStart()
+    local state = agr.save.get("campaign", { visits=0, items={"potion","coin"}, cleared=false })
+    assert(state.items[2]=="coin" and state.cleared==false)
+    state.visits = state.visits+1
+    agr.save.set("campaign", state)
+    agr.save.set("temporary", false)
+    assert(agr.save.has("temporary") and agr.save.get("temporary", true)==false)
+    agr.save.remove("temporary")
+    assert(not agr.save.has("temporary"))
+    agr.save.flush()
+    agr.file.write("user://proof.txt", tostring(state.visits))
+end
+return Probe
+"""
+
+GODOT_SAVE = """extends SceneTree
+func _initialize():
+    var state = {"visits":0,"items":["potion","coin"],"cleared":false}
+    if FileAccess.file_exists("user://campaign.save"):
+        var reader = FileAccess.open("user://campaign.save", FileAccess.READ)
+        state = reader.get_var()
+        reader.close()
+    if state.items[1] != "coin" or state.cleared != false:
+        quit(1)
+        return
+    state.visits += 1
+    var writer = FileAccess.open("user://campaign.save", FileAccess.WRITE)
+    writer.store_var(state)
+    writer.close()
+    print("VISITS=",state.visits)
+    quit()
+"""
+
+
+def run(*args, **kwargs):
+    return subprocess.run(args, check=True, timeout=120, **kwargs)
+
+
+def test_godot(binary, base):
+    data = base / "godot"
+    data.mkdir()
+    (data / "project.godot").write_text('config_version=5\n[application]\nconfig/name="SaveTest"\n')
+    (data / "save.gd").write_text(GODOT_SAVE)
+    run(binary, "--version")
+    env = dict(os.environ, XDG_DATA_HOME=str(data), XDG_CONFIG_HOME=str(data), XDG_CACHE_HOME=str(data))
+    for n in (1, 2):
+        result = run(binary, "--headless", "--path", data, "--script", "res://save.gd",
+                     env=env, stdout=subprocess.PIPE, text=True)
+        assert f"VISITS={n}" in result.stdout.splitlines(), result.stdout
+    print("Godot native: persistent counter 1 -> 2, nested array and boolean OK")
+
+
+def test_game(editor, base, template, name):
+    project = base / name
+    run(editor, "--create-project", project, "--template", template, "--name", name)
+    if template == "empty2d":
+        path = project / "scenes/main.agrscene"
+        scene = json.loads(path.read_text())
+        scene["entities"][1]["components"]["Script"] = {
+            "script":"assets://scripts/check.lua", "properties":"{}", "enabled":True, "connections":""}
+        path.write_text(json.dumps(scene))
+        (project / "assets/scripts/check.lua").write_text(SAVE)
+        run(editor, "--project", project, "--export", "desktop", "--output", base / "linux")
+        user = base / "user"
+        user.mkdir()
+        for n in (1, 2):
+            run(base / "linux" / name / name, "--user", user, "--opengl", "--frames", "12",
+                stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
+            assert float((user / "proof.txt").read_text()) == n
+        print("AGR Linux: persistent counter 1 -> 2, nested array and boolean OK")
+    archive = base / (name + ".zip")
+    command = [editor, "--project", project, "--export", "web-zip", "--output", archive]
+    run(*command)
+    saved = archive.read_bytes()
+    assert subprocess.run(command, timeout=30).returncode != 0 and archive.read_bytes() == saved
+    with zipfile.ZipFile(archive) as z:
+        assert z.testzip() is None
+        assert {"web/index.html","web/game.js","web/fengari-web.js","web/FENGARI-LICENSE.txt",
+                "web/player.js","web/ui.js"}.issubset(z.namelist())
+        assert not any("project.agrproject" in p or "keystore" in p for p in z.namelist())
+        z.extractall(base / "unpacked" / name)
+    if template == "empty2d":
+        (project / "assets/scripts/check.lua").write_text('return require("assets://../private.lua")')
+        (project / "private.lua").write_text('return {}')
+        assert subprocess.run([*command[:-1], base / "bad.zip"], timeout=30).returncode != 0
+        assert not (base / "bad.zip").exists()
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("editor", type=Path)
+    parser.add_argument("--godot", help="optional Godot 4 executable, e.g. godot")
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory() as work:
+        root = Path(work)
+        if args.godot:
+            test_godot(args.godot, root)
+        for template, name in (("empty2d", "Probe"), ("cards", "Cards"), ("idle", "Idle")):
+            test_game(args.editor.resolve(), root, template, name)
+        run("node", Path(__file__).with_suffix(".cjs"), root / "unpacked")

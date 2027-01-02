@@ -390,6 +390,8 @@ Status zipFolder(const fs::path& dir, const fs::path& zipPath) {
     std::ofstream zip(zipPath, std::ios::binary);
     if (!zip) return makeError(Error::Code::IOError, "cannot write " + zipPath.string());
     zip.write(out.data(), static_cast<std::streamsize>(out.size()));
+    zip.close();
+    if (!zip) return makeError(Error::Code::IOError, "incomplete ZIP " + zipPath.string());
     return {};
 }
 

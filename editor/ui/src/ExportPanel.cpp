@@ -25,7 +25,7 @@ constexpr int kWindowsTarget = 4;
 constexpr int kServerTarget = 5;
 constexpr int kWebTarget = 6;
 #if defined(AGR_PLATFORM_ANDROID)
-constexpr int kTargetCount = kWebTarget;  // Web runtime is packaged with desktop editors only.
+constexpr int kTargetCount = kWebTarget;  // On Android the File menu offers a dedicated ZIP action.
 #else
 constexpr int kTargetCount = IM_ARRAYSIZE(kTargets);
 #endif
@@ -216,8 +216,8 @@ void ExportPanel::draw(EditorShared& s, const std::string& editorDirectory) {
     }
     ImGui::Combo("Cible", &m_target, kTargets, kTargetCount);
     if (m_target == kWebTarget)
-        ImGui::TextWrapped("Choisissez un dossier vide. Seule la scène initiale est exportée avec ses sprites simples, "
-                           "sa caméra orthographique et les scripts Lua compatibles Web. Les sources sont lisibles.");
+        ImGui::TextWrapped("Choisissez un dossier vide. La scène initiale peut inclure des sprites, du texte, des boutons, "
+                           "des sons et du Lua compatible Web. Les scripts restent lisibles. Consultez le guide de production.");
     if (m_target == kServerTarget) {
         int tick = static_cast<int>(x.serverTickRate);
         ImGui::SetNextItemWidth(120);

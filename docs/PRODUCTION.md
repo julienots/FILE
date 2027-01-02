@@ -1,21 +1,44 @@
 # Produire et tester un jeu avec AGR
 
-Les commandes supposent que le dossier contenant `agr_editor` et `agr_player` se trouve dans le PATH. Utilisez l’éditeur de bureau, ses ressources et le lecteur construits à partir de la même révision. Les APK et modèles Android déjà distribués ne contiennent pas les nouvelles fonctions.
+Les commandes supposent que le dossier contenant `agr_editor` et `agr_player` se trouve dans le PATH. Utilisez l’éditeur de bureau, ses ressources et le lecteur construits à partir de la même révision. Les anciens APK et modèles Android conservent les fonctions de leur révision.
 
-## Publier une scène Web 2D
+## Exporter un jeu Web 2D depuis un ordinateur ou Android
 
-Dans **Exporter le jeu**, choisissez **Web 2D (HTML et Lua)** et un dossier vide. En ligne de commande, créez un petit projet ou partez d’un projet existant.
+1. Créez un projet avec **Duel de cartes** ou le modèle de jeu de cristaux (idle). Enregistrez les modifications des scènes et des scripts.
+2. En mode édition, choisissez **Fichier → Exporter Web 2D (.zip)**. Le paquet utilise la scène initiale du projet.
+3. Choisissez un fichier avec l’extension `.zip` dans le sélecteur système. Sur Android le sélecteur peut demander de saisir le nom complet.
+4. Décompressez l’archive et ouvrez `web/index.html` sur ordinateur, ou placez le contenu du dossier `web` sur un hébergement statique. Le jeu inclut le lecteur Lua et ses ressources. Conservez les fichiers de licence. Toute personne recevant le jeu peut lire les scripts Lua.
+
+L’export de l’APK d’un jeu et du paquet AAB demande toujours un ordinateur. L’éditeur Android doit être une version contenant le lecteur Web et cette commande. La préversion 90 ne les inclut pas ensemble.
+
+Sur ordinateur, **Exporter le jeu → Web 2D (HTML et Lua)** permet aussi de produire un dossier. Pour automatiser le même parcours, choisissez un dossier vide ou une nouvelle archive.
 
 ```sh
-agr_editor --create-project MonJeu --template empty2d --name MonJeu
-agr_editor --project MonJeu --export web --output MonSite
+agr_editor --create-project Duel --template cards --name Duel
+agr_editor --project Duel --export web --output MonSite
+agr_editor --project Duel --export web-zip --output Duel.zip
 ```
 
-Ouvrez `MonSite/index.html` ou servez le dossier entier sur un hébergement statique. Le jeu fonctionne hors ligne. Conservez `FENGARI-LICENSE.txt`. Les scripts Lua sont lisibles dans `game.js`. N’y placez aucun secret.
+### Fonctions disponibles dans le navigateur
 
-Le lecteur Canvas charge la scène initiale, les transformations 2D hiérarchiques, la caméra orthographique, les sprites simples (PNG, JPEG et WebP) et les composants Lua avec leurs propriétés. Il traite les composants `Name`, `State`, `Transform`, `Camera`, `SpriteRenderer` et `Script`. L’export refuse les autres composants, les sprites éclairés, les feuilles de sprites et les shaders personnalisés. Utilisez les textures sans teinte. La version Web gère leur opacité.
+- Rendu 2D par Canvas, caméra orthographique, hiérarchie, sprites simples avec teinte, parallaxe et particules CPU simples émises depuis un point.
+- Interface avec canevas, rectangles ancrés, images, texte, polices, boutons et messages Lua. Le pointeur principal fonctionne à la souris ou au toucher. Le clavier conserve les touches et les axes horizontaux et verticaux.
+- Traductions du projet lues depuis `assets/localization.csv`, remplacement des arguments, langue du navigateur et changement par `agr.locale.set`.
+- Clips audio 2D, volume, hauteur, boucles et réglages de bus. Les sons automatiques attendent la première interaction. Utilisez des formats pris en charge par le navigateur.
+- `agr.save` pour les données JSON, y compris les booléens, tableaux denses et tables à clés texte. Les fichiers texte `user://` et les sauvegardes sont stockés dans `localStorage` par origine, chemin de page et nom de jeu. Un déplacement du site ou la suppression des données du navigateur peut rendre ces données indisponibles. Si le stockage est bloqué ou saturé, les changements restent en mémoire et `flush()` renvoie faux. Servez le jeu depuis une adresse stable pour tester la persistance.
+- Modules Lua par `require("assets://games/scripts/common.lua")`. Les URI des ressources référencées dans le code doivent apparaître sous forme de chaînes littérales. Vérifiez le contenu du ZIP avant diffusion.
 
-Le sous-ensemble Lua comprend `onStart`, `onUpdate(dt)`, `agr.find`, les transformations, `agr.screen.size`, les touches, les axes horizontal et vertical, la souris et un contact tactile. Le navigateur exécute Lua via Fengari. Une fonction absente du lecteur Web peut produire une erreur à l’exécution. Le lecteur ne prend en charge ni la 3D, ni la physique, ni les changements de scène, ni les plugins natifs. Le lecteur natif reste nécessaire pour les exemples ci-dessous.
+Le lecteur fournit un sous-ensemble des API natives. La physique, les changements de scène, la 3D, les cartes de tuiles, les feuilles de sprites, les shaders personnalisés, les effets de mixage avancés et les plugins natifs exigent encore le lecteur de bureau ou Android. Les fonctions Lua non prises en charge peuvent échouer au lancement. Les images à neuf tranches, les transformations de rectangles complexes et la typographie avancée peuvent différer.
+
+### Vérification des modèles et de la sauvegarde
+
+Depuis le dépôt, avec Node, `playwright-core`, `AGR_CHROMIUM` pointant vers un exécutable Chromium et le lecteur Linux à côté de l’éditeur, lancez la commande suivante. Ajoutez `--godot godot` pour comparer le scénario de sauvegarde avec Godot 4 installé sur la machine.
+
+```sh
+python3 tests/web_games.py build/debug/bin/agr_editor
+```
+
+Le test ouvre les archives décompressées, joue une carte, termine les tours, relance la partie et achète un mineur. Il vérifie la persistance après rechargement. Le contrôle complémentaire Godot compare la reprise d’un compteur et d’un inventaire, sans mesurer la vitesse de rendu.
 
 ## Activer le rendu indirect et les ombres dans le brouillard
 

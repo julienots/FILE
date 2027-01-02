@@ -1,5 +1,7 @@
 #pragma once
 #include <functional>
+#include <future>
+#include "agr/core/Result.hpp"
 #include <span>
 #include <memory>
 #include <mutex>
@@ -117,6 +119,11 @@ private:
     int m_debugBreaks = 0;  ///< Breaks resumed automatically (smoke test).
     PhysicsLayersPanel m_physicsLayers;
     ExportPanel m_export;
+    std::future<Result<std::string>> m_webPackage;
+    std::future<std::string> m_webDestination;
+    std::future<std::string> m_webResult;
+    std::string m_webBytes;
+    void pollWebExport();
     ProjectSettingsPanel m_projectSettings;
     MobileBudgetPanel m_mobileBudget;
     std::vector<EditorContext::Recovery> m_recoveries;  ///< Autosaved scenes found when the project opened.

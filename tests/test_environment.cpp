@@ -152,6 +152,7 @@ TEST_CASE("cube map skies: layouts detected, faces cut, each direction gets its 
             CHECK(c.z == doctest::Approx(colors[f].z).epsilon(0.05));
         }
     };
+    CHECK_FALSE(cubeToEquirect(faces, 0xFFFFFFFFu));
     auto eq = cubeToEquirect(faces, 128);
     REQUIRE(eq);
     CHECK(eq.value().width == 128);
