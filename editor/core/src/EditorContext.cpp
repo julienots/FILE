@@ -417,9 +417,13 @@ std::vector<EditorContext::Recovery> EditorContext::pendingRecoveries() const {
             r.scenePath = path;
             const auto sceneFile = m_project->root() / path;
             std::error_code e2;
-            if (std::filesystem::exists(sceneFile, e2) &&
-                std::filesystem::last_write_time(sceneFile, e2) >= std::filesystem::last_write_time(r.autosave, e2))
-                continue;  // saved after the copy: nothing to recover
+            // A save and an edit can share a timestamp on a coarse filesystem. A normal
+            // save removes its autosave, so keep offering the copy unless it is provably older.
+            const auto saved = std::filesystem::last_write_time(sceneFile, e2);
+            if (!e2) {
+                const auto backup = std::filesystem::last_write_time(r.autosave, e2);
+                if (!e2 && saved > backup) continue;
+            }
         }
         out.push_back(std::move(r));
     }

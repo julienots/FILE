@@ -2073,11 +2073,13 @@ TEST_CASE("2.5D action-RPG Ombreval: title, story, quests, dialogue, gates, comb
     CHECK(h.number("Hero", "mana") < 9.0);
     h.seconds(0.4);
     ok("agr.find('Region 2'):find('Wolf 1'):script().life < 7");
-    // Potions heal.
+    // The pot broken in the village can drop a bonus potion. Drinking must consume exactly one.
+    const double potionsBefore = num("agr.find('Game'):script().data.potions");
+    REQUIRE((potionsBefore == 3 || potionsBefore == 4));
     h.lua("agr.find('Hero'):script().health = 3");
     h.pressKey(Key::H);
     CHECK(h.number("Hero", "health") == doctest::Approx(13));
-    CHECK(num("agr.find('Game'):script().data.potions") == 2);
+    CHECK(num("agr.find('Game'):script().data.potions") == potionsBefore - 1);
     // Moon herbs for Lio (saved as picked).
     for (int i = 1; i <= 5; ++i) put(2, "Herb " + std::to_string(i));
     CHECK(num("agr.find('Game'):script().data.herbs") == 5);

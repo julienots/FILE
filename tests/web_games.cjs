@@ -37,8 +37,9 @@ async function test() {
         for (const n of [1,2]) {
             await open("Probe");
             assert.equal(await page.evaluate(()=>agrWeb.read("files","proof.txt")),String(n));
+            assert.deepEqual(await page.evaluate(()=>Array.from(agrWeb.entities.find(e=>e.name==="Map").cells)),[8,1,-1,-1,3,4]);
         }
-        console.log("AGR Chromium: persistent counter 1 -> 2, nested array and boolean OK");
+        console.log("AGR Chromium: tile edits, clone, resize, persistent counter 1 -> 2, nested array and boolean OK");
         await open("Cards");
         assert.match(await label("EnergyText"),/Énergie 3/);
         await tap("Card 1");

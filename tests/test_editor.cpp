@@ -916,6 +916,13 @@ TEST_CASE("autosave writes the modified tabs; the copy is offered after a crash 
         CHECK(copy.filename() == "scenes__level1.agrscene");
         CHECK(fs::exists(copy));
 
+        // A crash in the same filesystem tick as a manual save must not hide a changed tab.
+        const auto savedAt = fs::last_write_time(projectDir / "scenes/level1.agrscene");
+        fs::last_write_time(copy, savedAt - std::chrono::seconds(10));
+        CHECK(f.ctx->pendingRecoveries().size() == 1);  // only the untitled tab
+        fs::last_write_time(copy, savedAt);
+        REQUIRE(fs::last_write_time(copy) == savedAt);
+
         // "Crash": a second editor session on the same project finds both copies.
         EngineConfig config = f.config;
         auto engine2 = std::make_unique<Engine>(config);
@@ -1158,14 +1165,28 @@ TEST_CASE("Android export: signed release APK and App Bundle" * doctest::skip(st
     o.kind = AndroidBuildKind::ReleaseApk;
     auto apk = buildAndroid(project, tools, f.root / "android", o);
     REQUIRE(apk);
-    const fs::path apksigner = tools.sdk / "build-tools" / "35.0.1" / "apksigner";
+    const fs::path buildTools = tools.sdk / "build-tools" / "35.0.1";
+#ifdef _WIN32
+    const auto apksigner = buildTools / "apksigner.bat";
+#else
+    const auto apksigner = buildTools / "apksigner";
+#endif
     if (fs::exists(apksigner)) {
-        const std::string cmd = apksigner.string() + " verify --print-certs '" + apk.value().output.string() + "' 2>&1";
+#ifdef _WIN32
+        const std::string cmd = "\"\"" + apksigner.string() + "\" verify --print-certs \"" + apk.value().output.string() + "\" 2>&1\"";
+        FILE* p = _popen(cmd.c_str(), "r");
+#else
+        const std::string cmd = "'" + apksigner.string() + "' verify --print-certs '" + apk.value().output.string() + "' 2>&1";
         FILE* p = popen(cmd.c_str(), "r");
+#endif
         std::string outText;
         char buf[512];
         while (p && std::fgets(buf, sizeof buf, p)) outText += buf;
+#ifdef _WIN32
+        const int code = p ? _pclose(p) : -1;
+#else
         const int code = p ? pclose(p) : -1;
+#endif
         CHECK(code == 0);
         CHECK(outText.find("CN=AGR Test") != std::string::npos);  // our key, not the debug key
     }
@@ -1378,11 +1399,12 @@ TEST_CASE("Android editor APK" * doctest::skip(std::getenv("AGR_EDITOR_APK") == 
     project.settings().name = "AGR ENGINE Editor";
     project.settings().exportSettings.packageId = "com.superessence.agrengine.editor";
     // The test build has its own signing key. Keep the existing editor and its
-    // private project directory intact when installing the 90% preview.
+    // private project directory intact when installing a preview.
     if (std::getenv("AGR_EDITOR_PREVIEW_WEB")) {
         project.settings().name = "AGR ENGINE Editor Web";
         project.settings().exportSettings.packageId = "com.superessence.agrengine.editor.previewweb";
-        project.settings().exportSettings.version = "1.0.0-web.1";
+        project.settings().exportSettings.version = "1.0.0-web.2";
+        project.settings().exportSettings.versionCode = 2;
     } else if (std::getenv("AGR_EDITOR_PREVIEW_90")) {
         project.settings().name = "AGR ENGINE Editor 90";
         project.settings().exportSettings.packageId = "com.superessence.agrengine.editor.preview90";

@@ -1,27 +1,37 @@
 "use strict";
 
-// Decode the editor's row-major runs once. Only draw cells in the camera's local bounds.
+// Lua and the renderer share a single mutable buffer, even before the first frame.
+function newGrid(width,height) {
+    const count=width*height;
+    if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height) ||
+        width<0 || height<0 || count>67108864) throw Error("Invalid tilemap dimensions");
+    return new Int32Array(count).fill(-1);
+}
+
+function tileCells(e) {
+    if (e.cells) return e.cells;
+    const tm=e.components.Tilemap;
+    const cells=newGrid(tm.dataWidth||tm.width,tm.height);
+    if (Array.isArray(tm.tiles)) cells.set(tm.tiles.slice(0,cells.length));
+    else {
+        const run=tm.tiles.rle;
+        let at=0;
+        for (let i=0;i<run.length;i+=2) {
+            const end=at+run[i+1];
+            if (!Number.isSafeInteger(end) || end<at || end>cells.length) throw Error("Invalid tilemap run");
+            cells.fill(run[i],at,end);
+            at=end;
+        }
+    }
+    return e.cells=cells;
+}
+
+// Only draw cells in the camera's local bounds.
 function drawTiles(ctx,e,transform,texture) {
     const tm=e.components.Tilemap;
     const sheet=window.agrGame.sheets[tm.tileset];
     if (!sheet) return;
-    if (!e.cells) {
-        const stride=tm.dataWidth||tm.width;
-        const count=stride*tm.height;
-        if (!Number.isSafeInteger(count) || count<0 || count>67108864) throw Error("Invalid tilemap dimensions");
-        e.cells=new Int32Array(count).fill(-1);
-        if (Array.isArray(tm.tiles)) e.cells.set(tm.tiles.slice(0,count));
-        else {
-            const run=tm.tiles.rle;
-            let at=0;
-            for (let i=0;i<run.length;i+=2) {
-                const end=at+run[i+1];
-                if (!Number.isSafeInteger(end) || end<at || end>count) throw Error("Invalid tilemap run");
-                e.cells.fill(run[i],at,end);
-                at=end;
-            }
-        }
-    }
+    const cells=tileCells(e);
     const [cw,ch]=tm.cellSize;
     if (cw<=0||ch<=0) return;
     const img=texture(sheet.texture,tm.color), inv=transform.inverse();
@@ -33,7 +43,7 @@ function drawTiles(ctx,e,transform,texture) {
     ctx.save();ctx.setTransform(transform);ctx.scale(1,-1);
     ctx.imageSmoothingEnabled=!sheet.pixelArt;ctx.globalAlpha=tm.color[3];
     for (let y=y0;y<y1;++y) for (let x=x0;x<x1;++x) {
-        const frame=sheet.frames[e.cells[y*(tm.dataWidth||tm.width)+x]];
+        const frame=sheet.frames[cells[y*(tm.dataWidth||tm.width)+x]];
         if (frame) ctx.drawImage(img,...frame.rect,x*cw,-(y+1)*ch,cw,ch);
     }
     ctx.restore();
@@ -312,6 +322,7 @@ function rgb(c) {return "rgb("+c.slice(0,3).map(v=>Math.round(255*v)).join(",")+
             const item={id:"clone-"+(++cloneNumber),parent:p,components:structuredClone(e.components),
                 name:e.name,angle:e.angle,active:e===source||e.active,children:[],
                 props:structuredClone(e.props),source:e.source};
+            if (e.cells) item.cells=e.cells.slice();
             copies.push(item);
             ids.set(e.id,item.id);
             for (const child of e.children) if (!child.destroyed) copy(child,item.id);
@@ -352,6 +363,13 @@ function rgb(c) {return "rgb("+c.slice(0,3).map(v=>Math.round(255*v)).join(",")+
         updateWorld(e);
         return {x:e.world.e,y:e.world.f};
     };
+    io.tileCells=id=>tileCells(byId.get(id));
+    io.newGrid=newGrid;
+    io.replaceGrid=(id,width,height,cells)=>{
+        const entity=byId.get(id);
+        Object.assign(entity.components.Tilemap,{width,height,dataWidth:width});
+        entity.cells=cells;
+    };
     io.container=array=>array?[]:dict();
     io.keys=Object.keys;
     io.isArray=Array.isArray;
@@ -366,6 +384,8 @@ function rgb(c) {return "rgb("+c.slice(0,3).map(v=>Math.round(255*v)).join(",")+
     io.getField=(id,c,k)=>field(id,c,k)[k];
     io.setField=(id,c,k,value)=>{
         const component=field(id,c,k);
+        if (c==="Tilemap" && ["tiles","dataWidth","width","height"].includes(k))
+            throw Error("Use entity:setTiles() to resize a tilemap");
         if (c==="ParticleEmitter2D" && k==="emitting" && value) byId.get(id).elapsed=0;
         component[k]=value;
         return true;

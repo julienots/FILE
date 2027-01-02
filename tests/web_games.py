@@ -10,6 +10,19 @@ import zipfile
 
 SAVE = """local Probe = {}
 function Probe:onStart()
+    local map = agr.find("Map")
+    assert(map:tile(1,1)==2 and map:tile(2,2)==3 and map:tile(0,0)==-1)
+    map:setTile(1,1,7)
+    map:setTile(0,1,5)
+    local clone = agr.clone(map)
+    assert(clone:tile(1,1)==7)
+    clone:setTile(1,1,0)
+    assert(map:tile(1,1)==7 and clone:tile(1,1)==0)
+    clone:destroy()
+    map:setTiles({{0,1,2},{2,3,4}}, {[0]=8,[2]=-1})
+    local w,h = map:tilemapSize()
+    assert(w==3 and h==2 and map:tile(1,1)==8 and map:tile(3,1)==-1 and map:tile(3,2)==4)
+    assert(not pcall(function() map:setTiles({{0,1},{2}}) end) and map:tile(1,1)==8)
     local state = agr.save.get("campaign", { visits=0, items={"potion","coin"}, cleared=false })
     assert(state.items[2]=="coin" and state.cleared==false)
     state.visits = state.visits+1
@@ -69,6 +82,14 @@ def test_game(editor, base, template, name):
         scene = json.loads(path.read_text())
         scene["entities"][1]["components"]["Script"] = {
             "script":"assets://scripts/check.lua", "properties":"{}", "enabled":True, "connections":""}
+        scene["entities"].append({
+            "id":"4000000000000001", "parent":None, "components":{
+                "Name":{"name":"Map"}, "State":{"active":True},
+                "Transform":scene["entities"][1]["components"]["Transform"],
+                "Tilemap":{"width":2,"height":2,"dataWidth":2,"tiles":{"rle":[2,3,3,1]},
+                           "tileset":"assets://games/topdown_tiles.agrsheet","cellSize":[1,1],
+                           "color":[1,1,1,1],"sortingLayer":0,"orderInLayer":0}
+            }})
         path.write_text(json.dumps(scene))
         (project / "assets/scripts/check.lua").write_text(SAVE)
         run(editor, "--project", project, "--export", "desktop", "--output", base / "linux")
@@ -78,7 +99,7 @@ def test_game(editor, base, template, name):
             run(base / "linux" / name / name, "--user", user, "--opengl", "--frames", "12",
                 stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
             assert float((user / "proof.txt").read_text()) == n
-        print("AGR Linux: persistent counter 1 -> 2, nested array and boolean OK")
+        print("AGR Linux: tile edits, clone, resize, persistent counter 1 -> 2, nested array and boolean OK")
     archive = base / (name + ".zip")
     command = [editor, "--project", project, "--export", "web-zip", "--output", archive]
     run(*command)

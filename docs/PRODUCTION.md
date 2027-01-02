@@ -21,7 +21,8 @@ agr_editor --project Duel --export web-zip --output Duel.zip
 
 ### Fonctions disponibles dans le navigateur
 
-- Rendu 2D par Canvas, caméra orthographique, hiérarchie, sprites teintés et découpés dans une feuille, parallaxe et particules CPU simples émises depuis un point. Les cartes de tuiles statiques acceptent les tableaux et les suites compressées du moteur. Seules les cellules dans le champ de la caméra sont dessinées.
+- Rendu 2D par Canvas, caméra orthographique, hiérarchie, sprites teintés et découpés dans une feuille, parallaxe et particules CPU simples émises depuis un point. Les cartes de tuiles acceptent les tableaux et les suites compressées du moteur. Seules les cellules dans le champ de la caméra sont dessinées.
+- Les scripts peuvent modifier le terrain pendant le jeu avec `map:tile(x,y)`, `map:setTile(x,y,frame)`, `map:setTiles(grille,correspondances)` et `map:tilemapSize()`. La case (1, 1) se trouve en bas à gauche. Les images commencent à zéro, et -1 efface une case. Chaque clone possède sa propre copie des cellules. Pour conserver le terrain après la fermeture, sauvegardez votre grille avec `agr.save` puis réappliquez-la au démarrage.
 - Création d’entités par `agr.clone`, renommage, destruction, lecture de la position dans le monde, apparitions de particules, secousses et flashs. Un nouvel exemplaire lance son script à l’image suivante.
 - Interface avec canevas, rectangles ancrés, images, texte, polices, boutons et messages Lua. Le pointeur principal fonctionne à la souris ou au toucher. Le clavier conserve les touches et les axes horizontaux et verticaux.
 - Traductions du projet lues depuis `assets/localization.csv`, remplacement des arguments, langue du navigateur et changement par `agr.locale.set`.

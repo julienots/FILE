@@ -270,31 +270,31 @@ int pg_wfc(lua_State* L) {
 }
 
 // ---- tilemap cells from scripts (cell (1, 1) = the bottom-left one, as stored)
-TilemapComponent& tilemapOf(lua_State* L, ecs::Entity e) {
+template<int (*method)(lua_State*, TilemapComponent&)>
+int withTilemap(lua_State* L) {
+    const auto e = checkEntity(L, 1);
     auto* tm = sceneOf(L).registry().tryGet<TilemapComponent>(e);
-    if (!tm) luaL_error(L, "the entity has no Tilemap");
+    if (!tm) return luaL_error(L, "the entity has no Tilemap");
     if (tm->tiles.size() != static_cast<usize>(tm->width) * tm->height) tm->tiles.assign(static_cast<usize>(tm->width) * tm->height, -1);
-    return *tm;
+    return method(L, *tm);
 }
 /// entity:tile(x, y) -> frame or -1 (empty / outside).
-int e_tile(lua_State* L) {
-    TilemapComponent& tm = tilemapOf(L, checkEntity(L, 1));
-    const lua_Integer x = luaL_checkinteger(L, 2) - 1, y = luaL_checkinteger(L, 3) - 1;
-    lua_pushinteger(L, x < 0 || y < 0 || x >= tm.width || y >= tm.height ? -1 : tm.tiles[static_cast<usize>(y * tm.width + x)]);
+int e_tile(lua_State* L, TilemapComponent& tm) {
+    const lua_Integer x = luaL_checkinteger(L, 2), y = luaL_checkinteger(L, 3);
+    if (x < 1 || y < 1 || x > tm.width || y > tm.height) lua_pushinteger(L, -1);
+    else lua_pushinteger(L, tm.tiles[static_cast<usize>(y - 1) * tm.width + static_cast<usize>(x - 1)]);
     return 1;
 }
 /// entity:setTile(x, y, frame) (-1 clears).
-int e_setTile(lua_State* L) {
-    TilemapComponent& tm = tilemapOf(L, checkEntity(L, 1));
-    const lua_Integer x = luaL_checkinteger(L, 2) - 1, y = luaL_checkinteger(L, 3) - 1;
-    if (x < 0 || y < 0 || x >= tm.width || y >= tm.height) return 0;
-    tm.tiles[static_cast<usize>(y * tm.width + x)] = static_cast<i32>(luaL_checkinteger(L, 4));
+int e_setTile(lua_State* L, TilemapComponent& tm) {
+    const lua_Integer x = luaL_checkinteger(L, 2), y = luaL_checkinteger(L, 3);
+    if (x < 1 || y < 1 || x > tm.width || y > tm.height) return 0;
+    tm.tiles[static_cast<usize>(y - 1) * tm.width + static_cast<usize>(x - 1)] = static_cast<i32>(luaL_checkinteger(L, 4));
     return 0;
 }
 /// entity:setTiles(grid[, mapping]): resizes the tilemap to the grid and fills it; mapping[value] =
 /// frame (missing values: the value itself; -1 = empty). grid[1] is the bottom row.
-int e_setTiles(lua_State* L) {
-    TilemapComponent& tm = tilemapOf(L, checkEntity(L, 1));
+int e_setTiles(lua_State* L, TilemapComponent& tm) {
     const Grid g = checkGrid(L, 2);
     tm.width = static_cast<u32>(g[0].size());
     tm.height = static_cast<u32>(g.size());
@@ -312,8 +312,7 @@ int e_setTiles(lua_State* L) {
     return 0;
 }
 /// entity:tilemapSize() -> width, height
-int e_tilemapSize(lua_State* L) {
-    TilemapComponent& tm = tilemapOf(L, checkEntity(L, 1));
+int e_tilemapSize(lua_State* L, TilemapComponent& tm) {
     lua_pushinteger(L, tm.width);
     lua_pushinteger(L, tm.height);
     return 2;
@@ -324,7 +323,9 @@ int e_tilemapSize(lua_State* L) {
 void openProcgenBindings(lua_State* L) {
     static const luaL_Reg procgen[] = {{"dungeon", pg_dungeon}, {"caves", pg_caves}, {"wfc", pg_wfc}, {nullptr, nullptr}};
     addAgrLibrary(L, "procgen", procgen);
-    static const luaL_Reg methods[] = {{"tile", e_tile}, {"setTile", e_setTile}, {"setTiles", e_setTiles}, {"tilemapSize", e_tilemapSize}, {nullptr, nullptr}};
+    static const luaL_Reg methods[] = {
+        {"tile", withTilemap<e_tile>}, {"setTile", withTilemap<e_setTile>},
+        {"setTiles", withTilemap<e_setTiles>}, {"tilemapSize", withTilemap<e_tilemapSize>}, {nullptr, nullptr}};
     addEntityMethods(L, methods);
 }
 

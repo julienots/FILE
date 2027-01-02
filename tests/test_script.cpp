@@ -824,11 +824,15 @@ return H
     CHECK(f.scripts.field(play, "clicks").value() == "1");
     CHECK(f.scripts.field(hud, "played").value() == "Play");
     CHECK(f.scene.registry().get<UITextComponent>(label).text == "42");
+    CHECK(f.scripts.run(R"lua(local label = agr.find('Label')
+        label:setText("a\0b")
+        assert(label:text() == "a\0b"))lua", &f.scene));
     pump({{0, {60, 110}, true}});  // usable range 10 .. 210
     CHECK(f.scripts.field(hud, "level").value() == "0.25");
     CHECK(f.scripts.run("local h = agr.find('HUD'):script(); h:hide(); assert(h.visible == false)", &f.scene));
     CHECK_FALSE(f.scene.registry().get<StateComponent>(label).active);
     CHECK_FALSE(f.scripts.run("agr.find('Play'):setText('x')", &f.scene));  // no UIText: clear error
+    CHECK_FALSE(f.scripts.run("agr.find('Play'):text()", &f.scene));
 }
 
 TEST_CASE("animation API: parameters, triggers, states and animation events") {
@@ -1888,9 +1892,19 @@ assert(w == 60 and h == 40)
 assert(m:tile(1, 1) == 5 and m:tile(rooms[1].cx, rooms[1].cy) == -1)
 m:setTile(2, 2, 9) ; assert(m:tile(2, 2) == 9)
 assert(m:tile(0, 0) == -1 and m:tile(999, 1) == -1)
+m:setTile(w, h, 7)
+m:setTile(math.mininteger, h, 8)
+assert(m:tile(w, h) == 7 and m:tile(1, math.mininteger) == -1)
 )lua", &f.scene);
     CHECK_MESSAGE(st, (st ? std::string() : st.error().message));
     CHECK(f.scene.registry().get<TilemapComponent>(map).width == 60);
+    const auto plain = f.scene.createEntity("Plain");
+    for (const char* command : {"tile(1,1)", "setTile(1,1,1)", "setTiles({{1}})", "tilemapSize()"}) {
+        const auto result = f.scripts.run(std::string("agr.find('Plain'):") + command, &f.scene);
+        REQUIRE_FALSE(result);
+        CHECK(result.error().message.find("no Tilemap") != std::string::npos);
+    }
+    CHECK_FALSE(f.scene.registry().has<TilemapComponent>(plain));
     CHECK_FALSE(f.scripts.run("agr.procgen.wfc({}, 5, 5)", &f.scene));
 }
 }

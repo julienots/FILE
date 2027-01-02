@@ -142,6 +142,20 @@ function agr.fx.burst(x,y,z,opts) api:burst(x,y,encode(opts or {})) end
 function agr.fx.shake(power,duration) api:shake(power,duration or 0.3) end
 function agr.fx.flash(r,g,b,a,duration) api:flash(r,g,b,a or 1,duration or 0.3) end
 local ids=setmetatable({},{__mode="k"})
+local function tilemap(e)
+    assert(not e.destroyed and e.components.Tilemap,"the entity has no Tilemap")
+    return e.components.Tilemap
+end
+local function cellIndex(e,x,y)
+    local tm=tilemap(e)
+    x,y=math.tointeger(x),math.tointeger(y)
+    assert(x and y,"Expected integer cell coordinates")
+    if x>=1 and y>=1 and x<=tm.width and y<=tm.height then
+        local stride=tm.dataWidth
+        if not stride or stride==0 then stride=tm.width end
+        if x<=stride then return (y-1)*stride+x-1 end
+    end
+end
 local function bind(e)
     local t=e.components.Transform
     local o={}
@@ -195,6 +209,35 @@ local function bind(e)
     function o:text() return e.components.UIText and e.components.UIText.text or "" end
     function o:get(c,k) return decode(api:getField(e.id,c,k)) end
     function o:set(c,k,v) return api:setField(e.id,c,k,encode(v)) end
+    function o:tilemapSize()
+        local tm=tilemap(e)
+        return math.tointeger(tm.width),math.tointeger(tm.height)
+    end
+    function o:tile(x,y)
+        local at=cellIndex(e,x,y)
+        return at and math.tointeger(api:tileCells(e.id)[at]) or -1
+    end
+    function o:setTile(x,y,frame)
+        local at=cellIndex(e,x,y)
+        if at then api:tileCells(e.id)[at]=assert(math.tointeger(frame),"Expected integer frame") end
+    end
+    function o:setTiles(rows,mapping)
+        tilemap(e)
+        assert(type(rows)=="table" and type(rows[1])=="table" and #rows[1]>0,"empty grid")
+        local w,h=#rows[1],#rows
+        local cells=api:newGrid(w,h)
+        for y=1,h do
+            local row=rows[y]
+            assert(type(row)=="table" and #row==w,"grid rows must have the same length")
+            for x=1,w do
+                local frame=assert(math.tointeger(row[x]),"Expected integer frame")
+                local mapped=type(mapping)=="table" and mapping[frame]
+                if math.type(mapped)=="integer" then frame=mapped end
+                cells[(y-1)*w+x-1]=frame
+            end
+        end
+        api:replaceGrid(e.id,w,h,cells)
+    end
     function o:script() return instances[e.id] end
 end
 for i=0,api.entities.length-1 do bind(api.entities[i]) end

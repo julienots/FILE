@@ -41,21 +41,21 @@ int ui_isPressed(lua_State* L) {
     return 1;
 }
 
-UITextComponent& textOf(lua_State* L, ecs::Entity e) {
-    auto* t = sceneOf(L).registry().tryGet<UITextComponent>(e);
-    if (!t) luaL_error(L, "the entity has no UIText");
-    return *t;
-}
 int e_setText(lua_State* L) {
     const ecs::Entity e = checkEntity(L, 1);
-    // Any value: numbers are formatted by Lua (score counters).
-    luaL_tolstring(L, 2, nullptr);
-    textOf(L, e).text = lua_tostring(L, -1);
+    // Format numbers and invoke __tostring before holding a pointer into the registry.
+    size_t length = 0;
+    const char* text = luaL_tolstring(L, 2, &length);
+    auto* label = sceneOf(L).registry().tryGet<UITextComponent>(e);
+    if (!label) return luaL_error(L, "the entity has no UIText");
+    label->text.assign(text, length);
     return 0;
 }
 int e_text(lua_State* L) {
     const ecs::Entity e = checkEntity(L, 1);
-    lua_pushstring(L, textOf(L, e).text.c_str());
+    const auto* label = sceneOf(L).registry().tryGet<UITextComponent>(e);
+    if (!label) return luaL_error(L, "the entity has no UIText");
+    lua_pushlstring(L, label->text.data(), label->text.size());
     return 1;
 }
 
