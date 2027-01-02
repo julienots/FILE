@@ -1,0 +1,7 @@
+{
+  "name": "combo-score",
+  "version": "1.0.0",
+  "author": "Superessence Studio",
+  "description": "Score de précision avec multiplicateur plafonné. La série se termine après une erreur ou une attente trop longue.",
+  "dependencies": []
+}

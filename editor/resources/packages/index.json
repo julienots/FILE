@@ -14,6 +14,26 @@
     {
       "author": "Superessence Studio",
       "dependencies": [],
+      "description": "Score de précision avec multiplicateur plafonné. La série se termine après une erreur ou une attente trop longue.",
+      "file": "combo-score-1.0.0.agrpkg",
+      "name": "combo-score",
+      "sha256": "8334fe568d8118308125b59d8c27ccca12838f548c98fb4aa75484cfe0ed476f",
+      "size": 1558,
+      "version": "1.0.0"
+    },
+    {
+      "author": "Superessence Studio",
+      "dependencies": [],
+      "description": "Compte à rebours avec pause, reprise, redémarrage et fin déclenchée une seule fois.",
+      "file": "countdown-1.0.0.agrpkg",
+      "name": "countdown",
+      "sha256": "ad062f3caee7c5b629028d5fc1c74e45bdd4c3533ad92f52064f7010f2863a62",
+      "size": 1251,
+      "version": "1.0.0"
+    },
+    {
+      "author": "Superessence Studio",
+      "dependencies": [],
       "description": "Cycle jour / nuit : fait tourner le soleil (lumière directionnelle), change sa couleur et son intensité (aube orange, midi blanc, nuit bleutée) et l'intensité du ciel. Expose l'heure (0-24) et émet des signaux à l'aube et au crépuscule.",
       "file": "day-night-1.0.0.agrpkg",
       "name": "day-night",
@@ -89,6 +109,16 @@
       "name": "inventory",
       "sha256": "8b7e8993c241935fb5dab18ff1181f8ddd0f1e1de09e213c14c5376569961992",
       "size": 3996,
+      "version": "1.0.0"
+    },
+    {
+      "author": "Superessence Studio",
+      "dependencies": [],
+      "description": "Classement local persistant par mode de jeu. Nombre de places au choix, égalités stables et remise à zéro.",
+      "file": "local-scores-1.0.0.agrpkg",
+      "name": "local-scores",
+      "sha256": "8326af597b88c87591ee7dcc5fab66a7bfe8dcce9a449227c301a79d20a3e676",
+      "size": 2038,
       "version": "1.0.0"
     },
     {
@@ -199,6 +229,20 @@
       "name": "state-machine",
       "sha256": "9377b1cedb08ce563d110a523f10ffe171ff5126878689f373e3728e46bafac9",
       "size": 3658,
+      "version": "1.0.0"
+    },
+    {
+      "author": "Superessence Studio",
+      "dependencies": [
+        "countdown",
+        "combo-score",
+        "local-scores"
+      ],
+      "description": "Défi chronométré à neuf cases pour écran tactile ou clavier. Assemble le chronomètre, les séries et les records du jeu Éclats.",
+      "file": "tap-challenge-1.0.0.agrpkg",
+      "name": "tap-challenge",
+      "sha256": "47322909f2c6484c2acc8ef0c527717d69ce9d46d6846649f62ff31a82d09f4e",
+      "size": 1950,
       "version": "1.0.0"
     },
     {

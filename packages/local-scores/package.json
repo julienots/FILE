@@ -1,0 +1,7 @@
+{
+  "name": "local-scores",
+  "version": "1.0.0",
+  "author": "Superessence Studio",
+  "description": "Classement local persistant par mode de jeu. Nombre de places au choix, égalités stables et remise à zéro.",
+  "dependencies": []
+}

@@ -1,0 +1,11 @@
+{
+  "name": "tap-challenge",
+  "version": "1.0.0",
+  "author": "Superessence Studio",
+  "description": "Défi chronométré à neuf cases pour écran tactile ou clavier. Assemble le chronomètre, les séries et les records du jeu Éclats.",
+  "dependencies": [
+    "countdown",
+    "combo-score",
+    "local-scores"
+  ]
+}
